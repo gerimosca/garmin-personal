@@ -1644,6 +1644,7 @@ function render(DATA, GOALS) {
 
   // ---------- Zonas cardíacas en el tiempo ----------
   const ZONE_PERIODS = [
+    { key: "day", label: "Diario" },
     { key: "week", label: "Semanal" },
     { key: "month", label: "Mensual" },
   ];
@@ -1662,7 +1663,19 @@ function render(DATA, GOALS) {
   async function renderZoneStack() {
     const now2 = new Date();
     const buckets = []; // { key, label, activities: [] }
-    if (zonePeriodKey === "week") {
+    if (zonePeriodKey === "day") {
+      for (let i = 20; i >= 0; i--) {
+        const d = new Date(now2);
+        d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        buckets.push({ key, label: fmtDateShort(key).slice(0, 5), activities: [] });
+      }
+      for (const a of activities) {
+        const key = a.date.slice(0, 10);
+        const b = buckets.find((x) => x.key === key);
+        if (b) b.activities.push(a);
+      }
+    } else if (zonePeriodKey === "week") {
       for (let i = 11; i >= 0; i--) {
         const d = new Date(now2);
         d.setDate(d.getDate() - i * 7);
