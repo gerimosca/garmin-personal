@@ -1,0 +1,30 @@
+{
+  "name": "garmin-personal",
+  "version": "0.1.0",
+  "description": "Self-hosted personal Garmin Connect data hub + MCP server for Claude",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "sync": "tsx src/cli.ts sync",
+    "status": "tsx src/cli.ts status",
+    "login": "tsx src/cli.ts login",
+    "cli": "tsx src/cli.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dotenv": "^18.0.10",
+    "garmin-connect": "^1.6.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

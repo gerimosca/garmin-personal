@@ -1,0 +1,1613 @@
+<title>Bitácora de Corredor</title>
+<style>
+  :root {
+    --bg: #EEF0F2;
+    --surface: #FFFFFF;
+    --surface-2: #F4F6F8;
+    --ink: #1A1D23;
+    --ink-muted: #5B6472;
+    --ink-faint: #88919C;
+    --border: #DADFE5;
+    --accent: #3153D6;
+    --accent-ink: #FFFFFF;
+    --accent-2: #C23B7A;
+    --good: #1E8E6B;
+    --warning: #C98A1D;
+    --critical: #C13B3B;
+    --good-bg: #E3F3EC;
+    --warning-bg: #FBF0DD;
+    --critical-bg: #FBE7E5;
+    --shadow: 0 1px 2px rgba(23, 29, 42, 0.05), 0 8px 24px -16px rgba(23, 29, 42, 0.18);
+    --font-display: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
+    --font-body: "Source Sans 3", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161C;
+      --surface: #1A1F27;
+      --surface-2: #20262F;
+      --ink: #E7EAEE;
+      --ink-muted: #9AA3AF;
+      --ink-faint: #68707C;
+      --border: #2B323D;
+      --accent: #5878F5;
+      --accent-ink: #0D1117;
+      --accent-2: #D85C8E;
+      --good: #43BE98;
+      --warning: #E0A542;
+      --critical: #E2685A;
+      --good-bg: #16302A;
+      --warning-bg: #352810;
+      --critical-bg: #38201E;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 28px -18px rgba(0, 0, 0, 0.6);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161C;
+    --surface: #1A1F27;
+    --surface-2: #20262F;
+    --ink: #E7EAEE;
+    --ink-muted: #9AA3AF;
+    --ink-faint: #68707C;
+    --border: #2B323D;
+    --accent: #5878F5;
+    --accent-ink: #0D1117;
+    --accent-2: #D85C8E;
+    --good: #43BE98;
+    --warning: #E0A542;
+    --critical: #E2685A;
+    --good-bg: #16302A;
+    --warning-bg: #352810;
+    --critical-bg: #38201E;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 28px -18px rgba(0, 0, 0, 0.6);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    padding-inline: 20px;
+    padding-block: 28px 56px;
+  }
+  .page { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; text-wrap: balance; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Header ---------- */
+  header.top { display: flex; flex-direction: column; gap: 6px; }
+  .eyebrow {
+    font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--accent); display: flex; align-items: center; gap: 8px;
+  }
+  .eyebrow::before { content: "⟡"; }
+  header.top h1 { font-size: 1.9rem; color: var(--ink); }
+  header.top .sub { color: var(--ink-muted); font-size: 0.92rem; }
+  header.top .sub .mono { color: var(--ink-faint); }
+
+  /* ---------- Stat tiles ---------- */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow);
+  }
+  .stat .label { font-size: 0.74rem; color: var(--ink-muted); }
+  .stat .value { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+  .stat .value small { font-size: 0.95rem; color: var(--ink-muted); font-weight: 500; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 600;
+    padding: 2px 8px; border-radius: 999px; width: fit-content; margin-top: 2px;
+  }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.good { background: var(--good-bg); color: var(--good); }
+  .pill.warning { background: var(--warning-bg); color: var(--warning); }
+  .pill.critical { background: var(--critical-bg); color: var(--critical); }
+
+  /* ---------- Cards / sections ---------- */
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 14px;
+  }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .card-head h2 { font-size: 1.05rem; }
+  .card-head .hint { font-size: 0.8rem; color: var(--ink-faint); }
+  .caption { font-size: 0.84rem; color: var(--ink-muted); line-height: 1.5; max-width: 62ch; }
+
+  .grid-2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* ---------- Bar charts ---------- */
+  .chart-bars { display: flex; align-items: flex-end; gap: 10px; height: 140px; padding-top: 22px; position: relative; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; cursor: pointer; }
+  .bar-col .bar-label { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-faint); white-space: nowrap; }
+  .bar-col .bar-rect { width: 100%; max-width: 38px; border-radius: 4px 4px 2px 2px; background: var(--surface-2); transition: filter 0.15s; min-height: 3px; }
+  .bar-col:hover .bar-rect { filter: brightness(1.08); }
+  .bar-col .bar-axis { font-size: 0.72rem; color: var(--ink-muted); }
+  .bar-col.current .bar-axis { color: var(--ink); font-weight: 600; }
+
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 20; background: var(--ink); color: var(--bg);
+    font-size: 0.78rem; padding: 6px 10px; border-radius: 6px; line-height: 1.4; box-shadow: var(--shadow);
+    opacity: 0; transition: opacity 0.1s; transform: translate(-50%, -100%); white-space: nowrap;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip .t-strong { font-family: var(--font-mono); font-weight: 600; }
+
+  /* ---------- Sparkline ---------- */
+  .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
+
+  /* ---------- Training load tiles ---------- */
+  .load-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .load-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .load-tile .label { font-size: 0.72rem; color: var(--ink-muted); }
+  .load-tile .value { font-family: var(--font-mono); font-size: 1.15rem; font-weight: 600; }
+  .load-tile .value small { color: var(--ink-faint); font-size: 0.72rem; font-weight: 400; }
+
+  /* ---------- Table ---------- */
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 560px; }
+  thead th {
+    text-align: left; font-size: 0.7rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-faint);
+    font-weight: 600; padding: 0 10px 8px; border-bottom: 1px solid var(--border);
+  }
+  tbody td { padding: 9px 10px; border-bottom: 1px solid var(--border); color: var(--ink); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody td.num, thead th.num { font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+  tbody td.name-cell { white-space: normal; color: var(--ink-muted); font-size: 0.82rem; }
+  td.dim { color: var(--ink-faint); }
+
+  /* ---------- Wellness ---------- */
+  .wellness-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+  .wellness-grid .w-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
+  .wellness-grid .w-tile .label { font-size: 0.72rem; color: var(--ink-muted); }
+  .wellness-grid .w-tile .value { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; }
+
+  footer {
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    font-size: 0.76rem; color: var(--ink-faint); border-top: 1px solid var(--border); padding-top: 14px;
+  }
+  footer .mono { color: var(--ink-faint); }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+
+<div class="page">
+  <header class="top">
+    <div class="eyebrow">Bitácora personal</div>
+    <h1>Gerardo Mosca</h1>
+    <div class="sub">Sincronizado desde Garmin Connect · <span class="mono" id="generatedAt"></span></div>
+  </header>
+
+  <section class="stats" id="statsRow"></section>
+
+  <section class="grid-2">
+    <div class="card">
+      <div class="card-head">
+        <h2>Evolución por año</h2>
+        <span class="hint">km recorridos</span>
+      </div>
+      <div class="chart-bars" id="yearlyChart"></div>
+      <p class="caption" id="yearlyCaption"></p>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Últimos 12 meses</h2>
+        <span class="hint">carreras por mes</span>
+      </div>
+      <div class="chart-bars" id="monthlyChart"></div>
+      <p class="caption" id="monthlyCaption"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Carga de entrenamiento</h2>
+      <span class="hint">estilo PMC · fitness / fatiga / forma</span>
+    </div>
+    <div class="load-tiles" id="loadTiles"></div>
+    <div class="sparkline-wrap">
+      <span class="hint" style="font-size:0.78rem;">Fitness (CTL) · últimos 120 días</span>
+      <svg id="ctlSpark" viewBox="0 0 600 72" preserveAspectRatio="none"></svg>
+    </div>
+    <p class="caption" id="loadCaption"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Carreras recientes</h2>
+      <span class="hint">últimas 20</span>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th><th>Nombre</th>
+            <th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th>
+            <th class="num">Cal.</th><th class="num">FC prom.</th>
+          </tr>
+        </thead>
+        <tbody id="activitiesBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Bienestar</h2>
+      <span class="hint" id="wellnessHint"></span>
+    </div>
+    <div class="wellness-grid" id="wellnessGrid"></div>
+    <p class="caption" id="wellnessCaption"></p>
+  </section>
+
+  <footer>
+    <span>Datos propios, sincronizados y guardados localmente desde Garmin Connect — nada sale de la PC.</span>
+    <span class="mono" id="footerGenerated"></span>
+  </footer>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+  const DATA = {
+  "generatedAt": "2026-11-29T17:21:54.619Z",
+  "totals": {
+    "activityCount": 100,
+    "totalDistanceKm": 594,
+    "firstActivityDate": "2022-06-10",
+    "lastActivityDate": "2026-11-26",
+    "daysSinceLastActivity": 3
+  },
+  "trainingLoad": {
+    "current": {
+      "date": "2026-11-29",
+      "dailyTss": 0,
+      "ctl": 0.014684913814160632,
+      "atl": 2.388288761790761e-14,
+      "tsb": 0.015043082443746443
+    },
+    "history": [
+      {
+        "date": "2026-08-01",
+        "dailyTss": 0,
+        "ctl": 0.264681412337769,
+        "atl": 0.0000025804864961621795,
+        "tsb": 0.27113404597355034
+      },
+      {
+        "date": "2026-08-02",
+        "dailyTss": 0,
+        "ctl": 0.2583794739487745,
+        "atl": 0.000002211845568139011,
+        "tsb": 0.26467883185127283
+      },
+      {
+        "date": "2026-08-03",
+        "dailyTss": 0,
+        "ctl": 0.2522275817118989,
+        "atl": 0.0000018958676298334382,
+        "tsb": 0.25837726210320633
+      },
+      {
+        "date": "2026-08-04",
+        "dailyTss": 0,
+        "ctl": 0.24622216309971084,
+        "atl": 0.00000162502939700009,
+        "tsb": 0.2522256858442691
+      },
+      {
+        "date": "2026-08-05",
+        "dailyTss": 0,
+        "ctl": 0.24035973064495583,
+        "atl": 0.0000013928823402857914,
+        "tsb": 0.24622053807031385
+      },
+      {
+        "date": "2026-08-06",
+        "dailyTss": 0,
+        "ctl": 0.23463687991531404,
+        "atl": 0.0000011938991488163926,
+        "tsb": 0.24035833776261556
+      },
+      {
+        "date": "2026-08-07",
+        "dailyTss": 0,
+        "ctl": 0.229050287536378,
+        "atl": 0.000001023342127556908,
+        "tsb": 0.23463568601616522
+      },
+      {
+        "date": "2026-08-08",
+        "dailyTss": 0,
+        "ctl": 0.22359670926170233,
+        "atl": 8.771503950487782e-7,
+        "tsb": 0.22904926419425042
+      },
+      {
+        "date": "2026-08-09",
+        "dailyTss": 0,
+        "ctl": 0.21827297808880466,
+        "atl": 7.518431957560955e-7,
+        "tsb": 0.2235958321113073
+      },
+      {
+        "date": "2026-08-10",
+        "dailyTss": 0,
+        "ctl": 0.2130760024200236,
+        "atl": 6.444370249337962e-7,
+        "tsb": 0.2182722262456089
+      },
+      {
+        "date": "2026-08-11",
+        "dailyTss": 0,
+        "ctl": 0.2080027642671659,
+        "atl": 5.523745928003967e-7,
+        "tsb": 0.21307535798299868
+      },
+      {
+        "date": "2026-08-12",
+        "dailyTss": 0,
+        "ctl": 0.20305031749890004,
+        "atl": 4.734639366860544e-7,
+        "tsb": 0.20800221189257312
+      },
+      {
+        "date": "2026-08-13",
+        "dailyTss": 0,
+        "ctl": 0.1982157861298786,
+        "atl": 4.0582623144518947e-7,
+        "tsb": 0.20304984403496334
+      },
+      {
+        "date": "2026-08-14",
+        "dailyTss": 0,
+        "ctl": 0.19349636265059578,
+        "atl": 3.478510555244481e-7,
+        "tsb": 0.19821538030364716
+      },
+      {
+        "date": "2026-08-15",
+        "dailyTss": 0,
+        "ctl": 0.18888930639701015,
+        "atl": 2.981580475923841e-7,
+        "tsb": 0.19349601479954026
+      },
+      {
+        "date": "2026-08-16",
+        "dailyTss": 0,
+        "ctl": 0.18439194195898612,
+        "atl": 2.555640407934721e-7,
+        "tsb": 0.18888900823896257
+      },
+      {
+        "date": "2026-08-17",
+        "dailyTss": 0,
+        "ctl": 0.1800016576266293,
+        "atl": 2.1905489210869035e-7,
+        "tsb": 0.18439168639494533
+      },
+      {
+        "date": "2026-08-18",
+        "dailyTss": 0,
+        "ctl": 0.17571590387361433,
+        "atl": 1.8776133609316315e-7,
+        "tsb": 0.1800014385717372
+      },
+      {
+        "date": "2026-08-19",
+        "dailyTss": 0,
+        "ctl": 0.1715321918766235,
+        "atl": 1.6093828807985413e-7,
+        "tsb": 0.17571571611227824
+      },
+      {
+        "date": "2026-08-20",
+        "dailyTss": 0,
+        "ctl": 0.16744809207003722,
+        "atl": 1.379471040684464e-7,
+        "tsb": 0.1715320309383354
+      },
+      {
+        "date": "2026-08-21",
+        "dailyTss": 0,
+        "ctl": 0.16346123273503632,
+        "atl": 1.1824037491581119e-7,
+        "tsb": 0.16744795412293315
+      },
+      {
+        "date": "2026-08-22",
+        "dailyTss": 0,
+        "ctl": 0.15956929862229735,
+        "atl": 1.0134889278498102e-7,
+        "tsb": 0.1634611144946614
+      },
+      {
+        "date": "2026-08-23",
+        "dailyTss": 0,
+        "ctl": 0.15577002960748074,
+        "atl": 8.687047952998372e-8,
+        "tsb": 0.15956919727340457
+      },
+      {
+        "date": "2026-08-24",
+        "dailyTss": 0,
+        "ctl": 0.15206121937873118,
+        "atl": 7.446041102570033e-8,
+        "tsb": 0.1557699427370012
+      },
+      {
+        "date": "2026-08-25",
+        "dailyTss": 0,
+        "ctl": 0.14844071415542806,
+        "atl": 6.382320945060028e-8,
+        "tsb": 0.15206114491832015
+      },
+      {
+        "date": "2026-08-26",
+        "dailyTss": 0,
+        "ctl": 0.14490641143744168,
+        "atl": 5.470560810051452e-8,
+        "tsb": 0.14844065033221862
+      },
+      {
+        "date": "2026-08-27",
+        "dailyTss": 0,
+        "ctl": 0.14145625878416926,
+        "atl": 4.6890521229012446e-8,
+        "tsb": 0.14490635673183358
+      },
+      {
+        "date": "2026-08-28",
+        "dailyTss": 0,
+        "ctl": 0.1380882526226414,
+        "atl": 4.0191875339153524e-8,
+        "tsb": 0.14145621189364804
+      },
+      {
+        "date": "2026-08-29",
+        "dailyTss": 0,
+        "ctl": 0.13480043708400707,
+        "atl": 3.445017886213159e-8,
+        "tsb": 0.13808821243076608
+      },
+      {
+        "date": "2026-08-30",
+        "dailyTss": 0,
+        "ctl": 0.13159090286772118,
+        "atl": 2.9528724738969937e-8,
+        "tsb": 0.13480040263382823
+      },
+      {
+        "date": "2026-08-31",
+        "dailyTss": 0,
+        "ctl": 0.12845778613277545,
+        "atl": 2.5310335490545662e-8,
+        "tsb": 0.13159087333899644
+      },
+      {
+        "date": "2026-09-01",
+        "dailyTss": 0,
+        "ctl": 0.12539926741532842,
+        "atl": 2.1694573277610568e-8,
+        "tsb": 0.12845776082243995
+      },
+      {
+        "date": "2026-09-02",
+        "dailyTss": 0,
+        "ctl": 0.12241357057210632,
+        "atl": 1.8595348523666202e-8,
+        "tsb": 0.12539924572075514
+      },
+      {
+        "date": "2026-09-03",
+        "dailyTss": 0,
+        "ctl": 0.11949896174896094,
+        "atl": 1.593887016314246e-8,
+        "tsb": 0.1224135519767578
+      },
+      {
+        "date": "2026-09-04",
+        "dailyTss": 0,
+        "ctl": 0.11665374837398568,
+        "atl": 1.3661888711264965e-8,
+        "tsb": 0.11949894581009077
+      },
+      {
+        "date": "2026-09-05",
+        "dailyTss": 0,
+        "ctl": 0.11387627817460506,
+        "atl": 1.17101903239414e-8,
+        "tsb": 0.11665373471209696
+      },
+      {
+        "date": "2026-09-06",
+        "dailyTss": 0,
+        "ctl": 0.11116493821806685,
+        "atl": 1.0037305991949771e-8,
+        "tsb": 0.11387626646441475
+      },
+      {
+        "date": "2026-09-07",
+        "dailyTss": 0,
+        "ctl": 0.10851815397477954,
+        "atl": 8.603405135956947e-9,
+        "tsb": 0.11116492818076086
+      },
+      {
+        "date": "2026-09-08",
+        "dailyTss": 0,
+        "ctl": 0.10593438840395146,
+        "atl": 7.374347259391669e-9,
+        "tsb": 0.1085181453713744
+      },
+      {
+        "date": "2026-09-09",
+        "dailyTss": 0,
+        "ctl": 0.10341214106100023,
+        "atl": 6.320869079478573e-9,
+        "tsb": 0.1059343810296042
+      },
+      {
+        "date": "2026-09-10",
+        "dailyTss": 0,
+        "ctl": 0.10094994722621452,
+        "atl": 5.417887782410206e-9,
+        "tsb": 0.10341213474013115
+      },
+      {
+        "date": "2026-09-11",
+        "dailyTss": 0,
+        "ctl": 0.09854637705416179,
+        "atl": 4.6439038134944624e-9,
+        "tsb": 0.10094994180832674
+      },
+      {
+        "date": "2026-09-12",
+        "dailyTss": 0,
+        "ctl": 0.09620003474334841,
+        "atl": 3.980488982995254e-9,
+        "tsb": 0.09854637241025797
+      },
+      {
+        "date": "2026-09-13",
+        "dailyTss": 0,
+        "ctl": 0.09390955772564964,
+        "atl": 3.4118476997102176e-9,
+        "tsb": 0.09620003076285943
+      },
+      {
+        "date": "2026-09-14",
+        "dailyTss": 0,
+        "ctl": 0.09167361587503893,
+        "atl": 2.9244408854659008e-9,
+        "tsb": 0.09390955431380195
+      },
+      {
+        "date": "2026-09-15",
+        "dailyTss": 0,
+        "ctl": 0.08949091073515705,
+        "atl": 2.5066636161136293e-9,
+        "tsb": 0.09167361295059805
+      },
+      {
+        "date": "2026-09-16",
+        "dailyTss": 0,
+        "ctl": 0.08736017476527236,
+        "atl": 2.148568813811682e-9,
+        "tsb": 0.08949090822849344
+      },
+      {
+        "date": "2026-09-17",
+        "dailyTss": 0,
+        "ctl": 0.08528017060419445,
+        "atl": 1.8416304118385846e-9,
+        "tsb": 0.08736017261670355
+      },
+      {
+        "date": "2026-09-18",
+        "dailyTss": 0,
+        "ctl": 0.08324969035171363,
+        "atl": 1.578540353004501e-9,
+        "tsb": 0.08528016876256403
+      },
+      {
+        "date": "2026-09-19",
+        "dailyTss": 0,
+        "ctl": 0.08126755486714902,
+        "atl": 1.3530345882895723e-9,
+        "tsb": 0.08324968877317328
+      },
+      {
+        "date": "2026-09-20",
+        "dailyTss": 0,
+        "ctl": 0.07933261308459785,
+        "atl": 1.1597439328196334e-9,
+        "tsb": 0.08126755351411444
+      },
+      {
+        "date": "2026-09-21",
+        "dailyTss": 0,
+        "ctl": 0.07744374134448838,
+        "atl": 9.940662281311143e-10,
+        "tsb": 0.07933261192485393
+      },
+      {
+        "date": "2026-09-22",
+        "dailyTss": 0,
+        "ctl": 0.07559984274104818,
+        "atl": 8.520567669695266e-10,
+        "tsb": 0.07744374035042215
+      },
+      {
+        "date": "2026-09-23",
+        "dailyTss": 0,
+        "ctl": 0.07379984648530893,
+        "atl": 7.303343716881656e-10,
+        "tsb": 0.07559984188899141
+      },
+      {
+        "date": "2026-09-24",
+        "dailyTss": 0,
+        "ctl": 0.07204270728327777,
+        "atl": 6.260008900184277e-10,
+        "tsb": 0.07379984575497456
+      },
+      {
+        "date": "2026-09-25",
+        "dailyTss": 0,
+        "ctl": 0.07032740472891402,
+        "atl": 5.365721914443666e-10,
+        "tsb": 0.07204270665727688
+      },
+      {
+        "date": "2026-09-26",
+        "dailyTss": 0,
+        "ctl": 0.06865294271155893,
+        "atl": 4.5991902123802853e-10,
+        "tsb": 0.07032740419234183
+      },
+      {
+        "date": "2026-09-27",
+        "dailyTss": 0,
+        "ctl": 0.06701834883747419,
+        "atl": 3.9421630391831017e-10,
+        "tsb": 0.06865294225163991
+      },
+      {
+        "date": "2026-09-28",
+        "dailyTss": 0,
+        "ctl": 0.06542267386515338,
+        "atl": 3.378996890728373e-10,
+        "tsb": 0.0670183484432579
+      },
+      {
+        "date": "2026-09-29",
+        "dailyTss": 0,
+        "ctl": 0.0638649911540783,
+        "atl": 2.8962830491957484e-10,
+        "tsb": 0.06542267352725369
+      },
+      {
+        "date": "2026-09-30",
+        "dailyTss": 0,
+        "ctl": 0.06234439612660025,
+        "atl": 2.48252832788207e-10,
+        "tsb": 0.06386499086445
+      },
+      {
+        "date": "2026-10-01",
+        "dailyTss": 0,
+        "ctl": 0.060860005742633574,
+        "atl": 2.127881423898917e-10,
+        "tsb": 0.06234439587834741
+      },
+      {
+        "date": "2026-10-02",
+        "dailyTss": 0,
+        "ctl": 0.05941095798685658,
+        "atl": 1.823898363341929e-10,
+        "tsb": 0.06086000552984543
+      },
+      {
+        "date": "2026-10-03",
+        "dailyTss": 0,
+        "ctl": 0.057996411368121906,
+        "atl": 1.5633414542930819e-10,
+        "tsb": 0.059410957804466744
+      },
+      {
+        "date": "2026-10-04",
+        "dailyTss": 0,
+        "ctl": 0.05661554443078567,
+        "atl": 1.3400069608226416e-10,
+        "tsb": 0.05799641121178776
+      },
+      {
+        "date": "2026-10-05",
+        "dailyTss": 0,
+        "ctl": 0.05526755527767172,
+        "atl": 1.1485773949908357e-10,
+        "tsb": 0.05661554429678497
+      },
+      {
+        "date": "2026-10-06",
+        "dailyTss": 0,
+        "ctl": 0.053951661104393825,
+        "atl": 9.844949099921449e-11,
+        "tsb": 0.05526755516281398
+      },
+      {
+        "date": "2026-10-07",
+        "dailyTss": 0,
+        "ctl": 0.0526670977447654,
+        "atl": 8.438527799932671e-11,
+        "tsb": 0.05395166100594433
+      },
+      {
+        "date": "2026-10-08",
+        "dailyTss": 0,
+        "ctl": 0.051413119227032886,
+        "atl": 7.233023828513718e-11,
+        "tsb": 0.05266709766038012
+      },
+      {
+        "date": "2026-10-09",
+        "dailyTss": 0,
+        "ctl": 0.05018899734067496,
+        "atl": 6.199734710154615e-11,
+        "tsb": 0.05141311915470265
+      },
+      {
+        "date": "2026-10-10",
+        "dailyTss": 0,
+        "ctl": 0.04899402121351603,
+        "atl": 5.3140583229896696e-11,
+        "tsb": 0.050188997278677615
+      },
+      {
+        "date": "2026-10-11",
+        "dailyTss": 0,
+        "ctl": 0.04782749689890851,
+        "atl": 4.5549071339911456e-11,
+        "tsb": 0.04899402116037545
+      },
+      {
+        "date": "2026-10-12",
+        "dailyTss": 0,
+        "ctl": 0.04668874697274402,
+        "atl": 3.904206114849553e-11,
+        "tsb": 0.047827496853359436
+      },
+      {
+        "date": "2026-10-13",
+        "dailyTss": 0,
+        "ctl": 0.04557711014005964,
+        "atl": 3.3464623841567597e-11,
+        "tsb": 0.04668874693370196
+      },
+      {
+        "date": "2026-10-14",
+        "dailyTss": 0,
+        "ctl": 0.0444919408510106,
+        "atl": 2.8683963292772227e-11,
+        "tsb": 0.045577110106595015
+      },
+      {
+        "date": "2026-10-15",
+        "dailyTss": 0,
+        "ctl": 0.04343260892598654,
+        "atl": 2.4586254250947623e-11,
+        "tsb": 0.04449194082232664
+      },
+      {
+        "date": "2026-10-16",
+        "dailyTss": 0,
+        "ctl": 0.04239849918965353,
+        "atl": 2.1073932215097962e-11,
+        "tsb": 0.043432608901400285
+      },
+      {
+        "date": "2026-10-17",
+        "dailyTss": 0,
+        "ctl": 0.0413890111137094,
+        "atl": 1.8063370470083967e-11,
+        "tsb": 0.042398499168579594
+      },
+      {
+        "date": "2026-10-18",
+        "dailyTss": 0,
+        "ctl": 0.04040355846814489,
+        "atl": 1.5482888974357687e-11,
+        "tsb": 0.04138901109564603
+      },
+      {
+        "date": "2026-10-19",
+        "dailyTss": 0,
+        "ctl": 0.039441568980808105,
+        "atl": 1.3271047692306589e-11,
+        "tsb": 0.040403558452662004
+      },
+      {
+        "date": "2026-10-20",
+        "dailyTss": 0,
+        "ctl": 0.038502484005074576,
+        "atl": 1.137518373626279e-11,
+        "tsb": 0.039441568967537054
+      },
+      {
+        "date": "2026-10-21",
+        "dailyTss": 0,
+        "ctl": 0.03758575819542995,
+        "atl": 9.75015748822525e-12,
+        "tsb": 0.03850248399369939
+      },
+      {
+        "date": "2026-10-22",
+        "dailyTss": 0,
+        "ctl": 0.03669085919077685,
+        "atl": 8.357277847050214e-12,
+        "tsb": 0.03758575818567979
+      },
+      {
+        "date": "2026-10-23",
+        "dailyTss": 0,
+        "ctl": 0.03581726730528217,
+        "atl": 7.163381011757327e-12,
+        "tsb": 0.03669085918241957
+      },
+      {
+        "date": "2026-10-24",
+        "dailyTss": 0,
+        "ctl": 0.034964475226584975,
+        "atl": 6.140040867220566e-12,
+        "tsb": 0.035817267298118786
+      },
+      {
+        "date": "2026-10-25",
+        "dailyTss": 0,
+        "ctl": 0.034131987721190096,
+        "atl": 5.262892171903342e-12,
+        "tsb": 0.034964475220444935
+      },
+      {
+        "date": "2026-10-26",
+        "dailyTss": 0,
+        "ctl": 0.03331932134687605,
+        "atl": 4.511050433060008e-12,
+        "tsb": 0.0341319877159272
+      },
+      {
+        "date": "2026-10-27",
+        "dailyTss": 0,
+        "ctl": 0.03252600417195043,
+        "atl": 3.866614656908579e-12,
+        "tsb": 0.033319321342364996
+      },
+      {
+        "date": "2026-10-28",
+        "dailyTss": 0,
+        "ctl": 0.031751575501189705,
+        "atl": 3.3142411344930673e-12,
+        "tsb": 0.032526004168083815
+      },
+      {
+        "date": "2026-10-29",
+        "dailyTss": 0,
+        "ctl": 0.030995585608304236,
+        "atl": 2.840778115279772e-12,
+        "tsb": 0.03175157549787547
+      },
+      {
+        "date": "2026-10-30",
+        "dailyTss": 0,
+        "ctl": 0.030257595474773184,
+        "atl": 2.4349526702398048e-12,
+        "tsb": 0.030995585605463456
+      },
+      {
+        "date": "2026-10-31",
+        "dailyTss": 0,
+        "ctl": 0.02953717653489763,
+        "atl": 2.0871022887769754e-12,
+        "tsb": 0.030257595472338233
+      },
+      {
+        "date": "2026-11-01",
+        "dailyTss": 0,
+        "ctl": 0.02883391042692388,
+        "atl": 1.7889448189516931e-12,
+        "tsb": 0.02953717653281053
+      },
+      {
+        "date": "2026-11-02",
+        "dailyTss": 0,
+        "ctl": 0.02814738875009236,
+        "atl": 1.5333812733871654e-12,
+        "tsb": 0.028833910425134935
+      },
+      {
+        "date": "2026-11-03",
+        "dailyTss": 0,
+        "ctl": 0.027477212827471113,
+        "atl": 1.3143268057604275e-12,
+        "tsb": 0.028147388748558978
+      },
+      {
+        "date": "2026-11-04",
+        "dailyTss": 0,
+        "ctl": 0.026822993474436087,
+        "atl": 1.1265658335089379e-12,
+        "tsb": 0.027477212826156786
+      },
+      {
+        "date": "2026-11-05",
+        "dailyTss": 0,
+        "ctl": 0.0261843507726638,
+        "atl": 9.656278572933754e-13,
+        "tsb": 0.026822993473309523
+      },
+      {
+        "date": "2026-11-06",
+        "dailyTss": 0,
+        "ctl": 0.025560913849505137,
+        "atl": 8.27681020537179e-13,
+        "tsb": 0.026184350771698173
+      },
+      {
+        "date": "2026-11-07",
+        "dailyTss": 0,
+        "ctl": 0.02495232066261216,
+        "atl": 7.094408747461535e-13,
+        "tsb": 0.025560913848677456
+      },
+      {
+        "date": "2026-11-08",
+        "dailyTss": 0,
+        "ctl": 0.024358217789692823,
+        "atl": 6.080921783538458e-13,
+        "tsb": 0.02495232066190272
+      },
+      {
+        "date": "2026-11-09",
+        "dailyTss": 0,
+        "ctl": 0.023778260223271567,
+        "atl": 5.212218671604393e-13,
+        "tsb": 0.02435821778908473
+      },
+      {
+        "date": "2026-11-10",
+        "dailyTss": 0,
+        "ctl": 0.02321211117033653,
+        "atl": 4.4676160042323367e-13,
+        "tsb": 0.023778260222750345
+      },
+      {
+        "date": "2026-11-11",
+        "dailyTss": 0,
+        "ctl": 0.022659441856757088,
+        "atl": 3.82938514648486e-13,
+        "tsb": 0.02321211116988977
+      },
+      {
+        "date": "2026-11-12",
+        "dailyTss": 0,
+        "ctl": 0.02211993133635811,
+        "atl": 3.2823301255584517e-13,
+        "tsb": 0.022659441856374148
+      },
+      {
+        "date": "2026-11-13",
+        "dailyTss": 0,
+        "ctl": 0.02159326630454006,
+        "atl": 2.8134258219072445e-13,
+        "tsb": 0.022119931336029876
+      },
+      {
+        "date": "2026-11-14",
+        "dailyTss": 0,
+        "ctl": 0.021079140916336725,
+        "atl": 2.4115078473490665e-13,
+        "tsb": 0.02159326630425872
+      },
+      {
+        "date": "2026-11-15",
+        "dailyTss": 0,
+        "ctl": 0.020577256608804897,
+        "atl": 2.0670067262992e-13,
+        "tsb": 0.021079140916095574
+      },
+      {
+        "date": "2026-11-16",
+        "dailyTss": 0,
+        "ctl": 0.020087321927642877,
+        "atl": 1.7717200511136e-13,
+        "tsb": 0.020577256608598198
+      },
+      {
+        "date": "2026-11-17",
+        "dailyTss": 0,
+        "ctl": 0.019609052357937095,
+        "atl": 1.5186171866688e-13,
+        "tsb": 0.020087321927465707
+      },
+      {
+        "date": "2026-11-18",
+        "dailyTss": 0,
+        "ctl": 0.01914217015893859,
+        "atl": 1.3016718742875428e-13,
+        "tsb": 0.019609052357785234
+      },
+      {
+        "date": "2026-11-19",
+        "dailyTss": 0,
+        "ctl": 0.01868640420277339,
+        "atl": 1.1157187493893224e-13,
+        "tsb": 0.019142170158808425
+      },
+      {
+        "date": "2026-11-20",
+        "dailyTss": 0,
+        "ctl": 0.01824148981699307,
+        "atl": 9.563303566194193e-14,
+        "tsb": 0.018686404202661818
+      },
+      {
+        "date": "2026-11-21",
+        "dailyTss": 0,
+        "ctl": 0.017807168630874188,
+        "atl": 8.197117342452165e-14,
+        "tsb": 0.018241489816897438
+      },
+      {
+        "date": "2026-11-22",
+        "dailyTss": 0,
+        "ctl": 0.017383188425377182,
+        "atl": 7.026100579244713e-14,
+        "tsb": 0.017807168630792215
+      },
+      {
+        "date": "2026-11-23",
+        "dailyTss": 0,
+        "ctl": 0.016969302986677724,
+        "atl": 6.022371925066897e-14,
+        "tsb": 0.017383188425306922
+      },
+      {
+        "date": "2026-11-24",
+        "dailyTss": 0,
+        "ctl": 0.0165652719631854,
+        "atl": 5.1620330786287694e-14,
+        "tsb": 0.0169693029866175
+      },
+      {
+        "date": "2026-11-25",
+        "dailyTss": 0,
+        "ctl": 0.0161708607259667,
+        "atl": 4.4245997816818024e-14,
+        "tsb": 0.016565271963133777
+      },
+      {
+        "date": "2026-11-26",
+        "dailyTss": 0,
+        "ctl": 0.0157858402324913,
+        "atl": 3.7925140985844023e-14,
+        "tsb": 0.016170860725922453
+      },
+      {
+        "date": "2026-11-27",
+        "dailyTss": 0,
+        "ctl": 0.01540998689362246,
+        "atl": 3.250726370215202e-14,
+        "tsb": 0.015785840232453375
+      },
+      {
+        "date": "2026-11-28",
+        "dailyTss": 0,
+        "ctl": 0.015043082443774307,
+        "atl": 2.7863368887558875e-14,
+        "tsb": 0.015409986893589953
+      },
+      {
+        "date": "2026-11-29",
+        "dailyTss": 0,
+        "ctl": 0.014684913814160632,
+        "atl": 2.388288761790761e-14,
+        "tsb": 0.015043082443746443
+      }
+    ]
+  },
+  "yearlyActivity": [
+    {
+      "year": "2022",
+      "count": 5,
+      "distanceKm": 31.5
+    },
+    {
+      "year": "2023",
+      "count": 56,
+      "distanceKm": 368.4
+    },
+    {
+      "year": "2024",
+      "count": 30,
+      "distanceKm": 145.5
+    },
+    {
+      "year": "2025",
+      "count": 1,
+      "distanceKm": 6.2
+    },
+    {
+      "year": "2026",
+      "count": 8,
+      "distanceKm": 42.4
+    }
+  ],
+  "monthlyActivity": [
+    {
+      "month": "2025-12",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-01",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-02",
+      "count": 3,
+      "distanceKm": 17.6
+    },
+    {
+      "month": "2026-03",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-04",
+      "count": 1,
+      "distanceKm": 7.1
+    },
+    {
+      "month": "2026-05",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-06",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-07",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-08",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-09",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-10",
+      "count": 0,
+      "distanceKm": 0
+    },
+    {
+      "month": "2026-11",
+      "count": 4,
+      "distanceKm": 17.7
+    }
+  ],
+  "recentActivities": [
+    {
+      "date": "2026-11-26 17:11:08",
+      "type": "running",
+      "name": "Terrassa Carrera",
+      "distanceKm": 4.24,
+      "durationMin": 24.3,
+      "paceMinPerKm": 5.73,
+      "calories": 411,
+      "avgHr": null,
+      "tss": null
+    },
+    {
+      "date": "2026-11-23 17:26:12",
+      "type": "running",
+      "name": "Terrassa Carrera",
+      "distanceKm": 4.42,
+      "durationMin": 27,
+      "paceMinPerKm": 6.11,
+      "calories": 439,
+      "avgHr": null,
+      "tss": null
+    },
+    {
+      "date": "2026-11-19 18:22:40",
+      "type": "running",
+      "name": "Terrassa Carrera",
+      "distanceKm": 4.55,
+      "durationMin": 28.1,
+      "paceMinPerKm": 6.17,
+      "calories": 449,
+      "avgHr": null,
+      "tss": null
+    },
+    {
+      "date": "2026-11-16 17:43:16",
+      "type": "running",
+      "name": "Terrassa Carrera",
+      "distanceKm": 4.47,
+      "durationMin": 26.2,
+      "paceMinPerKm": 5.87,
+      "calories": 429,
+      "avgHr": null,
+      "tss": null
+    },
+    {
+      "date": "2026-04-22 17:34:49",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 7.11,
+      "durationMin": 40.9,
+      "paceMinPerKm": 5.75,
+      "calories": 672,
+      "avgHr": 166,
+      "tss": 104.3
+    },
+    {
+      "date": "2026-02-24 18:20:19",
+      "type": "running",
+      "name": "San Justo Carrera",
+      "distanceKm": 5.11,
+      "durationMin": 28.4,
+      "paceMinPerKm": 5.55,
+      "calories": 495,
+      "avgHr": null,
+      "tss": null
+    },
+    {
+      "date": "2026-02-23 18:04:22",
+      "type": "running",
+      "name": "San Justo Carrera",
+      "distanceKm": 5.54,
+      "durationMin": 32.4,
+      "paceMinPerKm": 5.85,
+      "calories": 539,
+      "avgHr": null,
+      "tss": null
+    },
+    {
+      "date": "2026-02-18 18:37:18",
+      "type": "running",
+      "name": "San Justo Carrera",
+      "distanceKm": 7,
+      "durationMin": 38.3,
+      "paceMinPerKm": 5.47,
+      "calories": 653,
+      "avgHr": 168,
+      "tss": 102.3
+    },
+    {
+      "date": "2025-05-18 17:13:43",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 6.19,
+      "durationMin": 32.9,
+      "paceMinPerKm": 5.31,
+      "calories": 507,
+      "avgHr": 154,
+      "tss": 63.1
+    },
+    {
+      "date": "2024-11-18 16:20:48",
+      "type": "running",
+      "name": "Carrera",
+      "distanceKm": 5.55,
+      "durationMin": 33.5,
+      "paceMinPerKm": 6.04,
+      "calories": 550,
+      "avgHr": 161,
+      "tss": 76
+    },
+    {
+      "date": "2024-11-11 16:57:27",
+      "type": "running",
+      "name": "Carrera",
+      "distanceKm": 6,
+      "durationMin": 36.7,
+      "paceMinPerKm": 6.12,
+      "calories": 594,
+      "avgHr": 160,
+      "tss": 81.3
+    },
+    {
+      "date": "2024-09-29 08:39:27",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 10.24,
+      "durationMin": 60.5,
+      "paceMinPerKm": 5.91,
+      "calories": 879,
+      "avgHr": 150,
+      "tss": 105.3
+    },
+    {
+      "date": "2024-09-27 14:11:33",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 0.9,
+      "durationMin": 6,
+      "paceMinPerKm": 6.61,
+      "calories": 72,
+      "avgHr": 123,
+      "tss": 5.1
+    },
+    {
+      "date": "2024-09-14 07:45:08",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 7.66,
+      "durationMin": 46.7,
+      "paceMinPerKm": 6.1,
+      "calories": 604,
+      "avgHr": 139,
+      "tss": 61.4
+    },
+    {
+      "date": "2024-08-17 12:14:13",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 7.31,
+      "durationMin": 37.2,
+      "paceMinPerKm": 5.09,
+      "calories": 595,
+      "avgHr": 156,
+      "tss": 75
+    },
+    {
+      "date": "2024-07-06 06:32:46",
+      "type": "running",
+      "name": "Campos Carrera",
+      "distanceKm": 8.09,
+      "durationMin": 45.6,
+      "paceMinPerKm": 5.65,
+      "calories": 637,
+      "avgHr": 141,
+      "tss": 63.2
+    },
+    {
+      "date": "2024-05-25 10:20:30",
+      "type": "running",
+      "name": "Carrera",
+      "distanceKm": 7.23,
+      "durationMin": 40.6,
+      "paceMinPerKm": 5.62,
+      "calories": 637,
+      "avgHr": 154,
+      "tss": 78
+    },
+    {
+      "date": "2024-02-08 15:23:27",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 7,
+      "durationMin": 37.6,
+      "paceMinPerKm": 5.36,
+      "calories": 629,
+      "avgHr": 165,
+      "tss": 93.6
+    },
+    {
+      "date": "2024-02-07 13:29:37",
+      "type": "running",
+      "name": "Barcelona Carrera",
+      "distanceKm": 4.89,
+      "durationMin": 30,
+      "paceMinPerKm": 6.13,
+      "calories": 442,
+      "avgHr": 152,
+      "tss": 54.7
+    },
+    {
+      "date": "2024-02-05 16:08:14",
+      "type": "running",
+      "name": "Carrera",
+      "distanceKm": 6.02,
+      "durationMin": 35.2,
+      "paceMinPerKm": 5.85,
+      "calories": 581,
+      "avgHr": 161,
+      "tss": 79.9
+    }
+  ],
+  "wellness": {
+    "today": {
+      "date": "2026-11-29",
+      "steps": 1122,
+      "resting_hr": 53,
+      "stress_avg": 10,
+      "body_battery_high": 85,
+      "body_battery_low": 75,
+      "respiration_avg": 14
+    },
+    "hasMeaningfulHistory": false,
+    "daysWithAnyWellnessSignal": 1
+  }
+};
+
+  const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
+  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
+  const monthNamesShort = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+
+  function fmtDate(iso) { return fmtEs.format(new Date(iso.replace(" ", "T"))); }
+  function fmtDateShort(iso) { return fmtEsShort.format(new Date(iso.replace(" ", "T"))); }
+  function fmtPace(p) {
+    if (p == null) return "—";
+    const m = Math.floor(p);
+    const s = Math.round((p - m) * 60);
+    return m + ":" + String(s).padStart(2, "0") + "/km";
+  }
+  function fmtDuration(min) {
+    if (min == null) return "—";
+    const m = Math.floor(min);
+    const s = Math.round((min - m) * 60);
+    return m + ":" + String(s).padStart(2, "0");
+  }
+  function fmtNum(n, decimals = 0) { return n == null ? "—" : n.toFixed(decimals); }
+  function relDays(n) {
+    if (n == null) return "—";
+    if (n === 0) return "hoy";
+    if (n === 1) return "ayer";
+    return "hace " + n + " días";
+  }
+
+  const tooltip = document.getElementById("tooltip");
+  function showTooltip(el, html) {
+    tooltip.innerHTML = html;
+    const r = el.getBoundingClientRect();
+    tooltip.style.left = (r.left + r.width / 2) + "px";
+    tooltip.style.top = (r.top - 8) + "px";
+    tooltip.classList.add("show");
+  }
+  function hideTooltip() { tooltip.classList.remove("show"); }
+
+  // ---------- Header ----------
+  document.getElementById("generatedAt").textContent = "sync " + fmtDate(DATA.generatedAt.slice(0, 10));
+  document.getElementById("footerGenerated").textContent = "snapshot generado " + new Date(DATA.generatedAt).toLocaleString("es-AR");
+
+  // ---------- Stat tiles ----------
+  const t = DATA.totals;
+  const freshness = t.daysSinceLastActivity <= 7 ? "good" : t.daysSinceLastActivity <= 21 ? "warning" : "critical";
+  const firstYear = new Date(t.firstActivityDate).getFullYear();
+  const yearsRunning = new Date().getFullYear() - firstYear;
+
+  const stats = [
+    { label: "Distancia total", value: fmtNum(t.totalDistanceKm, 0), unit: "km" },
+    { label: "Carreras registradas", value: String(t.activityCount), unit: "" },
+    { label: "Corriendo desde", value: String(firstYear), unit: "· " + yearsRunning + " años" },
+    { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness },
+  ];
+  document.getElementById("statsRow").innerHTML = stats.map(s => `
+    <div class="stat">
+      <span class="label">${s.label}</span>
+      <span class="value">${s.value}${s.unit ? ` <small>${s.unit}</small>` : ""}</span>
+      ${s.pill ? `<span class="pill ${s.pill}">${s.pill === "good" ? "al día" : s.pill === "warning" ? "se enfría" : "hace rato"}</span>` : ""}
+    </div>
+  `).join("");
+
+  // ---------- Yearly bar chart ----------
+  const yearly = DATA.yearlyActivity;
+  const maxYearlyKm = Math.max(...yearly.map(y => y.distanceKm), 1);
+  const currentYear = String(new Date().getFullYear());
+  document.getElementById("yearlyChart").innerHTML = yearly.map(y => {
+    const h = Math.max((y.distanceKm / maxYearlyKm) * 100, 2);
+    const isCurrent = y.year === currentYear;
+    return `
+      <div class="bar-col ${isCurrent ? "current" : ""}" data-tip="${y.year}: ${y.distanceKm} km en ${y.count} carrera${y.count === 1 ? "" : "s"}">
+        <span class="bar-label">${y.distanceKm > 0 ? y.distanceKm.toFixed(0) : ""}</span>
+        <div class="bar-rect" style="height:${h}%; background:${isCurrent ? "var(--accent)" : "var(--surface-2)"}; border:1px solid ${isCurrent ? "var(--accent)" : "var(--border)"};"></div>
+        <span class="bar-axis">${y.year}</span>
+      </div>`;
+  }).join("");
+  const peak = yearly.reduce((a, b) => (b.count > a.count ? b : a));
+  const low = yearly.filter(y => y.year !== peak.year).reduce((a, b) => (b.count < a.count ? b : a));
+  document.getElementById("yearlyCaption").textContent =
+    `El pico fue ${peak.year}, con ${peak.count} carreras (${peak.distanceKm} km). ${low.year} fue el año más flojo, con ${low.count}. ${currentYear} va por ${yearly.find(y=>y.year===currentYear)?.count ?? 0}.`;
+
+  // ---------- Monthly bar chart ----------
+  const monthly = DATA.monthlyActivity;
+  const maxMonthlyCount = Math.max(...monthly.map(m => m.count), 1);
+  document.getElementById("monthlyChart").innerHTML = monthly.map(m => {
+    const h = Math.max((m.count / maxMonthlyCount) * 100, m.count > 0 ? 6 : 2);
+    const [y, mo] = m.month.split("-");
+    const isCurrentMonth = m.month === `${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,"0")}`;
+    return `
+      <div class="bar-col ${isCurrentMonth ? "current" : ""}" data-tip="${monthNamesShort[Number(mo)-1]} ${y}: ${m.count} carrera${m.count===1?"":"s"}, ${m.distanceKm} km">
+        <span class="bar-label">${m.count > 0 ? m.count : ""}</span>
+        <div class="bar-rect" style="height:${h}%; background:${isCurrentMonth ? "var(--accent-2)" : "var(--surface-2)"}; border:1px solid ${isCurrentMonth ? "var(--accent-2)" : "var(--border)"};"></div>
+        <span class="bar-axis" style="font-size:0.64rem;">${monthNamesShort[Number(mo)-1]}</span>
+      </div>`;
+  }).join("");
+  const activeMonths = monthly.filter(m => m.count > 0).length;
+  const bestMonth = monthly.reduce((a, b) => (b.count > a.count ? b : a));
+  const [bestY, bestMo] = bestMonth.month.split("-");
+  document.getElementById("monthlyCaption").textContent = bestMonth.count > 0
+    ? `Corriste en ${activeMonths} de los últimos 12 meses. ${monthNamesShort[Number(bestMo)-1].replace(/^./, c => c.toUpperCase())} ${bestY} fue el más activo, con ${bestMonth.count} carrera${bestMonth.count===1?"":"s"}.`
+    : `No hay carreras registradas en los últimos 12 meses.`;
+
+  // Shared tooltip wiring for both bar charts
+  document.querySelectorAll(".bar-col[data-tip]").forEach(el => {
+    el.addEventListener("mouseenter", () => showTooltip(el, el.dataset.tip));
+    el.addEventListener("mouseleave", hideTooltip);
+  });
+
+  // ---------- Training load ----------
+  const pmc = DATA.trainingLoad.current;
+  document.getElementById("loadTiles").innerHTML = `
+    <div class="load-tile"><span class="label">Fitness <small>(CTL)</small></span><span class="value">${pmc.ctl.toFixed(2)}</span></div>
+    <div class="load-tile"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(2)}</span></div>
+    <div class="load-tile"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb.toFixed(2)}</span></div>
+  `;
+  const hist = DATA.trainingLoad.history;
+  const ctlVals = hist.map(h => h.ctl);
+  const minC = Math.min(...ctlVals), maxC = Math.max(...ctlVals);
+  const W = 600, H = 72, PAD = 4;
+  const pts = hist.map((h, i) => {
+    const x = (i / (hist.length - 1)) * W;
+    const y = H - PAD - ((h.ctl - minC) / (maxC - minC || 1)) * (H - PAD * 2);
+    return [x, y];
+  });
+  const pathD = pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  document.getElementById("ctlSpark").innerHTML = `
+    <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3.5" fill="var(--accent)"/>
+  `;
+  const recentNoHr = DATA.recentActivities.slice(0, 5).filter(a => a.avgHr == null).length;
+  const hrNote = recentNoHr > 0
+    ? ` Además, ${recentNoHr} de tus últimas ${Math.min(5, DATA.recentActivities.length)} carreras no tienen frecuencia cardíaca registrada, así que no suman a este número — usá el reloj con el sensor de FC activo para que la carga de entrenamiento refleje tu esfuerzo real.`
+    : "";
+  document.getElementById("loadCaption").textContent =
+    `Tu fitness bajó de ${maxC.toFixed(2)} a ${pmc.ctl.toFixed(2)} en estos 120 días por falta de carreras seguidas.${hrNote}`;
+
+  // ---------- Recent activities table ----------
+  document.getElementById("activitiesBody").innerHTML = DATA.recentActivities.map(a => `
+    <tr>
+      <td>${fmtDateShort(a.date)}</td>
+      <td class="name-cell">${a.name ?? "Carrera"}</td>
+      <td class="num">${a.distanceKm != null ? a.distanceKm.toFixed(2) + " km" : "—"}</td>
+      <td class="num">${fmtDuration(a.durationMin)}</td>
+      <td class="num">${fmtPace(a.paceMinPerKm)}</td>
+      <td class="num">${a.calories ?? "—"}</td>
+      <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " bpm" : "sin FC"}</td>
+    </tr>
+  `).join("");
+
+  // ---------- Wellness ----------
+  const w = DATA.wellness.today;
+  document.getElementById("wellnessHint").textContent = w ? "hoy, " + fmtDate(w.date) : "sin datos de hoy";
+  if (w) {
+    const tiles = [
+      { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " bpm" : "—" },
+      { label: "Estrés", value: w.stress_avg != null ? w.stress_avg : "—" },
+      { label: "Body Battery", value: (w.body_battery_low != null && w.body_battery_high != null) ? w.body_battery_low + "–" + w.body_battery_high : "—" },
+      { label: "Respiración", value: w.respiration_avg != null ? w.respiration_avg + " rpm" : "—" },
+      { label: "Pasos (hoy)", value: w.steps != null ? w.steps : "—" },
+    ];
+    document.getElementById("wellnessGrid").innerHTML = tiles.map(x => `
+      <div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>
+    `).join("");
+  }
+  document.getElementById("wellnessCaption").textContent = DATA.wellness.hasMeaningfulHistory
+    ? "Tendencia calculada sobre tu historial reciente."
+    : "Solo hay señal de bienestar de hoy — el reloj no viene registrando sueño, HRV ni SpO2 el resto de los días. Si lo usás para dormir y entre entrenamientos, en un par de semanas vas a tener tendencias reales acá.";
+</script>

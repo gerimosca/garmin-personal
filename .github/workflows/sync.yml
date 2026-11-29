@@ -1,0 +1,69 @@
+name: Sync Garmin data
+
+on:
+  schedule:
+    # Every hour. GitHub may delay scheduled runs a few minutes under load,
+    # and never runs a disabled repo's schedule — a repo with no commits in
+    # 60 days gets its scheduled workflows auto-disabled, so keep the repo
+    # at least occasionally touched (Actions commits count).
+    - cron: "0 * * * *"
+  workflow_dispatch: {} # lets you trigger an immediate sync from the Actions tab
+
+permissions:
+  contents: write # the job commits the refreshed snapshot back to the repo
+
+concurrency:
+  group: garmin-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Restore Garmin session cache
+        uses: actions/cache@v4
+        with:
+          path: data/tokens
+          # Cache entries are immutable per key in GitHub Actions, so a
+          # static key would freeze on the FIRST run's tokens forever (the
+          # OAuth2 access token refreshes, but a static key can never save
+          # that refreshed copy back). A run-id key + prefix restore-keys
+          # gives a rolling cache: each run restores the latest previous
+          # one, then saves its own refreshed tokens under a new key for
+          # the next run to pick up.
+          key: garmin-tokens-${{ github.run_id }}
+          restore-keys: |
+            garmin-tokens-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync + rebuild dashboard data
+        env:
+          GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          GARMIN_DOMAIN: ${{ vars.GARMIN_DOMAIN }}
+          HR_MAX: ${{ vars.HR_MAX }}
+          HR_REST: ${{ vars.HR_REST }}
+        run: |
+          # The local DB is NOT persisted across runs (see README) — every run
+          # re-fetches recent wellness (cheap) and up to 500 activities in one
+          # list call (also cheap: one request regardless of count) so the
+          # dashboard's full history and training load stay correct even
+          # starting from an empty database each time.
+          npx tsx src/cli.ts sync 5 500
+          npx tsx src/cli.ts export-pages
+
+      - name: Commit updated snapshot
+        run: |
+          git config user.name "garmin-sync-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data/snapshot.json
+          git diff --cached --quiet && echo "No changes" || git commit -m "chore: sync garmin data [skip ci]"
+          git push

@@ -1,0 +1,117 @@
+import "dotenv/config";
+import { syncAll } from "./sync/syncAll.js";
+import { getGarminClient } from "./garmin/client.js";
+import { getCurrentPmc } from "./analytics/trainingLoad.js";
+import { getAllTrends } from "./analytics/trends.js";
+import { getDb, closeDb } from "./db/db.js";
+import { inspectWorkout } from "./workouts/push.js";
+import { buildSnapshot } from "./export/exportSnapshot.js";
+
+const [, , cmd, ...args] = process.argv;
+
+async function main() {
+  switch (cmd) {
+    case "login": {
+      const gc = await getGarminClient();
+      const profile = await gc.getUserProfile();
+      console.log(`Logged in as ${profile.fullName} (${profile.displayName}). Session cached in data/tokens/.`);
+      break;
+    }
+
+    case "sync": {
+      const days = args[0] ? Number(args[0]) : 14;
+      const activityLimit = args[1] ? Number(args[1]) : 500;
+      console.log(`Syncing last ${days} day(s) of wellness + up to ${activityLimit} activities from Garmin Connect...`);
+      const result = await syncAll(days, activityLimit);
+      console.log(`Done. Activities synced: ${result.activities}, wellness days synced: ${result.wellness}.`);
+      break;
+    }
+
+    case "status": {
+      const pmc = getCurrentPmc();
+      const trends = getAllTrends();
+      console.log("=== Training Load (PMC) ===");
+      if (pmc) {
+        console.log(
+          `Date: ${pmc.date}  CTL(fitness): ${pmc.ctl.toFixed(1)}  ATL(fatigue): ${pmc.atl.toFixed(1)}  TSB(form): ${pmc.tsb.toFixed(1)}`,
+        );
+      } else {
+        console.log("No data yet. Run `npm run sync` first.");
+      }
+      console.log("\n=== Wellness Trends (last 7d vs prior 21d) ===");
+      for (const t of trends) {
+        if (t.recentAvg == null) continue;
+        const arrow = t.deltaPct == null ? "" : t.deltaPct > 0 ? "▲" : t.deltaPct < 0 ? "▼" : "=";
+        console.log(
+          `${t.metric.padEnd(18)} recent=${t.recentAvg.toFixed(1)}  baseline=${t.baselineAvg?.toFixed(1) ?? "n/a"}  ${arrow} ${t.deltaPct?.toFixed(1) ?? "n/a"}%`,
+        );
+      }
+      break;
+    }
+
+    case "inspect-workout": {
+      const workoutId = args[0];
+      if (!workoutId) {
+        console.error("Usage: npm run cli -- inspect-workout <workoutId>");
+        process.exit(1);
+      }
+      const detail = await inspectWorkout(workoutId);
+      console.log(JSON.stringify(detail, null, 2));
+      break;
+    }
+
+    case "export": {
+      const snapshot = buildSnapshot();
+      console.log(JSON.stringify(snapshot, null, 2));
+      break;
+    }
+
+    case "export-pages": {
+      const { writeFileSync, mkdirSync } = await import("node:fs");
+      const { dirname, join } = await import("node:path");
+      const { fileURLToPath } = await import("node:url");
+      const here = dirname(fileURLToPath(import.meta.url));
+      const outPath = join(here, "..", "docs", "data", "snapshot.json");
+      mkdirSync(dirname(outPath), { recursive: true });
+      const snapshot = buildSnapshot();
+      writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
+      console.log(`Wrote ${outPath}`);
+      break;
+    }
+
+    case "backfill-location": {
+      const db = getDb();
+      const rows = db
+        .prepare(`SELECT id, raw_json FROM activities WHERE location_name IS NULL`)
+        .all() as { id: number; raw_json: string }[];
+      const update = db.prepare(
+        `UPDATE activities SET start_lat = ?, start_lon = ?, location_name = ? WHERE id = ?`,
+      );
+      let updated = 0;
+      for (const row of rows) {
+        const raw = JSON.parse(row.raw_json) as {
+          startLatitude?: number;
+          startLongitude?: number;
+          locationName?: string;
+        };
+        if (raw.locationName == null && raw.startLatitude == null) continue;
+        update.run(raw.startLatitude ?? null, raw.startLongitude ?? null, raw.locationName ?? null, row.id);
+        updated++;
+      }
+      console.log(`Backfilled location on ${updated}/${rows.length} activities missing it.`);
+      break;
+    }
+
+    default:
+      console.log(
+        `Usage: tsx src/cli.ts <login|sync [days]|status|export|export-pages|backfill-location|inspect-workout <id>>`,
+      );
+  }
+
+  closeDb();
+}
+
+main().catch((err) => {
+  console.error("Error:", err);
+  process.exit(1);
+});

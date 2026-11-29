@@ -1,0 +1,134 @@
+import { getDb } from "../db/db.js";
+import { getCurrentPmc, getPmcRange } from "../analytics/trainingLoad.js";
+import { addDays, toDateStr } from "../util/date.js";
+
+interface ActivityRow {
+  id: number;
+  start_time: string;
+  type: string | null;
+  name: string | null;
+  duration_s: number | null;
+  distance_m: number | null;
+  calories: number | null;
+  avg_hr: number | null;
+  tss: number | null;
+  start_lat: number | null;
+  start_lon: number | null;
+  location_name: string | null;
+}
+
+/**
+ * Clusters activities into the same "place". Prefers Garmin's own
+ * reverse-geocoded town/city name (locationName) as the key — it's stable
+ * run to run. Raw lat/lon rounding is only a fallback when Garmin didn't
+ * attach a location name, since two runs from the same neighborhood can
+ * straddle a rounding boundary and false-split into separate clusters.
+ * Deliberately does NOT fall back to the activity's own title when both are
+ * missing — Garmin's generic titles (e.g. plain "Carrera") are not place
+ * identifiers, and clustering by them would falsely group unrelated
+ * locations together. Those activities collapse into a single "unknown"
+ * bucket instead, kept separate from real place-to-place comparisons.
+ */
+function locationKey(lat: number | null, lon: number | null, locationName: string | null): string {
+  if (locationName) return `name:${locationName.toLowerCase()}`;
+  if (lat != null && lon != null) return `geo:${lat.toFixed(2)},${lon.toFixed(2)}`;
+  return "unknown";
+}
+
+/**
+ * Builds the full JSON snapshot consumed by the GitHub Pages dashboard
+ * (docs/index.html, which fetches docs/data/snapshot.json at runtime). Ships
+ * the FULL flat activity list — the page derives year/month/day drill-downs
+ * and same-place comparisons from it client-side, rather than us
+ * pre-aggregating views here.
+ */
+export function buildSnapshot() {
+  const db = getDb();
+
+  const totals = db
+    .prepare(
+      `SELECT COUNT(*) as n, SUM(distance_m) as dist, MIN(start_time) as first, MAX(start_time) as last
+       FROM activities`,
+    )
+    .get() as { n: number; dist: number | null; first: string | null; last: string | null };
+
+  const today = toDateStr(new Date());
+  const daysSinceLast = totals.last
+    ? Math.round((Date.parse(today) - Date.parse(totals.last.slice(0, 10))) / 86400000)
+    : null;
+
+  // Training load: last 120 days (full history is mostly flat/irrelevant for sparse training).
+  const tlStart = toDateStr(addDays(new Date(), -120));
+  const trainingLoadHistory = getPmcRange(tlStart, today);
+  const current = getCurrentPmc();
+
+  const rows = db
+    .prepare(
+      `SELECT id, start_time, type, name, duration_s, distance_m, calories, avg_hr, tss,
+              start_lat, start_lon, location_name
+       FROM activities ORDER BY start_time DESC`,
+    )
+    .all() as unknown as ActivityRow[];
+
+  const activities = rows.map((a) => {
+    const distanceKm = a.distance_m ? a.distance_m / 1000 : null;
+    const durationMin = a.duration_s ? a.duration_s / 60 : null;
+    const paceMinPerKm = distanceKm && durationMin && distanceKm > 0 ? durationMin / distanceKm : null;
+    const [datePart] = a.start_time.split(" ");
+    const [year, month, day] = datePart.split("-");
+    return {
+      id: a.id,
+      date: a.start_time,
+      year,
+      month,
+      day,
+      type: a.type,
+      name: a.name,
+      distanceKm: distanceKm != null ? Math.round(distanceKm * 100) / 100 : null,
+      durationMin: durationMin != null ? Math.round(durationMin * 10) / 10 : null,
+      paceMinPerKm: paceMinPerKm != null ? Math.round(paceMinPerKm * 100) / 100 : null,
+      calories: a.calories,
+      avgHr: a.avg_hr,
+      tss: a.tss != null ? Math.round(a.tss * 10) / 10 : null,
+      lat: a.start_lat,
+      lon: a.start_lon,
+      locationName: a.location_name,
+      locationKey: locationKey(a.start_lat, a.start_lon, a.location_name),
+    };
+  });
+
+  // Wellness: in practice this account only has same-day intraday data (watch
+  // isn't worn for daily/overnight tracking), so we surface "today" as a
+  // snapshot rather than faking a historical trend with mostly-null rows.
+  const wellnessToday = db
+    .prepare(
+      `SELECT date, steps, resting_hr, stress_avg, body_battery_high, body_battery_low, respiration_avg
+       FROM daily_wellness WHERE date = ?`,
+    )
+    .get(today) as Record<string, unknown> | undefined;
+
+  const wellnessDaysWithData = db
+    .prepare(
+      `SELECT COUNT(*) as n FROM daily_wellness
+       WHERE resting_hr IS NOT NULL OR stress_avg IS NOT NULL OR body_battery_high IS NOT NULL`,
+    )
+    .get() as { n: number };
+
+  return {
+    generatedAt: new Date().toISOString(),
+    totals: {
+      activityCount: totals.n,
+      totalDistanceKm: totals.dist ? Math.round((totals.dist / 1000) * 10) / 10 : 0,
+      firstActivityDate: totals.first?.slice(0, 10) ?? null,
+      lastActivityDate: totals.last?.slice(0, 10) ?? null,
+      daysSinceLastActivity: daysSinceLast,
+    },
+    trainingLoad: { current, history: trainingLoadHistory },
+    activities,
+    wellness: {
+      today: wellnessToday ?? null,
+      hasMeaningfulHistory: wellnessDaysWithData.n > 5,
+      daysWithAnyWellnessSignal: wellnessDaysWithData.n,
+    },
+  };
+}

@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitácora de Corredor</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧭</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #EEF0F2;
+    --surface: #FFFFFF;
+    --surface-2: #F4F6F8;
+    --ink: #1A1D23;
+    --ink-muted: #5B6472;
+    --ink-faint: #88919C;
+    --border: #DADFE5;
+    --accent: #3153D6;
+    --accent-2: #C23B7A;
+    --good: #1E8E6B;
+    --warning: #C98A1D;
+    --critical: #C13B3B;
+    --good-bg: #E3F3EC;
+    --warning-bg: #FBF0DD;
+    --critical-bg: #FBE7E5;
+    --shadow: 0 1px 2px rgba(23, 29, 42, 0.05), 0 8px 24px -16px rgba(23, 29, 42, 0.18);
+    --font-display: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
+    --font-body: "Source Sans 3", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161C; --surface: #1A1F27; --surface-2: #20262F;
+      --ink: #E7EAEE; --ink-muted: #9AA3AF; --ink-faint: #68707C; --border: #2B323D;
+      --accent: #5878F5; --accent-2: #D85C8E;
+      --good: #43BE98; --warning: #E0A542; --critical: #E2685A;
+      --good-bg: #16302A; --warning-bg: #352810; --critical-bg: #38201E;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161C; --surface: #1A1F27; --surface-2: #20262F;
+    --ink: #E7EAEE; --ink-muted: #9AA3AF; --ink-faint: #68707C; --border: #2B323D;
+    --accent: #5878F5; --accent-2: #D85C8E;
+    --good: #43BE98; --warning: #E0A542; --critical: #E2685A;
+    --good-bg: #16302A; --warning-bg: #352810; --critical-bg: #38201E;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font-body);
+    padding-inline: 20px; padding-block: 28px 56px;
+  }
+  .page { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; text-wrap: balance; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  a { color: var(--accent); }
+
+  header.top { display: flex; flex-direction: column; gap: 6px; }
+  .eyebrow {
+    font-family: var(--font-mono); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent); display: flex; align-items: center; gap: 8px;
+  }
+  .eyebrow::before { content: "⟡"; }
+  header.top h1 { font-size: 1.9rem; }
+  header.top .sub { color: var(--ink-muted); font-size: .92rem; }
+  header.top .sub .mono { color: var(--ink-faint); }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); }
+  .stat .label { font-size: .74rem; color: var(--ink-muted); }
+  .stat .value { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 600; letter-spacing: -.01em; }
+  .stat .value small { font-size: .95rem; color: var(--ink-muted); font-weight: 500; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; width: fit-content; margin-top: 2px; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.good { background: var(--good-bg); color: var(--good); }
+  .pill.warning { background: var(--warning-bg); color: var(--warning); }
+  .pill.critical { background: var(--critical-bg); color: var(--critical); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 14px; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .card-head h2 { font-size: 1.05rem; }
+  .card-head .hint { font-size: .8rem; color: var(--ink-faint); }
+  .caption { font-size: .84rem; color: var(--ink-muted); line-height: 1.5; max-width: 62ch; }
+
+  .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: .82rem; flex-wrap: wrap; }
+  .breadcrumb button { background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  .breadcrumb button:hover { background: var(--surface-2); }
+  .breadcrumb button:disabled { color: var(--ink); cursor: default; font-weight: 600; }
+  .breadcrumb button:disabled:hover { background: none; }
+  .breadcrumb .sep { color: var(--ink-faint); }
+
+  .chart-bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding-top: 22px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; cursor: pointer; background: none; border: none; font: inherit; color: inherit; padding: 0; }
+  .bar-col:disabled { cursor: default; }
+  .bar-col .bar-label { font-family: var(--font-mono); font-size: .72rem; color: var(--ink-faint); white-space: nowrap; }
+  .bar-col .bar-rect { width: 100%; max-width: 38px; border-radius: 4px 4px 2px 2px; background: var(--surface-2); border: 1px solid var(--border); transition: filter .15s, transform .1s; min-height: 3px; }
+  .bar-col:not(:disabled):hover .bar-rect { filter: brightness(1.08); transform: scaleY(1.01); }
+  .bar-col .bar-axis { font-size: .72rem; color: var(--ink-muted); }
+  .bar-col.current .bar-axis { color: var(--ink); font-weight: 600; }
+  .bar-col.active .bar-rect { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .tooltip { position: fixed; pointer-events: none; z-index: 20; background: var(--ink); color: var(--bg); font-size: .78rem; padding: 6px 10px; border-radius: 6px; line-height: 1.4; box-shadow: var(--shadow); opacity: 0; transition: opacity .1s; transform: translate(-50%, -100%); white-space: nowrap; }
+  .tooltip.show { opacity: 1; }
+
+  .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
+
+  .load-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .load-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .load-tile .label { font-size: .72rem; color: var(--ink-muted); }
+  .load-tile .value { font-family: var(--font-mono); font-size: 1.15rem; font-weight: 600; }
+  .load-tile .value small { color: var(--ink-faint); font-size: .72rem; font-weight: 400; }
+
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .86rem; min-width: 560px; }
+  thead th { text-align: left; font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-faint); font-weight: 600; padding: 0 10px 8px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 9px 10px; border-bottom: 1px solid var(--border); color: var(--ink); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody td.num, thead th.num { font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+  tbody td.name-cell { white-space: normal; color: var(--ink-muted); font-size: .82rem; }
+  td.dim { color: var(--ink-faint); }
+
+  .places { display: flex; flex-direction: column; gap: 10px; }
+  .place { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .place-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .place-head .name { font-weight: 600; font-family: var(--font-display); }
+  .place-head .meta { font-size: .78rem; color: var(--ink-muted); }
+  .place-runs { display: flex; flex-direction: column; gap: 4px; }
+  .place-run { display: grid; grid-template-columns: 7ch 6ch 6ch 6ch; gap: 10px; font-size: .82rem; font-family: var(--font-mono); color: var(--ink-muted); }
+  .place-run .best { color: var(--good); font-weight: 600; }
+  .places-single { font-size: .82rem; color: var(--ink-muted); line-height: 1.6; }
+  .places-single .loc { color: var(--ink); }
+  .toggle-link { background: none; border: none; color: var(--accent); font: inherit; font-size: .82rem; cursor: pointer; padding: 0; text-align: left; }
+
+  .wellness-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+  .wellness-grid .w-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
+  .wellness-grid .w-tile .label { font-size: .72rem; color: var(--ink-muted); }
+  .wellness-grid .w-tile .value { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; }
+
+  footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .76rem; color: var(--ink-faint); border-top: 1px solid var(--border); padding-top: 14px; }
+  footer .mono { color: var(--ink-faint); }
+
+  .state-msg { padding: 40px 20px; text-align: center; color: var(--ink-muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page" id="page" hidden>
+  <header class="top">
+    <div class="eyebrow">Bitácora personal</div>
+    <h1 id="athleteName">Gerardo Mosca</h1>
+    <div class="sub">Sincronizado desde Garmin Connect · <span class="mono" id="generatedAt"></span></div>
+  </header>
+
+  <section class="stats" id="statsRow"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Carreras por fecha</h2>
+      <span class="hint">hacé click para entrar en el año / mes</span>
+    </div>
+    <div class="breadcrumb" id="breadcrumb"></div>
+    <div class="chart-bars" id="drillChart"></div>
+    <p class="caption" id="drillCaption"></p>
+    <div class="table-scroll" id="drillTableWrap" hidden>
+      <table>
+        <thead>
+          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">FC prom.</th></tr>
+        </thead>
+        <tbody id="drillTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Por lugar</h2>
+      <span class="hint">para comparar el mismo recorrido entre visitas</span>
+    </div>
+    <div class="places" id="placesList"></div>
+    <div id="placesSingleWrap" hidden>
+      <button class="toggle-link" id="placesSingleToggle">Mostrar lugares visitados una sola vez</button>
+      <p class="places-single" id="placesSingle" hidden></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Carga de entrenamiento</h2>
+      <span class="hint">estilo PMC · fitness / fatiga / forma</span>
+    </div>
+    <div class="load-tiles" id="loadTiles"></div>
+    <div class="sparkline-wrap">
+      <span class="hint" style="font-size:.78rem;">Fitness (CTL) · últimos 120 días</span>
+      <svg id="ctlSpark" viewBox="0 0 600 72" preserveAspectRatio="none"></svg>
+    </div>
+    <p class="caption" id="loadCaption"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Bienestar</h2>
+      <span class="hint" id="wellnessHint"></span>
+    </div>
+    <div class="wellness-grid" id="wellnessGrid"></div>
+    <p class="caption" id="wellnessCaption"></p>
+  </section>
+
+  <footer>
+    <span>Datos propios desde Garmin Connect, sincronizados cada hora por GitHub Actions. El link no está protegido por login — no lo compartas.</span>
+    <span class="mono" id="footerGenerated"></span>
+  </footer>
+</div>
+
+<div class="state-msg" id="loadingMsg">Cargando datos…</div>
+<div class="state-msg" id="errorMsg" hidden>
+  No se pudo cargar <code>data/snapshot.json</code>.<br>
+  Si estás abriendo este archivo directo desde el disco, el navegador bloquea el fetch — probá <code>npx serve docs</code> y abrí la URL que te dé, o mirá la versión publicada en GitHub Pages.
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+async function main() {
+  let data;
+  try {
+    const res = await fetch("./data/snapshot.json", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json();
+  } catch (err) {
+    document.getElementById("loadingMsg").hidden = true;
+    document.getElementById("errorMsg").hidden = false;
+    return;
+  }
+  document.getElementById("loadingMsg").hidden = true;
+  document.getElementById("page").hidden = false;
+  render(data);
+}
+
+function render(DATA) {
+  const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
+  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
+  const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  const MONTHS_SHORT = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+
+  function fmtDate(iso) { return fmtEs.format(new Date(iso.replace(" ", "T"))); }
+  function fmtDateShort(iso) { return fmtEsShort.format(new Date(iso.replace(" ", "T"))); }
+  function fmtPace(p) {
+    if (p == null) return "—";
+    const m = Math.floor(p), s = Math.round((p - m) * 60);
+    return m + ":" + String(s).padStart(2, "0") + "/km";
+  }
+  function fmtDuration(min) {
+    if (min == null) return "—";
+    const m = Math.floor(min), s = Math.round((min - m) * 60);
+    return m + ":" + String(s).padStart(2, "0");
+  }
+  function relDays(n) {
+    if (n == null) return "—";
+    if (n === 0) return "hoy";
+    if (n === 1) return "ayer";
+    return "hace " + n + " días";
+  }
+
+  const tooltip = document.getElementById("tooltip");
+  function showTooltip(el, html) {
+    tooltip.innerHTML = html;
+    const r = el.getBoundingClientRect();
+    tooltip.style.left = (r.left + r.width / 2) + "px";
+    tooltip.style.top = (r.top - 8) + "px";
+    tooltip.classList.add("show");
+  }
+  function hideTooltip() { tooltip.classList.remove("show"); }
+  function wireTooltips(root) {
+    root.querySelectorAll("[data-tip]").forEach(el => {
+      el.addEventListener("mouseenter", () => showTooltip(el, el.dataset.tip));
+      el.addEventListener("mouseleave", hideTooltip);
+    });
+  }
+
+  const activities = DATA.activities;
+
+  // ---------- Header & stats ----------
+  document.getElementById("generatedAt").textContent = "sync " + fmtDate(DATA.generatedAt.slice(0, 10));
+  document.getElementById("footerGenerated").textContent = "snapshot " + new Date(DATA.generatedAt).toLocaleString("es-AR");
+
+  const t = DATA.totals;
+  const freshness = t.daysSinceLastActivity == null ? "warning" : t.daysSinceLastActivity <= 7 ? "good" : t.daysSinceLastActivity <= 21 ? "warning" : "critical";
+  const firstYear = t.firstActivityDate ? new Date(t.firstActivityDate).getFullYear() : new Date().getFullYear();
+  const yearsRunning = new Date().getFullYear() - firstYear;
+  const stats = [
+    { label: "Distancia total", value: t.totalDistanceKm.toFixed(0), unit: "km" },
+    { label: "Carreras registradas", value: String(t.activityCount), unit: "" },
+    { label: "Corriendo desde", value: String(firstYear), unit: "· " + yearsRunning + " años" },
+    { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness },
+  ];
+  document.getElementById("statsRow").innerHTML = stats.map(s => `
+    <div class="stat">
+      <span class="label">${s.label}</span>
+      <span class="value">${s.value}${s.unit ? ` <small>${s.unit}</small>` : ""}</span>
+      ${s.pill ? `<span class="pill ${s.pill}">${s.pill === "good" ? "al día" : s.pill === "warning" ? "se enfría" : "hace rato"}</span>` : ""}
+    </div>
+  `).join("");
+
+  // ---------- Drill-down: years -> months -> days ----------
+  const drillState = { year: null, month: null };
+
+  function activitiesIn(year, month) {
+    return activities.filter(a => a.year === year && (month == null || a.month === month));
+  }
+  function aggregate(list) {
+    return { count: list.length, distanceKm: Math.round(list.reduce((s, a) => s + (a.distanceKm || 0), 0) * 10) / 10 };
+  }
+
+  function renderBreadcrumb() {
+    const parts = [];
+    parts.push(`<button ${drillState.year == null ? "disabled" : ""} data-nav="root">Todos los años</button>`);
+    if (drillState.year != null) {
+      parts.push(`<span class="sep">›</span><button ${drillState.month == null ? "disabled" : ""} data-nav="year">${drillState.year}</button>`);
+    }
+    if (drillState.month != null) {
+      parts.push(`<span class="sep">›</span><button disabled>${MONTHS[Number(drillState.month) - 1]}</button>`);
+    }
+    const el = document.getElementById("breadcrumb");
+    el.innerHTML = parts.join("");
+    el.querySelector('[data-nav="root"]')?.addEventListener("click", () => { drillState.year = null; drillState.month = null; renderDrill(); });
+    el.querySelector('[data-nav="year"]')?.addEventListener("click", () => { drillState.month = null; renderDrill(); });
+  }
+
+  function renderDrill() {
+    renderBreadcrumb();
+    const chartEl = document.getElementById("drillChart");
+    const tableWrap = document.getElementById("drillTableWrap");
+    const captionEl = document.getElementById("drillCaption");
+
+    if (drillState.year == null) {
+      // Level: years
+      const years = [...new Set(activities.map(a => a.year))].sort();
+      const rows = years.map(y => ({ key: y, label: y, ...aggregate(activitiesIn(y)) }));
+      const maxKm = Math.max(...rows.map(r => r.distanceKm), 1);
+      const nowYear = String(new Date().getFullYear());
+      chartEl.innerHTML = rows.map(r => bar(r, maxKm, r.key === nowYear)).join("");
+      wireBars(chartEl, (key) => { drillState.year = key; renderDrill(); });
+      tableWrap.hidden = true;
+      const peak = rows.reduce((a, b) => (b.count > a.count ? b : a));
+      captionEl.textContent = rows.length
+        ? `${peak.label} fue tu año con más carreras (${peak.count}, ${peak.distanceKm} km). Hacé click en una barra para ver los meses.`
+        : "Todavía no hay carreras sincronizadas.";
+    } else if (drillState.month == null) {
+      // Level: months within year
+      const rows = MONTHS_SHORT.map((label, i) => {
+        const mo = String(i + 1).padStart(2, "0");
+        return { key: mo, label, ...aggregate(activitiesIn(drillState.year, mo)) };
+      });
+      const maxKm = Math.max(...rows.map(r => r.distanceKm), 1);
+      chartEl.innerHTML = rows.map(r => bar(r, maxKm, false)).join("");
+      wireBars(chartEl, (key) => { drillState.month = key; renderDrill(); }, rows);
+      tableWrap.hidden = true;
+      const activeMonths = rows.filter(r => r.count > 0).length;
+      captionEl.textContent = activeMonths
+        ? `Corriste en ${activeMonths} de los 12 meses de ${drillState.year}. Hacé click en un mes para ver cada carrera.`
+        : `Sin carreras registradas en ${drillState.year}.`;
+    } else {
+      // Level: days within month -> table
+      const list = activitiesIn(drillState.year, drillState.month).sort((a, b) => b.date.localeCompare(a.date));
+      chartEl.innerHTML = "";
+      tableWrap.hidden = list.length === 0;
+      document.getElementById("drillTableBody").innerHTML = list.map(rowHtml).join("");
+      captionEl.textContent = list.length
+        ? `${list.length} carrera${list.length === 1 ? "" : "s"} en ${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}.`
+        : `Sin carreras en ${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}.`;
+    }
+  }
+
+  function bar(r, maxKm, isCurrent) {
+    const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
+    return `
+      <button class="bar-col ${isCurrent ? "current" : ""}" data-key="${r.key}" data-tip="${r.label}: ${r.distanceKm} km en ${r.count} carrera${r.count === 1 ? "" : "s"}">
+        <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) : ""}</span>
+        <div class="bar-rect" style="height:${h}%; ${isCurrent ? "background:var(--accent);border-color:var(--accent);" : ""}"></div>
+        <span class="bar-axis">${r.label}</span>
+      </button>`;
+  }
+  function wireBars(container, onPick) {
+    container.querySelectorAll(".bar-col").forEach(el => el.addEventListener("click", () => onPick(el.dataset.key)));
+    wireTooltips(container);
+  }
+  function rowHtml(a) {
+    return `
+      <tr>
+        <td>${fmtDateShort(a.date)}</td>
+        <td class="name-cell">${a.locationName ?? a.name ?? "—"}</td>
+        <td class="num">${a.distanceKm != null ? a.distanceKm.toFixed(2) + " km" : "—"}</td>
+        <td class="num">${fmtDuration(a.durationMin)}</td>
+        <td class="num">${fmtPace(a.paceMinPerKm)}</td>
+        <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " bpm" : "sin FC"}</td>
+      </tr>`;
+  }
+  renderDrill();
+
+  // ---------- Por lugar ----------
+  const groups = new Map();
+  for (const a of activities) {
+    if (!groups.has(a.locationKey)) groups.set(a.locationKey, []);
+    groups.get(a.locationKey).push(a);
+  }
+  const groupList = [...groups.entries()].map(([key, items]) => {
+    const isUnknown = key === "unknown";
+    const label = isUnknown ? "Sin ubicación registrada" : (items[0].locationName ?? "Lugar sin nombre");
+    const paces = items.map(a => a.paceMinPerKm).filter(p => p != null);
+    const bestPace = paces.length ? Math.min(...paces) : null;
+    return { key, label, isUnknown, items: items.sort((a, b) => b.date.localeCompare(a.date)), count: items.length, bestPace };
+  }).sort((a, b) => b.count - a.count);
+
+  // The "unknown" bucket groups activities with no GPS/location data at all —
+  // they are NOT the same place, so it's excluded from the place-by-place
+  // comparison and shown separately with no pace-trend claim.
+  const multi = groupList.filter(g => g.count >= 2 && !g.isUnknown);
+  const single = groupList.filter(g => g.count === 1 && !g.isUnknown);
+  const unknownGroup = groupList.find(g => g.isUnknown);
+
+  document.getElementById("placesList").innerHTML = multi.map(g => {
+    const latest = g.items[0];
+    const prior = g.items.slice(1).map(a => a.paceMinPerKm).filter(p => p != null);
+    const priorAvg = prior.length ? prior.reduce((s, p) => s + p, 0) / prior.length : null;
+    let trendPill = "";
+    if (latest.paceMinPerKm != null && priorAvg != null) {
+      const better = latest.paceMinPerKm < priorAvg;
+      const diffPct = Math.abs(((latest.paceMinPerKm - priorAvg) / priorAvg) * 100).toFixed(0);
+      trendPill = `<span class="pill ${better ? "good" : "warning"}">${better ? "mejorando" : "más lento"} · ${diffPct}%</span>`;
+    }
+    const rows = g.items.slice(0, 6).map(a => `
+      <div class="place-run">
+        <span>${fmtDateShort(a.date)}</span>
+        <span>${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "—"}</span>
+        <span class="${a.paceMinPerKm === g.bestPace ? "best" : ""}">${fmtPace(a.paceMinPerKm)}</span>
+        <span>${a.avgHr != null ? a.avgHr + "bpm" : "—"}</span>
+      </div>`).join("");
+    return `
+      <div class="place">
+        <div class="place-head">
+          <span class="name">${g.label}</span>
+          <span class="meta">${g.count} carreras · mejor ritmo ${fmtPace(g.bestPace)} ${trendPill}</span>
+        </div>
+        <div class="place-runs">${rows}</div>
+        ${g.items.length > 6 ? `<span class="meta">+ ${g.items.length - 6} más</span>` : ""}
+      </div>`;
+  }).join("") || `<p class="caption">Todavía no hay dos carreras en el mismo lugar para comparar.</p>`;
+
+  if (single.length) {
+    document.getElementById("placesSingleWrap").hidden = false;
+    document.getElementById("placesSingle").innerHTML = single
+      .map(g => `<span class="loc">${g.label}</span> (${fmtDateShort(g.items[0].date)})`)
+      .join(" · ");
+    document.getElementById("placesSingleToggle").textContent = `Mostrar lugares visitados una sola vez (${single.length})`;
+    document.getElementById("placesSingleToggle").addEventListener("click", (e) => {
+      const el = document.getElementById("placesSingle");
+      el.hidden = !el.hidden;
+      e.target.textContent = el.hidden ? `Mostrar lugares visitados una sola vez (${single.length})` : "Ocultar";
+    });
+  }
+  if (unknownGroup) {
+    const note = document.createElement("p");
+    note.className = "caption";
+    note.textContent = `${unknownGroup.count} carrera${unknownGroup.count === 1 ? "" : "s"} sin coordenadas ni lugar registrado por Garmin — no se pueden agrupar por sitio, así que no entran en esta comparación.`;
+    document.getElementById("placesSingleWrap").after(note);
+  }
+
+  // ---------- Training load ----------
+  const pmc = DATA.trainingLoad.current;
+  if (pmc) {
+    document.getElementById("loadTiles").innerHTML = `
+      <div class="load-tile"><span class="label">Fitness <small>(CTL)</small></span><span class="value">${pmc.ctl.toFixed(2)}</span></div>
+      <div class="load-tile"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(2)}</span></div>
+      <div class="load-tile"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb.toFixed(2)}</span></div>
+    `;
+    const hist = DATA.trainingLoad.history;
+    if (hist.length > 1) {
+      const ctlVals = hist.map(h => h.ctl);
+      const minC = Math.min(...ctlVals), maxC = Math.max(...ctlVals);
+      const W = 600, H = 72, PAD = 4;
+      const pts = hist.map((h, i) => {
+        const x = (i / (hist.length - 1)) * W;
+        const y = H - PAD - ((h.ctl - minC) / (maxC - minC || 1)) * (H - PAD * 2);
+        return [x, y];
+      });
+      const pathD = pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+      document.getElementById("ctlSpark").innerHTML = `
+        <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3.5" fill="var(--accent)"/>`;
+      const recentNoHr = activities.slice(0, 5).filter(a => a.avgHr == null).length;
+      const hrNote = recentNoHr > 0
+        ? ` Además, ${recentNoHr} de tus últimas ${Math.min(5, activities.length)} carreras no tienen frecuencia cardíaca registrada, así que no suman a este número.`
+        : "";
+      document.getElementById("loadCaption").textContent =
+        `Tu fitness fue de ${maxC.toFixed(2)} a ${pmc.ctl.toFixed(2)} en estos 120 días.${hrNote}`;
+    }
+  }
+
+  // ---------- Wellness ----------
+  const w = DATA.wellness.today;
+  document.getElementById("wellnessHint").textContent = w ? "hoy, " + fmtDate(w.date) : "sin datos de hoy";
+  if (w) {
+    const tiles = [
+      { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " bpm" : "—" },
+      { label: "Estrés", value: w.stress_avg ?? "—" },
+      { label: "Body Battery", value: (w.body_battery_low != null && w.body_battery_high != null) ? w.body_battery_low + "–" + w.body_battery_high : "—" },
+      { label: "Respiración", value: w.respiration_avg != null ? w.respiration_avg + " rpm" : "—" },
+      { label: "Pasos (hoy)", value: w.steps ?? "—" },
+    ];
+    document.getElementById("wellnessGrid").innerHTML = tiles.map(x => `<div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>`).join("");
+  }
+  document.getElementById("wellnessCaption").textContent = DATA.wellness.hasMeaningfulHistory
+    ? "Tendencia calculada sobre tu historial reciente."
+    : "Solo hay señal de bienestar de hoy — el reloj no viene registrando sueño, HRV ni SpO2 el resto de los días.";
+}
+
+main();
+</script>
+</body>
+</html>
