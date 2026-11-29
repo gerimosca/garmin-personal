@@ -250,6 +250,7 @@
   .evo-tile .delta.good { color: var(--good); }
   .evo-tile .delta.bad { color: var(--critical); }
   .evo-tile .delta.flat { color: var(--ink-faint); }
+  .evo-tile .delta.neutral { color: var(--ink-muted); }
   .pc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
   .pc-label { font-size: .84rem; color: var(--ink-muted); }
   .pc-row select { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: .84rem; }
@@ -879,10 +880,20 @@ function render(DATA, GOALS) {
 
   // ---------- Period comparator (shown when a month is selected) ----------
   function pcMetrics(list) {
-    const km = list.reduce((s, a) => s + (a.distanceKm || 0), 0);
-    const paces = list.map((a) => a.paceMinPerKm).filter((p) => p != null);
-    const pace = paces.length ? paces.reduce((s, p) => s + p, 0) / paces.length : null;
-    return { km, count: list.length, pace };
+    const avg = (key) => {
+      const vals = list.map((a) => a[key]).filter((v) => v != null);
+      return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+    };
+    return {
+      km: list.reduce((s, a) => s + (a.distanceKm || 0), 0),
+      count: list.length,
+      avgDistanceKm: avg("distanceKm"),
+      avgDurationMin: avg("durationMin"),
+      avgPace: avg("paceMinPerKm"),
+      avgHr: avg("avgHr"),
+      avgCadence: avg("avgCadence"),
+      avgElevationGain: avg("elevationGainM"),
+    };
   }
   function pcWeekKey(dateStr) {
     const d = new Date(dateStr.slice(0, 10) + "T00:00:00");
@@ -920,6 +931,11 @@ function render(DATA, GOALS) {
     const weekKeys = [...new Set(activities.map((a) => pcWeekKey(a.date)))].sort().reverse();
     return weekKeys.map((k) => ({ value: k, label: pcPeriodLabel("week", k) }));
   }
+  // higherIsBetter: true/false colors the delta green/red by direction;
+  // null means the metric has no universal "better" direction (FC, cadencia,
+  // desnivel, duración promedio depend on what you trained that day, not on
+  // whether it went up or down) — shown as a plain, uncolored delta instead
+  // of falsely implying progress or regression.
   function pcTileHtml(label, aVal, bVal, higherIsBetter, fmt) {
     if (aVal == null && bVal == null) return `<div class="evo-tile"><span class="label">${label}</span><span class="value">—</span></div>`;
     let delta = "";
@@ -929,9 +945,14 @@ function render(DATA, GOALS) {
       } else if (aVal !== 0) {
         const diffPct = ((bVal - aVal) / Math.abs(aVal)) * 100;
         const flat = Math.abs(diffPct) < 1;
-        const improved = higherIsBetter ? diffPct > 0 : diffPct < 0;
-        const cls = flat ? "flat" : improved ? "good" : "bad";
-        const arrow = flat ? "·" : diffPct > 0 ? "▲" : "▼";
+        let cls, arrow;
+        if (flat) {
+          cls = "flat";
+          arrow = "·";
+        } else {
+          arrow = diffPct > 0 ? "▲" : "▼";
+          cls = higherIsBetter == null ? "neutral" : (higherIsBetter ? diffPct > 0 : diffPct < 0) ? "good" : "bad";
+        }
         delta = `<span class="delta ${cls}">${arrow} ${Math.abs(diffPct).toFixed(0)}%</span>`;
       }
     }
@@ -963,10 +984,15 @@ function render(DATA, GOALS) {
     const bM = pcMetrics(pcPeriodActivities(type, chosenKey));
 
     document.getElementById("pcGrid").innerHTML = [
-      `<div class="evo-tile"><span class="label">${pcPeriodLabel(baseline.type, baseline.key)}</span><span class="value">${aM.km.toFixed(1)} km</span><span class="delta flat">${aM.count} carrera${aM.count === 1 ? "" : "s"} · ${fmtPace(aM.pace)}</span></div>`,
-      `<div class="evo-tile"><span class="label">${pcPeriodLabel(type, chosenKey)}</span><span class="value">${bM.km.toFixed(1)} km</span><span class="delta flat">${bM.count} carrera${bM.count === 1 ? "" : "s"} · ${fmtPace(bM.pace)}</span></div>`,
-      pcTileHtml("Diferencia de ritmo", aM.pace, bM.pace, false, (v) => (v != null ? fmtPace(v) : "—")),
-      pcTileHtml("Diferencia de volumen", aM.km, bM.km, true, (v) => (v != null ? v.toFixed(1) + " km" : "—")),
+      `<div class="evo-tile"><span class="label">${pcPeriodLabel(baseline.type, baseline.key)}</span><span class="value">${aM.km.toFixed(1)} km</span><span class="delta flat">${aM.count} carrera${aM.count === 1 ? "" : "s"}</span></div>`,
+      `<div class="evo-tile"><span class="label">${pcPeriodLabel(type, chosenKey)}</span><span class="value">${bM.km.toFixed(1)} km</span><span class="delta flat">${bM.count} carrera${bM.count === 1 ? "" : "s"}</span></div>`,
+      pcTileHtml("Volumen total", aM.km, bM.km, true, (v) => (v != null ? v.toFixed(1) + " km" : "—")),
+      pcTileHtml("Ritmo promedio", aM.avgPace, bM.avgPace, false, (v) => (v != null ? fmtPace(v) : "—")),
+      pcTileHtml("Distancia promedio", aM.avgDistanceKm, bM.avgDistanceKm, null, (v) => (v != null ? v.toFixed(2) + " km" : "—")),
+      pcTileHtml("Duración promedio", aM.avgDurationMin, bM.avgDurationMin, null, (v) => (v != null ? fmtDuration(v) : "—")),
+      pcTileHtml("FC promedio", aM.avgHr, bM.avgHr, null, (v) => (v != null ? Math.round(v) + " bpm" : "—")),
+      pcTileHtml("Cadencia promedio", aM.avgCadence, bM.avgCadence, null, (v) => (v != null ? Math.round(v) + " spm" : "—")),
+      pcTileHtml("Desnivel promedio", aM.avgElevationGain, bM.avgElevationGain, null, (v) => (v != null ? Math.round(v) + " m" : "—")),
     ].join("");
   }
   function renderPeriodCompare() {
