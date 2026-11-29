@@ -285,8 +285,13 @@ function render(DATA) {
   const activities = DATA.activities;
 
   // ---------- Header & stats ----------
-  document.getElementById("generatedAt").textContent = "sync " + fmtDate(DATA.generatedAt.slice(0, 10));
-  document.getElementById("footerGenerated").textContent = "snapshot " + new Date(DATA.generatedAt).toLocaleString("es-AR");
+  // toLocaleString renders in the viewer's own device timezone, not the
+  // GitHub Actions runner's (UTC) — correct either way, since "last sync"
+  // should read in local time wherever you're checking it from.
+  const fmtDateTime = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const syncedAt = fmtDateTime.format(new Date(DATA.generatedAt));
+  document.getElementById("generatedAt").textContent = "último sync " + syncedAt + " hs";
+  document.getElementById("footerGenerated").textContent = "snapshot generado " + syncedAt + " hs";
 
   const t = DATA.totals;
   const freshness = t.daysSinceLastActivity == null ? "warning" : t.daysSinceLastActivity <= 7 ? "good" : t.daysSinceLastActivity <= 21 ? "warning" : "critical";

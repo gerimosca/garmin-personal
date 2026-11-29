@@ -60,10 +60,24 @@ jobs:
           npx tsx src/cli.ts sync 5 500
           npx tsx src/cli.ts export-pages
 
-      - name: Commit updated snapshot
+      - name: Commit updated snapshot (only if something real changed)
         run: |
           git config user.name "garmin-sync-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add docs/data/snapshot.json
-          git diff --cached --quiet && echo "No changes" || git commit -m "chore: sync garmin data [skip ci]"
-          git push
+
+          # snapshot.json always differs byte-for-byte run to run because
+          # generatedAt is a fresh timestamp every time, even on a day with
+          # zero new activity — comparing raw files would commit every hour,
+          # forever, with nothing real to show. Compare with that one field
+          # stripped instead, so a quiet stretch (vacation, injury, whatever)
+          # produces at most one commit per calendar day, not 24.
+          OLD=$(git show HEAD:docs/data/snapshot.json 2>/dev/null | jq 'del(.generatedAt)' || echo '{}')
+          NEW=$(jq 'del(.generatedAt)' docs/data/snapshot.json)
+
+          if [ "$OLD" = "$NEW" ]; then
+            echo "No meaningful change (only the sync timestamp moved) — skipping commit."
+          else
+            git add docs/data/snapshot.json
+            git commit -m "chore: sync garmin data [skip ci]"
+            git push
+          fi

@@ -5,3 +5,4 @@ data/*.db
 data/*.db-*
 data/tokens/
 *.log
+.claude/
