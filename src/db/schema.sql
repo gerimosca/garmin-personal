@@ -16,6 +16,17 @@ CREATE TABLE IF NOT EXISTS activities (
   start_lat REAL,                      -- for clustering activities run at the same place
   start_lon REAL,
   location_name TEXT,                  -- Garmin's own reverse-geocoded place name
+  min_hr REAL,
+  elevation_gain_m REAL,
+  elevation_loss_m REAL,
+  avg_cadence REAL,                    -- steps/min
+  max_cadence REAL,
+  avg_stride_m REAL,
+  steps INTEGER,
+  vo2max REAL,
+  aerobic_effect REAL,                 -- Garmin's 0-5 Training Effect score; often absent (older uploads, some device types)
+  anaerobic_effect REAL,
+  training_effect_label TEXT,
   raw_json TEXT NOT NULL,              -- full activity summary as returned by Garmin
   synced_at TEXT NOT NULL
 );

@@ -1,11 +1,12 @@
 import "dotenv/config";
 import { syncAll } from "./sync/syncAll.js";
-import { getGarminClient } from "./garmin/client.js";
+import { getGarminClient, rawGet } from "./garmin/client.js";
 import { getCurrentPmc } from "./analytics/trainingLoad.js";
 import { getAllTrends } from "./analytics/trends.js";
 import { getDb, closeDb } from "./db/db.js";
 import { inspectWorkout } from "./workouts/push.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
+import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 
 const [, , cmd, ...args] = process.argv;
 
@@ -49,6 +50,26 @@ async function main() {
       break;
     }
 
+    case "inspect-activity": {
+      const activityId = args[0];
+      const kind = args[1] ?? "full"; // full | details | splits | hrzones
+      if (!activityId) {
+        console.error("Usage: npm run cli -- inspect-activity <activityId> [full|details|splits|hrzones]");
+        process.exit(1);
+      }
+      const gc = await getGarminClient();
+      const base = (gc as unknown as { client: { url: { GC_API: string } } }).client.url.GC_API;
+      const paths: Record<string, string> = {
+        full: `/activity-service/activity/${activityId}`,
+        details: `/activity-service/activity/${activityId}/details?maxChartSize=2000&maxPolylineSize=4000`,
+        splits: `/activity-service/activity/${activityId}/splits`,
+        hrzones: `/activity-service/activity/${activityId}/hrTimeInZones`,
+      };
+      const data = await rawGet(gc, paths[kind]);
+      console.log(JSON.stringify(data, null, 2));
+      break;
+    }
+
     case "inspect-workout": {
       const workoutId = args[0];
       if (!workoutId) {
@@ -63,6 +84,13 @@ async function main() {
     case "export": {
       const snapshot = buildSnapshot();
       console.log(JSON.stringify(snapshot, null, 2));
+      break;
+    }
+
+    case "enrich": {
+      const limit = args[0] ? Number(args[0]) : 5;
+      const result = await enrichActivityDetails(limit);
+      console.log(`Enriched ${result.enriched} activities (mapa/splits/zonas de FC). ${result.stillMissing} faltan.`);
       break;
     }
 

@@ -1,6 +1,12 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getDb } from "../db/db.js";
 import { getCurrentPmc, getPmcRange } from "../analytics/trainingLoad.js";
 import { addDays, toDateStr } from "../util/date.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DETAILS_DIR = join(__dirname, "..", "..", "docs", "data", "details");
 
 interface ActivityRow {
   id: number;
@@ -11,10 +17,22 @@ interface ActivityRow {
   distance_m: number | null;
   calories: number | null;
   avg_hr: number | null;
+  min_hr: number | null;
+  max_hr: number | null;
   tss: number | null;
   start_lat: number | null;
   start_lon: number | null;
   location_name: string | null;
+  elevation_gain_m: number | null;
+  elevation_loss_m: number | null;
+  avg_cadence: number | null;
+  max_cadence: number | null;
+  avg_stride_m: number | null;
+  steps: number | null;
+  vo2max: number | null;
+  aerobic_effect: number | null;
+  anaerobic_effect: number | null;
+  training_effect_label: string | null;
 }
 
 /**
@@ -64,11 +82,16 @@ export function buildSnapshot() {
 
   const rows = db
     .prepare(
-      `SELECT id, start_time, type, name, duration_s, distance_m, calories, avg_hr, tss,
-              start_lat, start_lon, location_name
+      `SELECT id, start_time, type, name, duration_s, distance_m, calories, avg_hr, min_hr, max_hr, tss,
+              start_lat, start_lon, location_name, elevation_gain_m, elevation_loss_m,
+              avg_cadence, max_cadence, avg_stride_m, steps, vo2max, aerobic_effect,
+              anaerobic_effect, training_effect_label
        FROM activities ORDER BY start_time DESC`,
     )
     .all() as unknown as ActivityRow[];
+
+  const round = (v: number | null, decimals = 1) =>
+    v == null ? null : Math.round(v * 10 ** decimals) / 10 ** decimals;
 
   const activities = rows.map((a) => {
     const distanceKm = a.distance_m ? a.distance_m / 1000 : null;
@@ -84,16 +107,29 @@ export function buildSnapshot() {
       day,
       type: a.type,
       name: a.name,
-      distanceKm: distanceKm != null ? Math.round(distanceKm * 100) / 100 : null,
-      durationMin: durationMin != null ? Math.round(durationMin * 10) / 10 : null,
-      paceMinPerKm: paceMinPerKm != null ? Math.round(paceMinPerKm * 100) / 100 : null,
+      distanceKm: round(distanceKm, 2),
+      durationMin: round(durationMin, 1),
+      paceMinPerKm: round(paceMinPerKm, 2),
       calories: a.calories,
       avgHr: a.avg_hr,
-      tss: a.tss != null ? Math.round(a.tss * 10) / 10 : null,
+      minHr: a.min_hr,
+      maxHr: a.max_hr,
+      tss: round(a.tss),
       lat: a.start_lat,
       lon: a.start_lon,
       locationName: a.location_name,
       locationKey: locationKey(a.start_lat, a.start_lon, a.location_name),
+      elevationGainM: round(a.elevation_gain_m),
+      elevationLossM: round(a.elevation_loss_m),
+      avgCadence: round(a.avg_cadence),
+      maxCadence: round(a.max_cadence),
+      avgStrideM: round(a.avg_stride_m, 2),
+      steps: a.steps,
+      vo2max: a.vo2max,
+      aerobicEffect: round(a.aerobic_effect, 2),
+      anaerobicEffect: round(a.anaerobic_effect, 2),
+      trainingEffectLabel: a.training_effect_label,
+      hasDetail: existsSync(join(DETAILS_DIR, `${a.id}.json`)),
     };
   });
 

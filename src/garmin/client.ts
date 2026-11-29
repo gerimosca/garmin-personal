@@ -27,7 +27,7 @@ export async function getGarminClient(): Promise<GarminConnect> {
 
   mkdirSync(TOKEN_DIR, { recursive: true });
 
-  if (existsSync(join(TOKEN_DIR, "oauth2.json")) || existsSync(join(TOKEN_DIR, "oauth1.json"))) {
+  if (existsSync(join(TOKEN_DIR, "oauth2_token.json")) && existsSync(join(TOKEN_DIR, "oauth1_token.json"))) {
     try {
       gc.loadTokenByFile(TOKEN_DIR);
       // Confirm the restored session actually works before trusting it.

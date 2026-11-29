@@ -19,6 +19,10 @@ function estimateTrimp(durationS: number, avgHr: number | null): number | null {
   return durationMin * hrr * 0.64 * Math.exp(1.92 * hrr);
 }
 
+function num(v: unknown): number | null {
+  return typeof v === "number" && !Number.isNaN(v) ? v : null;
+}
+
 /** Syncs the most recent `limit` activities from Garmin into the local DB (upsert). */
 export async function syncActivities(limit = 50): Promise<{ synced: number }> {
   const gc = await getGarminClient();
@@ -29,8 +33,11 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
     INSERT INTO activities (
       id, start_time, type, name, duration_s, distance_m, calories,
       avg_hr, max_hr, avg_power, training_load, tss, tss_source,
-      start_lat, start_lon, location_name, raw_json, synced_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      start_lat, start_lon, location_name,
+      min_hr, elevation_gain_m, elevation_loss_m, avg_cadence, max_cadence,
+      avg_stride_m, steps, vo2max, aerobic_effect, anaerobic_effect, training_effect_label,
+      raw_json, synced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       start_time=excluded.start_time, type=excluded.type, name=excluded.name,
       duration_s=excluded.duration_s, distance_m=excluded.distance_m,
@@ -38,34 +45,50 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
       avg_power=excluded.avg_power, training_load=excluded.training_load,
       tss=excluded.tss, tss_source=excluded.tss_source,
       start_lat=excluded.start_lat, start_lon=excluded.start_lon, location_name=excluded.location_name,
+      min_hr=excluded.min_hr, elevation_gain_m=excluded.elevation_gain_m, elevation_loss_m=excluded.elevation_loss_m,
+      avg_cadence=excluded.avg_cadence, max_cadence=excluded.max_cadence, avg_stride_m=excluded.avg_stride_m,
+      steps=excluded.steps, vo2max=excluded.vo2max, aerobic_effect=excluded.aerobic_effect,
+      anaerobic_effect=excluded.anaerobic_effect, training_effect_label=excluded.training_effect_label,
       raw_json=excluded.raw_json, synced_at=excluded.synced_at
   `);
 
   let synced = 0;
-  for (const a of activities) {
-    const nativeLoad =
-      typeof a.activityTrainingLoad === "number" ? a.activityTrainingLoad : null;
-    const trimp = estimateTrimp(a.duration, a.averageHR ?? null);
+  for (const a of activities as unknown as Record<string, unknown>[]) {
+    const duration = num(a.duration) ?? 0;
+    const averageHR = num(a.averageHR);
+    const nativeLoad = num(a.activityTrainingLoad);
+    const trimp = estimateTrimp(duration, averageHR);
     const tss = nativeLoad ?? trimp;
     const tssSource = nativeLoad != null ? "garmin_load" : trimp != null ? "trimp_estimate" : null;
 
     upsert.run(
-      a.activityId,
-      a.startTimeLocal,
-      a.activityType?.typeKey ?? null,
-      a.activityName ?? null,
-      a.duration ?? null,
-      a.distance ?? null,
-      a.calories ?? null,
-      a.averageHR ?? null,
-      a.maxHR ?? null,
-      typeof a.avgPower === "number" ? a.avgPower : null,
+      num(a.activityId) as number,
+      a.startTimeLocal as string,
+      (a.activityType as { typeKey?: string } | undefined)?.typeKey ?? null,
+      typeof a.activityName === "string" ? a.activityName : null,
+      duration || null,
+      num(a.distance),
+      num(a.calories),
+      averageHR,
+      num(a.maxHR),
+      num(a.avgPower),
       nativeLoad,
       tss,
       tssSource,
-      typeof a.startLatitude === "number" ? a.startLatitude : null,
-      typeof a.startLongitude === "number" ? a.startLongitude : null,
+      num(a.startLatitude),
+      num(a.startLongitude),
       typeof a.locationName === "string" ? a.locationName : null,
+      num(a.minHR),
+      num(a.elevationGain),
+      num(a.elevationLoss),
+      num(a.averageRunningCadenceInStepsPerMinute),
+      num(a.maxRunningCadenceInStepsPerMinute),
+      num(a.avgStrideLength),
+      num(a.steps),
+      num(a.vO2MaxValue),
+      num(a.aerobicTrainingEffect),
+      num(a.anaerobicTrainingEffect),
+      typeof a.trainingEffectLabel === "string" ? a.trainingEffectLabel : null,
       JSON.stringify(a),
       new Date().toISOString(),
     );

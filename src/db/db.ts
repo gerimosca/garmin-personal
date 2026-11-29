@@ -34,6 +34,17 @@ function migrate(db: DatabaseSync): void {
     ["start_lat", "REAL"],
     ["start_lon", "REAL"],
     ["location_name", "TEXT"],
+    ["min_hr", "REAL"],
+    ["elevation_gain_m", "REAL"],
+    ["elevation_loss_m", "REAL"],
+    ["avg_cadence", "REAL"],
+    ["max_cadence", "REAL"],
+    ["avg_stride_m", "REAL"],
+    ["steps", "INTEGER"],
+    ["vo2max", "REAL"],
+    ["aerobic_effect", "REAL"],
+    ["anaerobic_effect", "REAL"],
+    ["training_effect_label", "TEXT"],
   ];
   for (const [name, type] of wanted) {
     if (!cols.includes(name)) {
