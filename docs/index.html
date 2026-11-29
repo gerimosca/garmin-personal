@@ -209,6 +209,22 @@
   .predict-conf.media { color: var(--warning); }
   .predict-conf.baja { color: var(--critical); }
 
+  /* ---------- Shared HUD card chrome (reused by zones-in-time) ---------- */
+  .hud-section { position: relative; background: radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 55%); }
+  .hud-section > .hud-corner { opacity: .4; }
+  .zone-stack-wrap { overflow-x: auto; }
+  .zone-stack-chart { display: flex; align-items: flex-end; gap: 7px; height: 190px; padding-top: 10px; min-width: min-content; }
+  .zone-stack-col { flex: 1; min-width: 20px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 0; cursor: pointer; }
+  .zone-stack-bars { display: flex; flex-direction: column-reverse; width: 100%; max-width: 26px; margin: 0 auto; border-radius: 3px 3px 1px 1px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); }
+  .zone-stack-seg { width: 100%; transition: filter .15s; }
+  .zone-stack-col:hover .zone-stack-seg { filter: brightness(1.15); }
+  .zone-stack-axis { font-size: .66rem; color: var(--ink-muted); text-align: center; margin-top: 6px; white-space: nowrap; }
+  .zone-insight { display: flex; align-items: baseline; gap: 8px; font-size: .88rem; }
+  .zone-insight .verdict { font-family: var(--font-display); font-weight: 700; }
+  .zone-insight .verdict.good { color: var(--good); }
+  .zone-insight .verdict.warning { color: var(--warning); }
+  .zone-insight .verdict.critical { color: var(--critical); }
+
   /* ---------- Evolución & comparador ---------- */
   .range-pills { display: flex; gap: 6px; flex-wrap: wrap; }
   .range-pills button { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-muted); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .82rem; cursor: pointer; }
@@ -431,6 +447,21 @@
       <div class="hr-zone-legend" id="evoZoneLegend"></div>
       <p class="caption" id="evoZoneCoverage"></p>
     </div>
+  </section>
+
+  <section class="card hud-section">
+    <div class="hud-corner tl"></div><div class="hud-corner tr"></div><div class="hud-corner bl"></div><div class="hud-corner br"></div>
+    <div class="card-head">
+      <h2>Zonas cardíacas en el tiempo</h2>
+      <span class="hint">¿suficiente base aeróbica, o demasiada intensidad?</span>
+    </div>
+    <div class="range-pills" id="zonePeriodPills"></div>
+    <div class="zone-stack-wrap">
+      <div class="zone-stack-chart" id="zoneStackChart"></div>
+    </div>
+    <div class="hr-zone-legend" id="zoneStackLegend"></div>
+    <div class="zone-insight" id="zoneInsight"></div>
+    <p class="caption" id="zoneStackCoverage"></p>
   </section>
 
   <section class="card">
@@ -1479,6 +1510,146 @@ function render(DATA, GOALS) {
   document.getElementById("compareA").addEventListener("change", renderCompare);
   document.getElementById("compareB").addEventListener("change", renderCompare);
   if (defaultA && defaultB) renderCompare();
+
+  // ---------- Zonas cardíacas en el tiempo ----------
+  const ZONE_PERIODS = [
+    { key: "week", label: "Semanal" },
+    { key: "month", label: "Mensual" },
+  ];
+  let zonePeriodKey = "week";
+
+  function weekBucketKey(dateStr) {
+    const d = new Date(dateStr.slice(0, 10) + "T00:00:00");
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday of that week
+    return d.toISOString().slice(0, 10);
+  }
+  function weekBucketLabel(key) {
+    const d = new Date(key + "T00:00:00");
+    return fmtDateShort(d.toISOString()).slice(0, 5); // DD/MM, drop the year — bucket order already makes the year clear
+  }
+
+  async function renderZoneStack() {
+    const now2 = new Date();
+    const buckets = []; // { key, label, activities: [] }
+    if (zonePeriodKey === "week") {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now2);
+        d.setDate(d.getDate() - i * 7);
+        const key = weekBucketKey(d.toISOString());
+        buckets.push({ key, label: weekBucketLabel(key), activities: [] });
+      }
+      for (const a of activities) {
+        const key = weekBucketKey(a.date);
+        const b = buckets.find((x) => x.key === key);
+        if (b) b.activities.push(a);
+      }
+    } else {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now2.getFullYear(), now2.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        buckets.push({ key, label: MONTHS_SHORT[d.getMonth()], activities: [] });
+      }
+      for (const a of activities) {
+        const key = `${a.year}-${a.month}`;
+        const b = buckets.find((x) => x.key === key);
+        if (b) b.activities.push(a);
+      }
+    }
+
+    // Fetch zone detail for every activity in these buckets that has it cached/available.
+    let totalWithDetail = 0, totalActs = 0;
+    for (const b of buckets) {
+      b.zoneSecs = [0, 0, 0, 0, 0];
+      totalActs += b.activities.length;
+      for (const a of b.activities) {
+        if (!a.hasDetail) continue;
+        try {
+          let detail = detailCache.get(a.id);
+          if (!detail) {
+            const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+            if (!res.ok) continue;
+            detail = await res.json();
+            detailCache.set(a.id, detail);
+          }
+          if (detail.hrZones?.length) {
+            totalWithDetail++;
+            for (const z of detail.hrZones) b.zoneSecs[z.zone - 1] += z.secs;
+          }
+        } catch {
+          /* skip unreadable file, don't break the whole chart */
+        }
+      }
+    }
+
+    const maxTotal = Math.max(1, ...buckets.map((b) => b.zoneSecs.reduce((s, x) => s + x, 0)));
+    const CHART_H = 190;
+    document.getElementById("zoneStackChart").innerHTML = buckets
+      .map((b) => {
+        const total = b.zoneSecs.reduce((s, x) => s + x, 0);
+        const barH = Math.round((total / maxTotal) * CHART_H);
+        const segs = b.zoneSecs
+          .map((secs, i) => {
+            if (secs <= 0) return "";
+            const segH = Math.max(1, Math.round((secs / (total || 1)) * barH));
+            return `<div class="zone-stack-seg" style="height:${segH}px; background:${ZONE_COLORS[i]};"></div>`;
+          })
+          .join("");
+        const mins = Math.round(total / 60);
+        const tip = total > 0 ? `${b.label}: ${mins} min en zonas · ${b.activities.length} carrera${b.activities.length === 1 ? "" : "s"}` : `${b.label}: sin datos de zona`;
+        return `
+          <div class="zone-stack-col" data-tip="${tip}">
+            <div class="zone-stack-bars" style="height:${Math.max(barH, 2)}px;">${segs || `<div class="zone-stack-seg" style="height:2px; background:var(--border);"></div>`}</div>
+            <span class="zone-stack-axis">${b.label}</span>
+          </div>`;
+      })
+      .join("");
+    wireTooltips(document.getElementById("zoneStackChart"));
+
+    const zoneLabels = ["Z1", "Z2", "Z3", "Z4", "Z5"];
+    document.getElementById("zoneStackLegend").innerHTML = zoneLabels
+      .map((z, i) => `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>${z}</span>`)
+      .join("");
+
+    const grandTotals = [0, 0, 0, 0, 0];
+    buckets.forEach((b) => b.zoneSecs.forEach((s, i) => (grandTotals[i] += s)));
+    const easy = grandTotals[0] + grandTotals[1];
+    const hard = grandTotals[2] + grandTotals[3] + grandTotals[4];
+    const totalAll = easy + hard;
+    if (totalAll > 0) {
+      const easyPct = (easy / totalAll) * 100;
+      let verdict, cls, detail;
+      if (easyPct >= 75) {
+        verdict = "Buena base aeróbica";
+        cls = "good";
+        detail = `${easyPct.toFixed(0)}% del tiempo en zonas 1-2 — cerca de la regla 80/20 de resistencia.`;
+      } else if (easyPct >= 55) {
+        verdict = "Mezcla moderada";
+        cls = "warning";
+        detail = `${easyPct.toFixed(0)}% del tiempo en zonas 1-2 — un poco más de trabajo suave no vendría mal.`;
+      } else {
+        verdict = "Mayormente intensidad alta";
+        cls = "critical";
+        detail = `Solo ${easyPct.toFixed(0)}% del tiempo en zonas 1-2 — poca base aeróbica, mucho esfuerzo intenso.`;
+      }
+      document.getElementById("zoneInsight").innerHTML = `<span class="verdict ${cls}">${verdict}</span><span>${detail}</span>`;
+    } else {
+      document.getElementById("zoneInsight").innerHTML = "";
+    }
+    document.getElementById("zoneStackCoverage").textContent =
+      totalActs > 0
+        ? `Basado en ${totalWithDetail} de ${totalActs} carreras del período con zonas de FC descargadas (se completa de a poco en cada sync).`
+        : "Sin carreras en este período.";
+  }
+
+  document.getElementById("zonePeriodPills").innerHTML = ZONE_PERIODS.map((p) => `<button data-period="${p.key}" class="${p.key === zonePeriodKey ? "active" : ""}">${p.label}</button>`).join("");
+  document.querySelectorAll("#zonePeriodPills button").forEach((b) =>
+    b.addEventListener("click", () => {
+      zonePeriodKey = b.dataset.period;
+      document.querySelectorAll("#zonePeriodPills button").forEach((x) => x.classList.toggle("active", x === b));
+      renderZoneStack();
+    }),
+  );
+  renderZoneStack();
 
   // ---------- Wellness ----------
   const w = DATA.wellness.today;
