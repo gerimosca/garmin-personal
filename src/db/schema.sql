@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS activities (
   aerobic_effect REAL,                 -- Garmin's 0-5 Training Effect score; often absent (older uploads, some device types)
   anaerobic_effect REAL,
   training_effect_label TEXT,
+  device_id TEXT,                      -- Garmin deviceId; resolved to a model name in exportSnapshot.ts
   raw_json TEXT NOT NULL,              -- full activity summary as returned by Garmin
   synced_at TEXT NOT NULL
 );

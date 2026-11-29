@@ -36,8 +36,8 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
       start_lat, start_lon, location_name,
       min_hr, elevation_gain_m, elevation_loss_m, avg_cadence, max_cadence,
       avg_stride_m, steps, vo2max, aerobic_effect, anaerobic_effect, training_effect_label,
-      raw_json, synced_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      device_id, raw_json, synced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       start_time=excluded.start_time, type=excluded.type, name=excluded.name,
       duration_s=excluded.duration_s, distance_m=excluded.distance_m,
@@ -49,7 +49,7 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
       avg_cadence=excluded.avg_cadence, max_cadence=excluded.max_cadence, avg_stride_m=excluded.avg_stride_m,
       steps=excluded.steps, vo2max=excluded.vo2max, aerobic_effect=excluded.aerobic_effect,
       anaerobic_effect=excluded.anaerobic_effect, training_effect_label=excluded.training_effect_label,
-      raw_json=excluded.raw_json, synced_at=excluded.synced_at
+      device_id=excluded.device_id, raw_json=excluded.raw_json, synced_at=excluded.synced_at
   `);
 
   let synced = 0;
@@ -89,6 +89,7 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
       num(a.aerobicTrainingEffect),
       num(a.anaerobicTrainingEffect),
       typeof a.trainingEffectLabel === "string" ? a.trainingEffectLabel : null,
+      a.deviceId != null ? String(a.deviceId) : null,
       JSON.stringify(a),
       new Date().toISOString(),
     );

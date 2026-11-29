@@ -33,6 +33,23 @@ interface ActivityRow {
   aerobic_effect: number | null;
   anaerobic_effect: number | null;
   training_effect_label: string | null;
+  device_id: string | null;
+}
+
+/**
+ * Maps a Garmin deviceId to a human-readable model name. Confirmed against
+ * this account's real device registry (GET /device-service/deviceregistration/
+ * devices and .../devices/historical) — update this when a new watch shows
+ * up with a deviceId not in this list.
+ */
+const DEVICE_NAMES: Record<string, string> = {
+  "3653184902": "Forerunner 265",
+  "3896343820": "Forerunner 920XT",
+  "3392384983": "Forerunner 45",
+};
+function deviceName(deviceId: string | null): string | null {
+  if (!deviceId) return null;
+  return DEVICE_NAMES[deviceId] ?? `Dispositivo ${deviceId}`;
 }
 
 /**
@@ -90,7 +107,7 @@ export function buildSnapshot() {
       `SELECT id, start_time, type, name, duration_s, distance_m, calories, avg_hr, min_hr, max_hr, tss,
               start_lat, start_lon, location_name, elevation_gain_m, elevation_loss_m,
               avg_cadence, max_cadence, avg_stride_m, steps, vo2max, aerobic_effect,
-              anaerobic_effect, training_effect_label
+              anaerobic_effect, training_effect_label, device_id
        FROM activities ORDER BY start_time DESC`,
     )
     .all() as unknown as ActivityRow[];
@@ -119,6 +136,7 @@ export function buildSnapshot() {
       avgHr: a.avg_hr,
       minHr: a.min_hr,
       maxHr: a.max_hr,
+      device: deviceName(a.device_id),
       tss: round(a.tss),
       lat: a.start_lat,
       lon: a.start_lon,

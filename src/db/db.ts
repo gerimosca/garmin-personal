@@ -45,6 +45,7 @@ function migrate(db: DatabaseSync): void {
     ["aerobic_effect", "REAL"],
     ["anaerobic_effect", "REAL"],
     ["training_effect_label", "TEXT"],
+    ["device_id", "TEXT"],
   ];
   for (const [name, type] of wanted) {
     if (!cols.includes(name)) {

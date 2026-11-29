@@ -400,7 +400,7 @@
     <div class="table-scroll" id="drillTableWrap" hidden>
       <table>
         <thead>
-          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">FC prom.</th></tr>
+          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">FC prom.</th><th>Reloj</th></tr>
         </thead>
         <tbody id="drillTableBody"></tbody>
       </table>
@@ -941,6 +941,7 @@ function render(DATA, GOALS) {
         <td class="num">${fmtDuration(a.durationMin)}</td>
         <td class="num">${fmtPace(a.paceMinPerKm)}</td>
         <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " bpm" : "sin FC"}</td>
+        <td class="dim" style="font-size:.78rem;">${a.device ?? "—"}</td>
       </tr>`;
   }
   // Event delegation on the table body: rows are re-rendered on every
@@ -1116,6 +1117,7 @@ function render(DATA, GOALS) {
         value: summary.elevationGainM != null ? `+${Math.round(summary.elevationGainM)} / -${Math.round(summary.elevationLossM || 0)} m` : "—",
       },
       { label: "Calorías", value: summary.calories ?? "—" },
+      { label: "Reloj", value: summary.device ?? "—" },
       { label: "VO2max", value: summary.vo2max ?? "—" },
       {
         label: "Training Effect",
@@ -1743,7 +1745,7 @@ function render(DATA, GOALS) {
         .map((a) => {
           const canOpen = a.type === "running";
           return `<div class="cal-act-row">
-            <span>${typeLabel(a.type)}${a.locationName ? " · " + a.locationName : ""} · ${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "—"} · ${fmtDuration(a.durationMin)}</span>
+            <span>${typeLabel(a.type)}${a.locationName ? " · " + a.locationName : ""} · ${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "—"} · ${fmtDuration(a.durationMin)}${a.device ? " · " + a.device : ""}</span>
             ${canOpen ? `<button type="button" data-open-id="${a.id}">Ver ficha</button>` : ""}
           </div>`;
         })
