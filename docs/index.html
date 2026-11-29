@@ -145,9 +145,9 @@
   .stream-chart { display: flex; flex-direction: column; gap: 4px; }
   .stream-chart .s-label { font-size: .74rem; color: var(--ink-muted); }
   .stream-chart svg { width: 100%; height: 56px; display: block; overflow: visible; }
-  .hr-zone-bar { display: flex; height: 22px; border-radius: 5px; overflow: hidden; }
-  .hr-zone-bar .seg { display: flex; align-items: center; justify-content: center; font-size: .66rem; color: #fff; font-family: var(--font-mono); min-width: 0; }
-  .hr-zone-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .74rem; color: var(--ink-muted); }
+  .hr-zone-radial { display: flex; justify-content: center; padding: 4px 0 2px; }
+  .hr-zone-radial svg { width: 190px; height: 190px; }
+  .hr-zone-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .74rem; color: var(--ink-muted); justify-content: center; }
   .hr-zone-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .no-detail-note { font-size: .82rem; color: var(--ink-faint); }
 
@@ -422,7 +422,7 @@
     <div class="streams-grid" id="detailStreams"></div>
     <div id="detailZonesWrap">
       <h3 style="font-size:.9rem;">Zonas de frecuencia cardíaca</h3>
-      <div class="hr-zone-bar" id="detailZoneBar"></div>
+      <div class="hr-zone-radial" id="detailZoneBar"></div>
       <div class="hr-zone-legend" id="detailZoneLegend"></div>
     </div>
     <div id="detailSplitsWrap">
@@ -464,7 +464,7 @@
     <p class="caption" id="evoEfficiencyNote" style="font-style:italic;"></p>
     <div id="evoZonesWrap">
       <h3 style="font-size:.9rem;">Tiempo en zonas de FC en el período</h3>
-      <div class="hr-zone-bar" id="evoZoneBar"></div>
+      <div class="hr-zone-radial" id="evoZoneBar"></div>
       <div class="hr-zone-legend" id="evoZoneLegend"></div>
       <p class="caption" id="evoZoneCoverage"></p>
     </div>
@@ -1083,6 +1083,33 @@ function render(DATA, GOALS) {
     document.getElementById("detailStreams").innerHTML = html || '<p class="no-detail-note">Sin datos de sensor para esta carrera.</p>';
   }
 
+  // Concentric-ring "zone split" chart: one ring per HR zone (Z1 innermost,
+  // calm, to Z5 outermost, max effort), each ring's arc length is that
+  // zone's share of total time in zone — same proportions the old stacked
+  // bar showed, just laid out radially like a dartboard.
+  function radialZoneSVG(zones) {
+    const total = zones.reduce((s, z) => s + z.secs, 0);
+    if (!total) return "";
+    const cx = 110, cy = 110, sw = 13, gap = 3;
+    const totalMin = Math.round(total / 60);
+    const rings = zones
+      .filter((z) => z.secs > 0)
+      .map((z) => {
+        const r = 38 + (z.zone - 1) * (sw + gap);
+        const circumference = 2 * Math.PI * r;
+        const arcLen = (z.secs / total) * circumference;
+        const color = ZONE_COLORS[z.zone - 1];
+        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke-width="${sw}" style="stroke:${color};opacity:.16;"></circle>
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke-width="${sw}" stroke-linecap="round" style="stroke:${color};"
+            stroke-dasharray="${arcLen.toFixed(2)} ${(circumference - arcLen).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"></circle>`;
+      })
+      .join("");
+    return `<svg viewBox="0 0 220 220">${rings}
+        <text x="${cx}" y="${cy - 3}" text-anchor="middle" style="font-family:var(--font-mono);font-size:24px;fill:var(--ink);">${totalMin}</text>
+        <text x="${cx}" y="${cy + 16}" text-anchor="middle" style="font-family:var(--font-body);font-size:9px;letter-spacing:.05em;fill:var(--ink-muted);">MIN EN ZONA</text>
+      </svg>`;
+  }
+
   function renderHrZones(zones) {
     const wrap = document.getElementById("detailZonesWrap");
     if (!zones || zones.length === 0) {
@@ -1090,16 +1117,7 @@ function render(DATA, GOALS) {
       return;
     }
     wrap.hidden = false;
-    const total = zones.reduce((s, z) => s + z.secs, 0) || 1;
-    document.getElementById("detailZoneBar").innerHTML = zones
-      .map((z) => {
-        const pct = (z.secs / total) * 100;
-        const mins = Math.round(z.secs / 60);
-        return pct > 0
-          ? `<div class="seg" style="width:${pct}%; background:${ZONE_COLORS[z.zone - 1]};" title="Zona ${z.zone}: ${mins} min">${pct > 8 ? mins + "m" : ""}</div>`
-          : "";
-      })
-      .join("");
+    document.getElementById("detailZoneBar").innerHTML = radialZoneSVG(zones);
     document.getElementById("detailZoneLegend").innerHTML = zones
       .map((z) => `<span><span class="sw" style="background:${ZONE_COLORS[z.zone - 1]}"></span>Z${z.zone} ≥${z.lowBpm}bpm · ${Math.round(z.secs / 60)} min</span>`)
       .join("");
@@ -1499,13 +1517,9 @@ function render(DATA, GOALS) {
         "Todavía no hay carreras con zonas de FC descargadas en este período (se completan de a poco en cada sync).";
       return;
     }
-    document.getElementById("evoZoneBar").innerHTML = zoneTotals
-      .map((secs, i) => {
-        const pct = (secs / total) * 100;
-        const mins = Math.round(secs / 60);
-        return pct > 0 ? `<div class="seg" style="width:${pct}%; background:${ZONE_COLORS[i]};" title="Zona ${i + 1}: ${mins} min">${pct > 8 ? mins + "m" : ""}</div>` : "";
-      })
-      .join("");
+    document.getElementById("evoZoneBar").innerHTML = radialZoneSVG(
+      zoneTotals.map((secs, i) => ({ zone: i + 1, secs, lowBpm: zoneLow[i] }))
+    );
     document.getElementById("evoZoneLegend").innerHTML = zoneTotals
       .map((secs, i) => (secs > 0 ? `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>Z${i + 1}${zoneLow[i] ? " ≥" + zoneLow[i] + "bpm" : ""} · ${Math.round(secs / 60)} min</span>` : ""))
       .join("");
