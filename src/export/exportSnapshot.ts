@@ -75,8 +75,8 @@ export function buildSnapshot() {
     ? Math.round((Date.parse(today) - Date.parse(totals.last.slice(0, 10))) / 86400000)
     : null;
 
-  // Training load: last 120 days (full history is mostly flat/irrelevant for sparse training).
-  const tlStart = toDateStr(addDays(new Date(), -120));
+  // Training load: last 400 days, to cover the dashboard's "1 año" comparison range.
+  const tlStart = toDateStr(addDays(new Date(), -400));
   const trainingLoadHistory = getPmcRange(tlStart, today);
   const current = getCurrentPmc();
 

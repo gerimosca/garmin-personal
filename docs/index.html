@@ -162,6 +162,24 @@
   .badge .emoji { font-size: 1rem; filter: grayscale(1) opacity(0.5); }
   .badge.earned .emoji { filter: none; }
 
+  /* ---------- Evolución & comparador ---------- */
+  .range-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .range-pills button { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-muted); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .82rem; cursor: pointer; }
+  .range-pills button.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  .evo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .evo-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .evo-tile .label { font-size: .72rem; color: var(--ink-muted); }
+  .evo-tile .value { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; }
+  .evo-tile .delta { font-size: .74rem; font-weight: 600; }
+  .evo-tile .delta.good { color: var(--good); }
+  .evo-tile .delta.bad { color: var(--critical); }
+  .evo-tile .delta.flat { color: var(--ink-faint); }
+  .compare-pickers { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .compare-pickers select { flex: 1; min-width: 180px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: .84rem; }
+  .compare-pickers .vs { font-family: var(--font-mono); color: var(--ink-faint); font-size: .8rem; }
+  #compareTable td.winner { color: var(--good); font-weight: 600; }
+  #compareTable th:nth-child(2), #compareTable th:nth-child(3) { width: 38%; }
+
   .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
   .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
 
@@ -314,10 +332,44 @@
     </div>
     <div class="load-tiles" id="loadTiles"></div>
     <div class="sparkline-wrap">
-      <span class="hint" style="font-size:.78rem;">Fitness (CTL) · últimos 120 días</span>
+      <span class="hint" style="font-size:.78rem;" id="ctlSparkHint">Fitness (CTL) · últimos 120 días</span>
       <svg id="ctlSpark" viewBox="0 0 600 72" preserveAspectRatio="none"></svg>
     </div>
     <p class="caption" id="loadCaption"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Evolución</h2>
+      <span class="hint">comparado con el período anterior equivalente</span>
+    </div>
+    <div class="range-pills" id="rangePills"></div>
+    <div class="evo-grid" id="evoGrid"></div>
+    <div id="evoZonesWrap">
+      <h3 style="font-size:.9rem;">Tiempo en zonas de FC en el período</h3>
+      <div class="hr-zone-bar" id="evoZoneBar"></div>
+      <div class="hr-zone-legend" id="evoZoneLegend"></div>
+      <p class="caption" id="evoZoneCoverage"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Comparar dos carreras</h2>
+      <span class="hint">¿corrés más rápido ahora a la misma frecuencia cardíaca?</span>
+    </div>
+    <div class="compare-pickers">
+      <select id="compareA"></select>
+      <span class="vs">vs</span>
+      <select id="compareB"></select>
+    </div>
+    <div class="table-scroll">
+      <table id="compareTable">
+        <thead><tr><th></th><th class="num">A</th><th class="num">B</th></tr></thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+    </div>
+    <p class="caption" id="compareVerdict"></p>
   </section>
 
   <section class="card">
@@ -955,7 +1007,8 @@ function render(DATA, GOALS) {
       <div class="load-tile"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(2)}</span></div>
       <div class="load-tile"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb.toFixed(2)}</span></div>
     `;
-    const hist = DATA.trainingLoad.history;
+    const fullHist = DATA.trainingLoad.history; // kept at ~400 days for the Evolución range comparisons below
+    const hist = fullHist.slice(-120); // sparkline stays at its original, denser 120-day window
     if (hist.length > 1) {
       const ctlVals = hist.map(h => h.ctl);
       const minC = Math.min(...ctlVals), maxC = Math.max(...ctlVals);
@@ -977,6 +1030,231 @@ function render(DATA, GOALS) {
         `Tu fitness fue de ${maxC.toFixed(2)} a ${pmc.ctl.toFixed(2)} en estos 120 días.${hrNote}`;
     }
   }
+
+  // ---------- Evolución ----------
+  const RANGES = [
+    { key: "7d", label: "7 días", days: 7 },
+    { key: "30d", label: "30 días", days: 30 },
+    { key: "3m", label: "3 meses", days: 90 },
+    { key: "6m", label: "6 meses", days: 182 },
+    { key: "1y", label: "1 año", days: 365 },
+  ];
+  let evoRangeKey = "30d";
+
+  function median(nums) {
+    if (!nums.length) return null;
+    const s = [...nums].sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+  const refHR = median(activities.map((a) => a.avgHr).filter((v) => v != null));
+
+  function windowOf(endExclusive, days) {
+    const end = new Date(endExclusive);
+    const start = new Date(end);
+    start.setDate(start.getDate() - days);
+    return activities.filter((a) => {
+      const d = new Date(a.date.slice(0, 10) + "T00:00:00");
+      return d > start && d <= end && (a.distanceKm || 0) >= 1.5 && (a.durationMin || 0) >= 8; // drop very short/junk entries from averages
+    });
+  }
+  function avgOf(list, key) {
+    const v = list.map((a) => a[key]).filter((x) => x != null);
+    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+  }
+  function avgEF(list) {
+    const v = list.filter((a) => a.avgHr != null && a.paceMinPerKm != null).map((a) => 60 / a.paceMinPerKm / a.avgHr);
+    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+  }
+  function ctlAt(dateStr) {
+    const row = DATA.trainingLoad.history.find((h) => h.date === dateStr);
+    return row ? row.ctl : null;
+  }
+
+  function evoTile(label, curVal, prevVal, higherIsBetter, fmt) {
+    if (curVal == null) return `<div class="evo-tile"><span class="label">${label}</span><span class="value">—</span></div>`;
+    let delta = "";
+    if (prevVal === 0 && curVal > 0) {
+      delta = `<span class="delta good">▲ desde cero</span>`;
+    } else if (prevVal != null && prevVal !== 0) {
+      const diffPct = ((curVal - prevVal) / Math.abs(prevVal)) * 100;
+      const flat = Math.abs(diffPct) < 1;
+      const improved = higherIsBetter ? diffPct > 0 : diffPct < 0;
+      const cls = flat ? "flat" : improved ? "good" : "bad";
+      const arrow = flat ? "·" : diffPct > 0 ? "▲" : "▼";
+      delta = `<span class="delta ${cls}">${arrow} ${Math.abs(diffPct).toFixed(0)}%</span>`;
+    }
+    return `<div class="evo-tile"><span class="label">${label}</span><span class="value">${fmt(curVal)}</span>${delta}</div>`;
+  }
+
+  async function renderEvoZones(curList) {
+    const withDetail = curList.filter((a) => a.hasDetail).slice(0, 60); // soft cap on fetches for a very wide range
+    const zoneTotals = [0, 0, 0, 0, 0];
+    const zoneLow = [null, null, null, null, null];
+    let covered = 0;
+    for (const a of withDetail) {
+      try {
+        let detail = detailCache.get(a.id);
+        if (!detail) {
+          const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+          if (!res.ok) continue;
+          detail = await res.json();
+          detailCache.set(a.id, detail);
+        }
+        if (detail.hrZones && detail.hrZones.length) {
+          covered++;
+          for (const z of detail.hrZones) {
+            zoneTotals[z.zone - 1] += z.secs;
+            zoneLow[z.zone - 1] = z.lowBpm;
+          }
+        }
+      } catch {
+        /* skip a file we can't read, don't abort the whole aggregate */
+      }
+    }
+    const total = zoneTotals.reduce((s, x) => s + x, 0);
+    if (total === 0) {
+      document.getElementById("evoZoneBar").innerHTML = "";
+      document.getElementById("evoZoneLegend").innerHTML = "";
+      document.getElementById("evoZoneCoverage").textContent =
+        "Todavía no hay carreras con zonas de FC descargadas en este período (se completan de a poco en cada sync).";
+      return;
+    }
+    document.getElementById("evoZoneBar").innerHTML = zoneTotals
+      .map((secs, i) => {
+        const pct = (secs / total) * 100;
+        const mins = Math.round(secs / 60);
+        return pct > 0 ? `<div class="seg" style="width:${pct}%; background:${ZONE_COLORS[i]};" title="Zona ${i + 1}: ${mins} min">${pct > 8 ? mins + "m" : ""}</div>` : "";
+      })
+      .join("");
+    document.getElementById("evoZoneLegend").innerHTML = zoneTotals
+      .map((secs, i) => (secs > 0 ? `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>Z${i + 1}${zoneLow[i] ? " ≥" + zoneLow[i] + "bpm" : ""} · ${Math.round(secs / 60)} min</span>` : ""))
+      .join("");
+    document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} carreras del período con zonas de FC descargadas.`;
+  }
+
+  function renderEvo() {
+    const range = RANGES.find((r) => r.key === evoRangeKey);
+    const now = new Date();
+    const prevEnd = new Date(now);
+    prevEnd.setDate(prevEnd.getDate() - range.days);
+
+    const cur = windowOf(now, range.days);
+    const prev = windowOf(prevEnd, range.days);
+
+    const kmCur = cur.reduce((s, a) => s + (a.distanceKm || 0), 0);
+    const kmPrev = prev.reduce((s, a) => s + (a.distanceKm || 0), 0);
+    const paceCur = avgOf(cur, "paceMinPerKm");
+    const pacePrev = avgOf(prev, "paceMinPerKm");
+    const efCur = avgEF(cur);
+    const efPrev = avgEF(prev);
+    const paceAtRefCur = refHR && efCur ? 60 / (efCur * refHR) : null;
+    const paceAtRefPrev = refHR && efPrev ? 60 / (efPrev * refHR) : null;
+    const vo2Cur = avgOf(cur, "vo2max");
+    const vo2Prev = avgOf(prev, "vo2max");
+    const ctlNow = ctlAt(now.toISOString().slice(0, 10));
+    const ctlPast = ctlAt(prevEnd.toISOString().slice(0, 10));
+
+    document.getElementById("evoGrid").innerHTML = [
+      evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
+      evoTile("Ritmo medio", paceCur, pacePrev, false, fmtPace),
+      evoTile(refHR ? `Ritmo a ~${Math.round(refHR)} bpm` : "Ritmo a igual FC", paceAtRefCur, paceAtRefPrev, false, fmtPace),
+      evoTile("VO2max promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
+      evoTile("Carga (CTL)", ctlNow, ctlPast, true, (v) => v.toFixed(2)),
+    ].join("");
+
+    renderEvoZones(cur);
+  }
+
+  document.getElementById("rangePills").innerHTML = RANGES.map((r) => `<button data-range="${r.key}" class="${r.key === evoRangeKey ? "active" : ""}">${r.label}</button>`).join("");
+  document.querySelectorAll("#rangePills button").forEach((b) =>
+    b.addEventListener("click", () => {
+      evoRangeKey = b.dataset.range;
+      document.querySelectorAll("#rangePills button").forEach((x) => x.classList.toggle("active", x === b));
+      renderEvo();
+    }),
+  );
+  renderEvo();
+
+  // ---------- Comparar dos carreras ----------
+  function activityLabel(a) {
+    return `${fmtDateShort(a.date)} · ${a.locationName ?? a.name ?? "?"} · ${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "?"}`;
+  }
+  const sortedForCompare = [...activities].sort((a, b) => b.date.localeCompare(a.date));
+  const compareOptions = sortedForCompare.map((a) => `<option value="${a.id}">${activityLabel(a)}</option>`).join("");
+  document.getElementById("compareA").innerHTML = compareOptions;
+  document.getElementById("compareB").innerHTML = compareOptions;
+
+  // Smart default: the most recent run that actually HAS heart rate (not
+  // necessarily the single latest run — several of this account's most
+  // recent entries have none), paired with its closest-distance match at
+  // the same place that also has HR, so the comparator opens showing its
+  // actual efficiency verdict instead of immediately hitting "falta FC".
+  const defaultA = sortedForCompare.find((a) => a.avgHr != null) ?? sortedForCompare[0];
+  let defaultB = sortedForCompare.find((a) => a.id !== defaultA?.id) ?? null;
+  if (defaultA) {
+    const samePlace = sortedForCompare.filter(
+      (a) => a.id !== defaultA.id && a.locationKey === defaultA.locationKey && a.locationKey !== "unknown" && a.distanceKm != null && defaultA.distanceKm != null,
+    );
+    const samePlaceWithHr = samePlace.filter((a) => a.avgHr != null);
+    const pool = samePlaceWithHr.length ? samePlaceWithHr : samePlace;
+    if (pool.length) {
+      defaultB = pool.reduce((best, a) => (Math.abs(a.distanceKm - defaultA.distanceKm) < Math.abs(best.distanceKm - defaultA.distanceKm) ? a : best), pool[0]);
+    }
+  }
+  if (defaultA) document.getElementById("compareA").value = defaultA.id;
+  if (defaultB) document.getElementById("compareB").value = defaultB.id;
+
+  function renderCompare() {
+    const a = activities.find((x) => x.id === Number(document.getElementById("compareA").value));
+    const b = activities.find((x) => x.id === Number(document.getElementById("compareB").value));
+    if (!a || !b) return;
+    const efA = a.avgHr != null && a.paceMinPerKm != null ? 60 / a.paceMinPerKm / a.avgHr : null;
+    const efB = b.avgHr != null && b.paceMinPerKm != null ? 60 / b.paceMinPerKm / b.avgHr : null;
+
+    const rows = [
+      { label: "Lugar", a: a.locationName ?? "—", b: b.locationName ?? "—" },
+      { label: "Distancia", a: a.distanceKm != null ? a.distanceKm.toFixed(2) + " km" : "—", b: b.distanceKm != null ? b.distanceKm.toFixed(2) + " km" : "—" },
+      { label: "Duración", a: fmtDuration(a.durationMin), b: fmtDuration(b.durationMin) },
+      { label: "Ritmo", a: fmtPace(a.paceMinPerKm), b: fmtPace(b.paceMinPerKm), va: a.paceMinPerKm, vb: b.paceMinPerKm, winnerLower: true },
+      { label: "FC prom.", a: a.avgHr ?? "—", b: b.avgHr ?? "—" },
+      { label: "Cadencia", a: a.avgCadence ?? "—", b: b.avgCadence ?? "—" },
+      { label: "Desnivel +", a: a.elevationGainM != null ? Math.round(a.elevationGainM) + " m" : "—", b: b.elevationGainM != null ? Math.round(b.elevationGainM) + " m" : "—" },
+      { label: "VO2max", a: a.vo2max ?? "—", b: b.vo2max ?? "—" },
+      { label: "Eficiencia (dist. por latido)", a: efA != null ? efA.toFixed(4) : "—", b: efB != null ? efB.toFixed(4) : "—", va: efA, vb: efB, winnerHigher: true },
+    ];
+    document.getElementById("compareBody").innerHTML = rows
+      .map((r) => {
+        let clsA = "", clsB = "";
+        if (r.va != null && r.vb != null && r.va !== r.vb) {
+          const aWins = r.winnerLower ? r.va < r.vb : r.winnerHigher ? r.va > r.vb : false;
+          if (aWins) clsA = "winner";
+          else clsB = "winner";
+        }
+        return `<tr><td>${r.label}</td><td class="num ${clsA}">${r.a}</td><td class="num ${clsB}">${r.b}</td></tr>`;
+      })
+      .join("");
+
+    let verdict = "";
+    if (efA != null && efB != null && a.avgHr != null && b.avgHr != null) {
+      const hrDiffPct = (Math.abs(a.avgHr - b.avgHr) / b.avgHr) * 100;
+      if (hrDiffPct < 8) {
+        const faster = efA > efB ? a : b;
+        const other = faster === a ? b : a;
+        verdict = faster === a && b === a
+          ? ""
+          : `FC parecida (${a.avgHr} vs ${b.avgHr} bpm) — fuiste más eficiente el ${fmtDateShort(faster.date)}: más distancia por latido que el ${fmtDateShort(other.date)}.`;
+      } else {
+        verdict = `FC bastante distinta (${a.avgHr} vs ${b.avgHr} bpm) — no son esfuerzos directamente comparables por frecuencia cardíaca.`;
+      }
+    } else {
+      verdict = "Falta frecuencia cardíaca en alguna de las dos carreras para comparar eficiencia.";
+    }
+    document.getElementById("compareVerdict").textContent = verdict;
+  }
+  document.getElementById("compareA").addEventListener("change", renderCompare);
+  document.getElementById("compareB").addEventListener("change", renderCompare);
+  if (defaultA && defaultB) renderCompare();
 
   // ---------- Wellness ----------
   const w = DATA.wellness.today;
