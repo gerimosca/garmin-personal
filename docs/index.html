@@ -7,6 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧭</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
   :root {
     color-scheme: light dark;
@@ -25,6 +27,7 @@
     --good-bg: #E3F3EC;
     --warning-bg: #FBF0DD;
     --critical-bg: #FBE7E5;
+    --z1: #4FA98A; --z2: #1E8E6B; --z3: #C98A1D; --z4: #D9692E; --z5: #C13B3B;
     --shadow: 0 1px 2px rgba(23, 29, 42, 0.05), 0 8px 24px -16px rgba(23, 29, 42, 0.18);
     --font-display: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
     --font-body: "Source Sans 3", system-ui, sans-serif;
@@ -37,6 +40,7 @@
       --accent: #5878F5; --accent-2: #D85C8E;
       --good: #43BE98; --warning: #E0A542; --critical: #E2685A;
       --good-bg: #16302A; --warning-bg: #352810; --critical-bg: #38201E;
+      --z1: #4CC9A6; --z2: #43BE98; --z3: #E0A542; --z4: #E8824A; --z5: #E2685A;
       --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
     }
   }
@@ -46,6 +50,7 @@
     --accent: #5878F5; --accent-2: #D85C8E;
     --good: #43BE98; --warning: #E0A542; --critical: #E2685A;
     --good-bg: #16302A; --warning-bg: #352810; --critical-bg: #38201E;
+    --z1: #4CC9A6; --z2: #43BE98; --z3: #E0A542; --z4: #E8824A; --z5: #E2685A;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
   }
   * { box-sizing: border-box; }
@@ -106,6 +111,30 @@
   .tooltip { position: fixed; pointer-events: none; z-index: 20; background: var(--ink); color: var(--bg); font-size: .78rem; padding: 6px 10px; border-radius: 6px; line-height: 1.4; box-shadow: var(--shadow); opacity: 0; transition: opacity .1s; transform: translate(-50%, -100%); white-space: nowrap; }
   .tooltip.show { opacity: 1; }
 
+  /* ---------- Activity detail (ficha) ---------- */
+  tr.activity-row { cursor: pointer; }
+  tr.activity-row:hover td { background: var(--surface-2); }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .detail-head .titles h2 { font-size: 1.2rem; }
+  .detail-head .titles .sub { font-size: .84rem; color: var(--ink-muted); margin-top: 2px; }
+  .detail-close { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-muted); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: .82rem; cursor: pointer; }
+  .detail-close:hover { color: var(--ink); }
+  .detail-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+  .detail-stats .d-stat { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .detail-stats .d-stat .label { font-size: .68rem; color: var(--ink-muted); }
+  .detail-stats .d-stat .value { font-family: var(--font-mono); font-size: 1rem; font-weight: 600; }
+  #activityMap { width: 100%; height: 260px; border-radius: 10px; background: var(--surface-2); z-index: 0; }
+  .leaflet-container { font-family: var(--font-body); background: var(--surface-2) !important; }
+  .streams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .stream-chart { display: flex; flex-direction: column; gap: 4px; }
+  .stream-chart .s-label { font-size: .74rem; color: var(--ink-muted); }
+  .stream-chart svg { width: 100%; height: 56px; display: block; overflow: visible; }
+  .hr-zone-bar { display: flex; height: 22px; border-radius: 5px; overflow: hidden; }
+  .hr-zone-bar .seg { display: flex; align-items: center; justify-content: center; font-size: .66rem; color: #fff; font-family: var(--font-mono); min-width: 0; }
+  .hr-zone-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .74rem; color: var(--ink-muted); }
+  .hr-zone-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .no-detail-note { font-size: .82rem; color: var(--ink-faint); }
+
   .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
   .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
 
@@ -161,7 +190,7 @@
   <section class="card">
     <div class="card-head">
       <h2>Carreras por fecha</h2>
-      <span class="hint">hacé click para entrar en el año / mes</span>
+      <span class="hint">hacé click en un año/mes, y en una carrera para ver su ficha</span>
     </div>
     <div class="breadcrumb" id="breadcrumb"></div>
     <div class="chart-bars" id="drillChart"></div>
@@ -174,6 +203,41 @@
         <tbody id="drillTableBody"></tbody>
       </table>
     </div>
+  </section>
+
+  <section class="card" id="activityDetailCard" hidden>
+    <div class="detail-head">
+      <div class="titles">
+        <h2 id="detailName"></h2>
+        <div class="sub" id="detailSub"></div>
+      </div>
+      <button class="detail-close" id="detailClose">Cerrar ✕</button>
+    </div>
+    <div class="detail-stats" id="detailStats"></div>
+    <div id="detailMapWrap">
+      <div id="activityMap"></div>
+      <p class="no-detail-note" id="noGpsNote" hidden>Sin datos GPS para esta carrera.</p>
+    </div>
+    <div class="streams-grid" id="detailStreams"></div>
+    <div id="detailZonesWrap">
+      <h3 style="font-size:.9rem;">Zonas de frecuencia cardíaca</h3>
+      <div class="hr-zone-bar" id="detailZoneBar"></div>
+      <div class="hr-zone-legend" id="detailZoneLegend"></div>
+    </div>
+    <div id="detailSplitsWrap">
+      <h3 style="font-size:.9rem;">Tramos automáticos</h3>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th class="num">Dist.</th><th class="num">Ritmo</th><th class="num">FC</th><th class="num">Cadencia</th><th class="num">Desnivel</th></tr></thead>
+          <tbody id="detailSplitsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="detailCompareWrap">
+      <h3 style="font-size:.9rem;">Comparación en el mismo lugar</h3>
+      <p class="caption" id="detailCompareText"></p>
+    </div>
+    <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
 
   <section class="card">
@@ -396,7 +460,7 @@ function render(DATA) {
   }
   function rowHtml(a) {
     return `
-      <tr>
+      <tr class="activity-row" data-id="${a.id}">
         <td>${fmtDateShort(a.date)}</td>
         <td class="name-cell">${a.locationName ?? a.name ?? "—"}</td>
         <td class="num">${a.distanceKm != null ? a.distanceKm.toFixed(2) + " km" : "—"}</td>
@@ -405,7 +469,230 @@ function render(DATA) {
         <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " bpm" : "sin FC"}</td>
       </tr>`;
   }
+  // Event delegation on the table body: rows are re-rendered on every
+  // drill-down click, so wiring once here (rather than per-render) is enough.
+  document.getElementById("drillTableBody").addEventListener("click", (e) => {
+    const row = e.target.closest("tr[data-id]");
+    if (row) showActivityDetail(Number(row.dataset.id));
+  });
   renderDrill();
+
+  // ---------- Activity detail (ficha completa) ----------
+  const ZONE_COLORS = ["var(--z1)", "var(--z2)", "var(--z3)", "var(--z4)", "var(--z5)"];
+  let activityMap = null;
+  let activityMapLayer = null;
+  const detailCache = new Map();
+
+  function sparkPath(values, w, h, pad) {
+    const valid = values.map((v, i) => ({ v, i })).filter((o) => o.v != null);
+    if (valid.length < 2) return null;
+    const vs = valid.map((o) => o.v);
+    const min = Math.min(...vs), max = Math.max(...vs);
+    const n = values.length;
+    const pts = valid.map((o) => {
+      const x = (o.i / (n - 1)) * w;
+      const y = h - pad - ((o.v - min) / (max - min || 1)) * (h - pad * 2);
+      return [x, y];
+    });
+    return { d: pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "), min, max };
+  }
+
+  function renderStreams(streams) {
+    const w = 300, h = 56, pad = 4;
+    const channels = [
+      { key: "hr", label: "Frecuencia cardíaca", unit: "bpm", color: "var(--accent-2)" },
+      { key: "pace", label: "Ritmo", unit: "min/km", color: "var(--accent)" },
+      { key: "elevation", label: "Elevación", unit: "m", color: "var(--good)" },
+    ];
+    const html = channels
+      .map((c) => {
+        const sp = sparkPath(streams.map((s) => s[c.key]), w, h, pad);
+        if (!sp) return "";
+        return `<div class="stream-chart">
+          <span class="s-label">${c.label} (${sp.min.toFixed(0)}–${sp.max.toFixed(0)} ${c.unit})</span>
+          <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+            <path d="${sp.d}" fill="none" stroke="${c.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>`;
+      })
+      .join("");
+    document.getElementById("detailStreams").innerHTML = html || '<p class="no-detail-note">Sin datos de sensor para esta carrera.</p>';
+  }
+
+  function renderHrZones(zones) {
+    const wrap = document.getElementById("detailZonesWrap");
+    if (!zones || zones.length === 0) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const total = zones.reduce((s, z) => s + z.secs, 0) || 1;
+    document.getElementById("detailZoneBar").innerHTML = zones
+      .map((z) => {
+        const pct = (z.secs / total) * 100;
+        const mins = Math.round(z.secs / 60);
+        return pct > 0
+          ? `<div class="seg" style="width:${pct}%; background:${ZONE_COLORS[z.zone - 1]};" title="Zona ${z.zone}: ${mins} min">${pct > 8 ? mins + "m" : ""}</div>`
+          : "";
+      })
+      .join("");
+    document.getElementById("detailZoneLegend").innerHTML = zones
+      .map((z) => `<span><span class="sw" style="background:${ZONE_COLORS[z.zone - 1]}"></span>Z${z.zone} ≥${z.lowBpm}bpm · ${Math.round(z.secs / 60)} min</span>`)
+      .join("");
+  }
+
+  function renderSplits(splits) {
+    const wrap = document.getElementById("detailSplitsWrap");
+    if (!splits || splits.length === 0) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    document.getElementById("detailSplitsBody").innerHTML = splits
+      .map(
+        (s) => `
+      <tr>
+        <td class="num">${s.index}</td>
+        <td class="num">${(s.distanceM / 1000).toFixed(2)} km</td>
+        <td class="num">${fmtPace(s.paceMinPerKm)}</td>
+        <td class="num ${s.avgHr == null ? "dim" : ""}">${s.avgHr != null ? s.avgHr + " bpm" : "—"}</td>
+        <td class="num">${s.avgCadence != null ? s.avgCadence + " spm" : "—"}</td>
+        <td class="num">${s.elevationGain != null ? "+" + Math.round(s.elevationGain) + "/-" + Math.round(s.elevationLoss || 0) + "m" : "—"}</td>
+      </tr>`,
+      )
+      .join("");
+  }
+
+  function renderActivityMap(polyline) {
+    const mapEl = document.getElementById("activityMap");
+    const noGps = document.getElementById("noGpsNote");
+    if (!polyline || polyline.length < 2) {
+      mapEl.hidden = true;
+      noGps.hidden = false;
+      return;
+    }
+    mapEl.hidden = false;
+    noGps.hidden = true;
+    if (!activityMap) {
+      activityMap = L.map("activityMap", { attributionControl: true });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap",
+      }).addTo(activityMap);
+    }
+    if (activityMapLayer) activityMap.removeLayer(activityMapLayer);
+    const latlngs = polyline.map((p) => [p.lat, p.lon]);
+    const accentColor = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    activityMapLayer = L.polyline(latlngs, { color: accentColor || "#3153D6", weight: 4 }).addTo(activityMap);
+    setTimeout(() => {
+      activityMap.invalidateSize();
+      activityMap.fitBounds(activityMapLayer.getBounds(), { padding: [16, 16] });
+    }, 30);
+  }
+
+  function renderPlaceComparison(summary) {
+    const wrap = document.getElementById("detailCompareWrap");
+    const el = document.getElementById("detailCompareText");
+    if (!summary.locationKey || summary.locationKey === "unknown") {
+      wrap.hidden = true;
+      return;
+    }
+    const samePlace = activities.filter((a) => a.locationKey === summary.locationKey && a.paceMinPerKm != null);
+    if (samePlace.length < 2) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const others = samePlace.filter((a) => a.id !== summary.id);
+    const best = Math.min(...samePlace.map((a) => a.paceMinPerKm));
+    const avgOthers = others.length ? others.reduce((s, a) => s + a.paceMinPerKm, 0) / others.length : null;
+    const label = summary.locationName ?? "este lugar";
+    let text = `Corriste en ${label} ${samePlace.length} veces. Tu mejor ritmo ahí es ${fmtPace(best)}.`;
+    if (summary.paceMinPerKm != null && avgOthers != null) {
+      if (summary.paceMinPerKm <= best) {
+        text += " Esta es tu mejor marca en este lugar. 🏅";
+      } else {
+        const diffPct = ((summary.paceMinPerKm - avgOthers) / avgOthers) * 100;
+        text += diffPct < 0
+          ? ` Esta carrera fue ${Math.abs(diffPct).toFixed(0)}% más rápida que tu promedio ahí.`
+          : ` Esta carrera fue ${diffPct.toFixed(0)}% más lenta que tu promedio ahí (${fmtPace(avgOthers)}).`;
+      }
+    }
+    el.textContent = text;
+  }
+
+  async function showActivityDetail(id) {
+    const summary = activities.find((a) => a.id === id);
+    if (!summary) return;
+    const card = document.getElementById("activityDetailCard");
+    card.hidden = false;
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    document.getElementById("detailName").textContent = summary.locationName ?? summary.name ?? "Carrera";
+    document.getElementById("detailSub").textContent = fmtDate(summary.date.slice(0, 10));
+
+    const stats = [
+      { label: "Distancia", value: summary.distanceKm != null ? summary.distanceKm.toFixed(2) + " km" : "—" },
+      { label: "Duración", value: fmtDuration(summary.durationMin) },
+      { label: "Ritmo medio", value: fmtPace(summary.paceMinPerKm) },
+      { label: "FC prom / máx", value: summary.avgHr != null ? `${summary.avgHr} / ${summary.maxHr ?? "—"} bpm` : "—" },
+      { label: "Cadencia", value: summary.avgCadence != null ? summary.avgCadence + " spm" : "—" },
+      {
+        label: "Desnivel",
+        value: summary.elevationGainM != null ? `+${Math.round(summary.elevationGainM)} / -${Math.round(summary.elevationLossM || 0)} m` : "—",
+      },
+      { label: "Calorías", value: summary.calories ?? "—" },
+      { label: "VO2max", value: summary.vo2max ?? "—" },
+      {
+        label: "Training Effect",
+        value: summary.aerobicEffect != null ? summary.aerobicEffect.toFixed(1) + (summary.trainingEffectLabel ? ` · ${summary.trainingEffectLabel}` : "") : "—",
+      },
+    ];
+    document.getElementById("detailStats").innerHTML = stats
+      .map((s) => `<div class="d-stat"><div class="label">${s.label}</div><div class="value">${s.value}</div></div>`)
+      .join("");
+
+    renderPlaceComparison(summary);
+
+    if (!summary.hasDetail) {
+      document.getElementById("detailMapWrap").hidden = true;
+      document.getElementById("detailStreams").innerHTML = "";
+      document.getElementById("detailZonesWrap").hidden = true;
+      document.getElementById("detailSplitsWrap").hidden = true;
+      const note = document.getElementById("detailMissingNote");
+      note.hidden = false;
+      note.textContent = "El mapa y los tramos de esta carrera todavía no se descargaron — el sync automático los completa de a poco, carrera por carrera.";
+      return;
+    }
+
+    document.getElementById("detailMissingNote").hidden = true;
+    document.getElementById("detailMapWrap").hidden = false;
+
+    try {
+      let detail = detailCache.get(id);
+      if (!detail) {
+        const res = await fetch(`./data/details/${id}.json`, { cache: "force-cache" });
+        if (!res.ok) throw new Error(String(res.status));
+        detail = await res.json();
+        detailCache.set(id, detail);
+      }
+      renderActivityMap(detail.polyline);
+      renderStreams(detail.streams || []);
+      renderHrZones(detail.hrZones || []);
+      renderSplits(detail.splits || []);
+    } catch {
+      document.getElementById("detailMapWrap").hidden = true;
+      document.getElementById("detailZonesWrap").hidden = true;
+      document.getElementById("detailSplitsWrap").hidden = true;
+      const note = document.getElementById("detailMissingNote");
+      note.hidden = false;
+      note.textContent = "No se pudo cargar el detalle de esta carrera.";
+    }
+  }
+
+  document.getElementById("detailClose").addEventListener("click", () => {
+    document.getElementById("activityDetailCard").hidden = true;
+  });
 
   // ---------- Por lugar ----------
   const groups = new Map();
