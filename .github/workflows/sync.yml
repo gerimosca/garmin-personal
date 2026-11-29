@@ -2,11 +2,13 @@ name: Sync Garmin data
 
 on:
   schedule:
-    # Every hour. GitHub may delay scheduled runs a few minutes under load,
-    # and never runs a disabled repo's schedule — a repo with no commits in
-    # 60 days gets its scheduled workflows auto-disabled, so keep the repo
-    # at least occasionally touched (Actions commits count).
-    - cron: "0 * * * *"
+    # Every hour, at :17 rather than :00 — GitHub's own docs warn that the
+    # top of the hour is the most congested slot for scheduled workflows and
+    # can be delayed or skipped under load. Also: GitHub never runs a
+    # disabled repo's schedule — a repo with no commits in 60 days gets its
+    # scheduled workflows auto-disabled, so keep the repo at least
+    # occasionally touched (Actions commits count).
+    - cron: "17 * * * *"
   workflow_dispatch: {} # lets you trigger an immediate sync from the Actions tab
 
 permissions:
