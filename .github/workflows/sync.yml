@@ -65,14 +65,17 @@ jobs:
           git config user.name "garmin-sync-bot"
           git config user.email "actions@users.noreply.github.com"
 
-          # snapshot.json always differs byte-for-byte run to run because
-          # generatedAt is a fresh timestamp every time, even on a day with
-          # zero new activity — comparing raw files would commit every hour,
-          # forever, with nothing real to show. Compare with that one field
-          # stripped instead, so a quiet stretch (vacation, injury, whatever)
-          # produces at most one commit per calendar day, not 24.
-          OLD=$(git show HEAD:docs/data/snapshot.json 2>/dev/null | jq 'del(.generatedAt)' || echo '{}')
-          NEW=$(jq 'del(.generatedAt)' docs/data/snapshot.json)
+          # Strip fields that legitimately change without anything worth a
+          # commit: generatedAt (always differs), and wellness.today (steps/
+          # stress/body battery drift all day long on a day with no run at
+          # all). What's left — activities, totals, trainingLoad — only
+          # changes on a new activity or when the calendar day rolls over
+          # (daysSinceLastActivity, the CTL/ATL decay). That means: a commit
+          # when you actually run, plus at most one per day otherwise to
+          # keep the "days since last run" / fitness-decay numbers honest —
+          # never 24 a day from a quiet afternoon's step count.
+          OLD=$(git show HEAD:docs/data/snapshot.json 2>/dev/null | jq 'del(.generatedAt, .wellness.today)' || echo '{}')
+          NEW=$(jq 'del(.generatedAt, .wellness.today)' docs/data/snapshot.json)
 
           if [ "$OLD" = "$NEW" ]; then
             echo "No meaningful change (only the sync timestamp moved) — skipping commit."
