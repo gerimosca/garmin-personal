@@ -461,6 +461,7 @@
     </div>
     <div class="range-pills" id="rangePills"></div>
     <div class="evo-grid" id="evoGrid"></div>
+    <p class="caption" id="evoEfficiencyNote" style="font-style:italic;"></p>
     <div id="evoZonesWrap">
       <h3 style="font-size:.9rem;">Tiempo en zonas de FC en el período</h3>
       <div class="hr-zone-bar" id="evoZoneBar"></div>
@@ -1384,7 +1385,18 @@ function render(DATA, GOALS) {
     const mid = Math.floor(s.length / 2);
     return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
   }
-  const refHR = median(activities.map((a) => a.avgHr).filter((v) => v != null));
+  // "Flat enough" to compare effort fairly: median elevation gain in this
+  // account's own history is ~2 m/km, and 75% of runs are under ~8.6 m/km —
+  // above ~10 m/km, hills meaningfully inflate HR at a given pace (or slow
+  // pace at a given HR), so those runs are excluded from the efficiency
+  // comparison rather than silently averaged in with flat ones. Missing
+  // elevation data is NOT excluded — absence of evidence isn't evidence of
+  // hills, and HR/pace data is already sparse enough without adding that.
+  const MAX_GRADE_M_PER_KM = 10;
+  function flatEnough(a) {
+    if (a.elevationGainM == null || !a.distanceKm) return true;
+    return a.elevationGainM / a.distanceKm <= MAX_GRADE_M_PER_KM;
+  }
 
   function windowOf(endExclusive, days) {
     const end = new Date(endExclusive);
@@ -1399,9 +1411,39 @@ function render(DATA, GOALS) {
     const v = list.map((a) => a[key]).filter((x) => x != null);
     return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
   }
-  function avgEF(list) {
-    const v = list.filter((a) => a.avgHr != null && a.paceMinPerKm != null).map((a) => 60 / a.paceMinPerKm / a.avgHr);
-    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+  // Compares average HR between two periods using ONLY activities run at a
+  // genuinely similar pace (within ±12% of a shared reference pace) and
+  // excluding hilly ones — "¿tu FC bajó a un ritmo parecido?" rather than a
+  // derived pace-at-one-fixed-HR number, which is both easier to read and
+  // harder to accidentally confound with different terrain/distance.
+  function comparableEffortHR(curList, prevList) {
+    const pool = [...curList, ...prevList].filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null);
+    if (pool.length < 2) return { hrCur: null, hrPrev: null, paceRef: null, nCur: 0, nPrev: 0 };
+    const paceRef = median(pool.map((a) => a.paceMinPerKm));
+    const band = (a) => Math.abs(a.paceMinPerKm - paceRef) / paceRef <= 0.12;
+    const curMatch = curList.filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null && band(a));
+    const prevMatch = prevList.filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null && band(a));
+    return {
+      hrCur: curMatch.length ? curMatch.reduce((s, a) => s + a.avgHr, 0) / curMatch.length : null,
+      hrPrev: prevMatch.length ? prevMatch.reduce((s, a) => s + a.avgHr, 0) / prevMatch.length : null,
+      paceRef,
+      nCur: curMatch.length,
+      nPrev: prevMatch.length,
+    };
+  }
+  function efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev) {
+    if (hrCur == null || hrPrev == null) {
+      return "No hay suficientes carreras a un ritmo parecido (y sin mucho desnivel) en ambos períodos para comparar frecuencia cardíaca de forma justa.";
+    }
+    const diff = hrCur - hrPrev;
+    const n = `(${nCur} carrera${nCur === 1 ? "" : "s"} vs ${nPrev})`;
+    if (Math.abs(diff) < 1) {
+      return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media se mantuvo estable respecto al período anterior ${n}.`;
+    }
+    if (diff < 0) {
+      return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media bajó ${Math.round(Math.abs(diff))} ppm respecto al período anterior ${n}. Es una señal compatible con una mejora de eficiencia aeróbica.`;
+    }
+    return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media subió ${Math.round(diff)} ppm respecto al período anterior ${n} — podría ser fatiga, calor, u otra condición de ese día, no necesariamente una pérdida de forma.`;
   }
   function ctlAt(dateStr) {
     const row = DATA.trainingLoad.history.find((h) => h.date === dateStr);
@@ -1483,10 +1525,7 @@ function render(DATA, GOALS) {
     const kmPrev = prev.reduce((s, a) => s + (a.distanceKm || 0), 0);
     const paceCur = avgOf(cur, "paceMinPerKm");
     const pacePrev = avgOf(prev, "paceMinPerKm");
-    const efCur = avgEF(cur);
-    const efPrev = avgEF(prev);
-    const paceAtRefCur = refHR && efCur ? 60 / (efCur * refHR) : null;
-    const paceAtRefPrev = refHR && efPrev ? 60 / (efPrev * refHR) : null;
+    const { hrCur, hrPrev, paceRef, nCur, nPrev } = comparableEffortHR(cur, prev);
     const vo2Cur = avgOf(cur, "vo2max");
     const vo2Prev = avgOf(prev, "vo2max");
     const ctlNow = ctlAt(now.toISOString().slice(0, 10));
@@ -1495,10 +1534,11 @@ function render(DATA, GOALS) {
     document.getElementById("evoGrid").innerHTML = [
       evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
       evoTile("Ritmo medio", paceCur, pacePrev, false, fmtPace),
-      evoTile(refHR ? `Ritmo a ~${Math.round(refHR)} bpm` : "Ritmo a igual FC", paceAtRefCur, paceAtRefPrev, false, fmtPace),
+      evoTile("FC a ritmo parecido", hrCur, hrPrev, false, (v) => Math.round(v) + " bpm"),
       evoTile("VO2max promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
       evoTile("Carga (CTL)", ctlNow, ctlPast, true, (v) => v.toFixed(2)),
     ].join("");
+    document.getElementById("evoEfficiencyNote").textContent = efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev);
 
     renderEvoZones(cur);
   }
