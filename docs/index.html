@@ -162,6 +162,14 @@
   .badge .emoji { font-size: 1rem; filter: grayscale(1) opacity(0.5); }
   .badge.earned .emoji { filter: none; }
 
+  /* ---------- Today Overview ---------- */
+  .today-card { border-color: var(--accent); }
+  .today-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+  .today-block { background: var(--surface-2); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 5px; }
+  .today-block .t-label { font-size: .7rem; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+  .today-block .t-value { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
+  .today-block .t-sub { font-size: .8rem; color: var(--ink-muted); line-height: 1.4; }
+
   /* ---------- Evolución & comparador ---------- */
   .range-pills { display: flex; gap: 6px; flex-wrap: wrap; }
   .range-pills button { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-muted); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .82rem; cursor: pointer; }
@@ -229,6 +237,30 @@
     <h1 id="athleteName">Gerardo Mosca</h1>
     <div class="sub">Sincronizado desde Garmin Connect · <span class="mono" id="generatedAt"></span></div>
   </header>
+
+  <section class="card today-card">
+    <div class="card-head">
+      <h2>Hoy</h2>
+      <span class="hint" id="todayDate"></span>
+    </div>
+    <div class="today-grid">
+      <div class="today-block">
+        <span class="t-label">¿Estás recuperado?</span>
+        <span class="t-value" id="todayReadinessValue"></span>
+        <span class="t-sub" id="todayReadinessSub"></span>
+      </div>
+      <div class="today-block">
+        <span class="t-label">Esta semana</span>
+        <span class="t-value" id="todayWeekValue"></span>
+        <span class="t-sub" id="todayWeekSub"></span>
+      </div>
+      <div class="today-block">
+        <span class="t-label">¿Qué entrenar hoy?</span>
+        <span class="t-sub" id="todaySuggestion" style="font-size:.92rem; color:var(--ink);"></span>
+      </div>
+    </div>
+    <div class="wellness-grid" id="todayWellnessGrid"></div>
+  </section>
 
   <section class="stats" id="statsRow"></section>
 
@@ -1030,6 +1062,81 @@ function render(DATA, GOALS) {
         `Tu fitness fue de ${maxC.toFixed(2)} a ${pmc.ctl.toFixed(2)} en estos 120 días.${hrNote}`;
     }
   }
+
+  // ---------- Today Overview ----------
+  // A rough, self-calibrated "¿cómo estoy hoy?" — not a validated sports-
+  // science score. TSB is read as a percentile against this athlete's OWN
+  // history (not textbook TrainingPeaks thresholds): the TRIMP-estimated
+  // TSS this project uses has a different numeric scale than real TSS, so
+  // fixed absolute thresholds would be meaningless here.
+  document.getElementById("todayDate").textContent = fmtDate(now.toISOString().slice(0, 10));
+
+  function percentileRank(value, arr) {
+    const valid = arr.filter((v) => v != null);
+    if (value == null || !valid.length) return null;
+    const below = valid.filter((v) => v <= value).length;
+    return (below / valid.length) * 100;
+  }
+  const tsbPct = pmc ? percentileRank(pmc.tsb, DATA.trainingLoad.history.map((h) => h.tsb)) : null;
+
+  let readinessLabel, readinessPill, readinessSub;
+  if (tsbPct == null) {
+    readinessLabel = "Sin datos suficientes";
+    readinessPill = "warning";
+    readinessSub = "Todavía no hay suficiente historial de carga para estimar esto.";
+  } else if (tsbPct >= 66) {
+    readinessLabel = "Fresco";
+    readinessPill = "good";
+    readinessSub = `Tu forma (TSB) está en el ${tsbPct.toFixed(0)}% más alto de tu historial.`;
+  } else if (tsbPct >= 33) {
+    readinessLabel = "Neutro";
+    readinessPill = "warning";
+    readinessSub = `Tu forma (TSB) está en un punto medio de tu historial (percentil ${tsbPct.toFixed(0)}).`;
+  } else {
+    readinessLabel = "Con fatiga acumulada";
+    readinessPill = "critical";
+    readinessSub = `Tu forma (TSB) está en el ${(100 - tsbPct).toFixed(0)}% más bajo de tu historial.`;
+  }
+  document.getElementById("todayReadinessValue").innerHTML = `<span class="pill ${readinessPill}">${readinessLabel}</span>`;
+  document.getElementById("todayReadinessSub").textContent = readinessSub + " Estimado solo con tu carga de entrenamiento — sin HRV/sueño todavía (ver Bienestar).";
+
+  function mondayOfWeek(d) {
+    const x = new Date(d);
+    x.setHours(0, 0, 0, 0);
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    return x;
+  }
+  const weekStart = mondayOfWeek(now);
+  const thisWeekActs = activities.filter((a) => new Date(a.date.slice(0, 10) + "T00:00:00") >= weekStart);
+  const kmThisWeek = thisWeekActs.reduce((s, a) => s + (a.distanceKm || 0), 0);
+  document.getElementById("todayWeekValue").textContent = `${kmThisWeek.toFixed(1)} km`;
+  document.getElementById("todayWeekSub").textContent =
+    `${thisWeekActs.length} carrera${thisWeekActs.length === 1 ? "" : "s"} · racha actual: ${currentStreak} semana${currentStreak === 1 ? "" : "s"}`;
+
+  const daysSince = t.daysSinceLastActivity;
+  let suggestion;
+  if (daysSince == null) {
+    suggestion = "Todavía no hay carreras registradas.";
+  } else if (tsbPct != null && tsbPct < 33) {
+    suggestion = "Tu carga reciente es alta para tu historial — día de descanso o trote muy suave.";
+  } else if (daysSince >= 5) {
+    suggestion = `Hace ${daysSince} días que no corrés — volvé con algo corto y suave antes de meter intensidad.`;
+  } else if (tsbPct != null && tsbPct > 66 && daysSince <= 3) {
+    suggestion = "Estás fresco y entrenando seguido — buen día para algo más exigente si tenés ganas.";
+  } else {
+    suggestion = "Día normal — corré como venís haciendo.";
+  }
+  document.getElementById("todaySuggestion").textContent = suggestion;
+
+  const wToday = DATA.wellness.today;
+  const todayTiles = [
+    { label: "FC en reposo", value: wToday?.resting_hr != null ? wToday.resting_hr + " bpm" : "—" },
+    { label: "Body Battery", value: wToday?.body_battery_high != null ? `${wToday.body_battery_low}–${wToday.body_battery_high}` : "—" },
+    { label: "Estrés", value: wToday?.stress_avg ?? "—" },
+  ];
+  document.getElementById("todayWellnessGrid").innerHTML = todayTiles
+    .map((x) => `<div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>`)
+    .join("");
 
   // ---------- Evolución ----------
   const RANGES = [
