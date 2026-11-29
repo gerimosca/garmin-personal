@@ -297,6 +297,14 @@
   .places-single { font-size: .82rem; color: var(--ink-muted); line-height: 1.6; }
   .places-single .loc { color: var(--ink); }
   .toggle-link { background: none; border: none; color: var(--accent); font: inherit; font-size: .82rem; cursor: pointer; padding: 0; text-align: left; }
+  .place-visual { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; align-items: stretch; }
+  @media (max-width: 620px) { .place-visual { grid-template-columns: 1fr; } }
+  .place-map-wrap { position: relative; }
+  .place-map { width: 100%; height: 170px; border-radius: 10px; background: var(--surface); }
+  .place-map-note { height: 170px; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--surface); border-radius: 10px; padding: 0 16px; }
+  .place-pace-chart { display: flex; flex-direction: column; justify-content: center; gap: 6px; background: var(--surface); border-radius: 10px; padding: 10px 12px; }
+  .place-pace-chart .s-label { font-size: .72rem; color: var(--ink-muted); }
+  .place-pace-chart svg { width: 100%; height: 56px; display: block; overflow: visible; }
 
   .wellness-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
   .wellness-grid .w-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
@@ -1181,9 +1189,13 @@ function render(DATA, GOALS) {
   const single = groupList.filter(g => g.count === 1 && !g.isUnknown);
   const unknownGroup = groupList.find(g => g.isUnknown);
 
-  document.getElementById("placesList").innerHTML = multi.map(g => {
+  function sanitizeId(key) {
+    return key.replace(/[^a-z0-9]/gi, "-");
+  }
+
+  document.getElementById("placesList").innerHTML = multi.map((g) => {
     const latest = g.items[0];
-    const prior = g.items.slice(1).map(a => a.paceMinPerKm).filter(p => p != null);
+    const prior = g.items.slice(1).map((a) => a.paceMinPerKm).filter((p) => p != null);
     const priorAvg = prior.length ? prior.reduce((s, p) => s + p, 0) / prior.length : null;
     let trendPill = "";
     if (latest.paceMinPerKm != null && priorAvg != null) {
@@ -1191,23 +1203,105 @@ function render(DATA, GOALS) {
       const diffPct = Math.abs(((latest.paceMinPerKm - priorAvg) / priorAvg) * 100).toFixed(0);
       trendPill = `<span class="pill ${better ? "good" : "warning"}">${better ? "mejorando" : "más lento"} · ${diffPct}%</span>`;
     }
-    const rows = g.items.slice(0, 6).map(a => `
+    const rows = g.items.slice(0, 5).map((a) => `
       <div class="place-run">
         <span>${fmtDateShort(a.date)}</span>
         <span>${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "—"}</span>
         <span class="${a.paceMinPerKm === g.bestPace ? "best" : ""}">${fmtPace(a.paceMinPerKm)}</span>
         <span>${a.avgHr != null ? a.avgHr + "bpm" : "—"}</span>
       </div>`).join("");
+    const mapId = `place-map-${sanitizeId(g.key)}`;
     return `
       <div class="place">
         <div class="place-head">
           <span class="name">${g.label}</span>
           <span class="meta">${g.count} carreras · mejor ritmo ${fmtPace(g.bestPace)} ${trendPill}</span>
         </div>
+        <div class="place-visual">
+          <div class="place-map-wrap">
+            <div class="place-map" id="${mapId}" data-loc="${g.key}"></div>
+            <p class="no-detail-note place-map-note" id="${mapId}-note" hidden></p>
+          </div>
+          <div class="place-pace-chart" id="${mapId}-chart"></div>
+        </div>
+        <p class="caption" id="${mapId}-coverage"></p>
         <div class="place-runs">${rows}</div>
-        ${g.items.length > 6 ? `<span class="meta">+ ${g.items.length - 6} más</span>` : ""}
+        ${g.items.length > 5 ? `<span class="meta">+ ${g.items.length - 5} más</span>` : ""}
       </div>`;
   }).join("") || `<p class="caption">Todavía no hay dos carreras en el mismo lugar para comparar.</p>`;
+
+  // Fill in each location's map (overlaid routes) and pace-over-time chart.
+  // Separate async pass so the text/skeleton above renders immediately.
+  const placeMaps = new Map();
+  (async () => {
+    for (const g of multi) {
+      const mapId = `place-map-${sanitizeId(g.key)}`;
+      const withDetail = g.items.filter((a) => a.hasDetail);
+      const recentWithDetail = withDetail.slice(0, 15); // cap overlaid routes for legibility/performance
+
+      const polylines = [];
+      for (const a of recentWithDetail) {
+        try {
+          let detail = detailCache.get(a.id);
+          if (!detail) {
+            const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+            if (!res.ok) continue;
+            detail = await res.json();
+            detailCache.set(a.id, detail);
+          }
+          if (detail.polyline?.length > 1) polylines.push({ activityId: a.id, isLatest: a.id === g.items[0].id, points: detail.polyline });
+        } catch {
+          /* one unreadable file shouldn't blank the whole map */
+        }
+      }
+
+      const noteEl = document.getElementById(`${mapId}-note`);
+      const mapEl = document.getElementById(mapId);
+      if (polylines.length) {
+        const map = L.map(mapId, { attributionControl: false, zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false });
+        placeMaps.set(mapId, map);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+        const rootStyle = getComputedStyle(document.documentElement);
+        const accentColor = rootStyle.getPropertyValue("--accent").trim() || "#3153D6";
+        const fadedColor = rootStyle.getPropertyValue("--ink-faint").trim() || "#88919C";
+        let bounds = null;
+        for (const p of polylines) {
+          const latlngs = p.points.map((pt) => [pt.lat, pt.lon]);
+          const line = L.polyline(latlngs, {
+            color: p.isLatest ? accentColor : fadedColor,
+            weight: p.isLatest ? 4 : 2,
+            opacity: p.isLatest ? 0.95 : 0.45,
+          }).addTo(map);
+          bounds = bounds ? bounds.extend(line.getBounds()) : line.getBounds();
+        }
+        setTimeout(() => {
+          map.invalidateSize();
+          if (bounds) map.fitBounds(bounds, { padding: [10, 10] });
+        }, 30);
+      } else {
+        mapEl.hidden = true;
+        noteEl.hidden = false;
+        noteEl.textContent = "Todavía no hay mapas descargados para este lugar (se completa de a poco en cada sync).";
+      }
+
+      // Pace-over-time sparkline, oldest -> newest left to right.
+      const chronological = [...g.items].sort((a, b) => a.date.localeCompare(b.date));
+      const paceVals = chronological.map((a) => a.paceMinPerKm);
+      const sp = sparkPath(paceVals, 280, 70, 6);
+      const chartEl = document.getElementById(`${mapId}-chart`);
+      if (sp) {
+        chartEl.innerHTML = `
+          <span class="s-label">Ritmo por visita (${fmtPace(sp.max)} → ${fmtPace(sp.min)})</span>
+          <svg viewBox="0 0 280 70" preserveAspectRatio="none">
+            <path d="${sp.d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`;
+      } else {
+        chartEl.innerHTML = `<p class="no-detail-note">Sin suficientes carreras con ritmo para graficar.</p>`;
+      }
+
+      document.getElementById(`${mapId}-coverage`).textContent = `${withDetail.length} de ${g.count} rutas con mapa descargado${withDetail.length > recentWithDetail.length ? ` (mostrando las ${recentWithDetail.length} más recientes)` : ""}.`;
+    }
+  })();
 
   if (single.length) {
     document.getElementById("placesSingleWrap").hidden = false;
