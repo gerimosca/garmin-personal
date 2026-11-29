@@ -420,7 +420,7 @@ async function main() {
 
 function render(DATA, GOALS) {
   const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
-  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
+  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit" });
   const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   const MONTHS_SHORT = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 
@@ -477,7 +477,7 @@ function render(DATA, GOALS) {
   const stats = [
     { label: "Distancia total", value: t.totalDistanceKm.toFixed(0), unit: "km" },
     { label: "Carreras registradas", value: String(t.activityCount), unit: "" },
-    { label: "Corriendo desde", value: String(firstYear), unit: "· " + yearsRunning + " años" },
+    { label: "Primera carrera registrada", value: t.firstActivityDate ? fmtDate(t.firstActivityDate) : "—", unit: "· hace " + yearsRunning + " años" },
     { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness },
   ];
   document.getElementById("statsRow").innerHTML = stats.map(s => `
@@ -686,7 +686,7 @@ function render(DATA, GOALS) {
     const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
     return `
       <button class="bar-col ${isCurrent ? "current" : ""}" data-key="${r.key}" data-tip="${r.label}: ${r.distanceKm} km en ${r.count} carrera${r.count === 1 ? "" : "s"}">
-        <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) : ""}</span>
+        <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) + " km" : ""}</span>
         <div class="bar-rect" style="height:${h}%; ${isCurrent ? "background:var(--accent);border-color:var(--accent);" : ""}"></div>
         <span class="bar-axis">${r.label}</span>
       </button>`;
