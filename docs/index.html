@@ -135,6 +135,33 @@
   .hr-zone-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .no-detail-note { font-size: .82rem; color: var(--ink-faint); }
 
+  /* ---------- Goals, streaks, PRs, badges ---------- */
+  .goals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+  .progress-block { display: flex; flex-direction: column; gap: 6px; }
+  .progress-label { display: flex; justify-content: space-between; font-size: .82rem; color: var(--ink-muted); }
+  .progress-label .mono { color: var(--ink); font-weight: 600; }
+  .progress-track { height: 10px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 6px; background: var(--accent); transition: width .4s; }
+  .progress-fill.over { background: var(--good); }
+  .streak-row { display: flex; gap: 22px; flex-wrap: wrap; }
+  .streak-tile { display: flex; flex-direction: column; gap: 2px; }
+  .streak-tile .big { font-family: var(--font-mono); font-size: 1.9rem; font-weight: 700; color: var(--accent); line-height: 1; }
+  .streak-tile .lbl { font-size: .76rem; color: var(--ink-muted); }
+  .race-box { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .race-box .days { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; color: var(--accent-2); }
+  .race-box .name { font-weight: 600; }
+  .race-box .meta { font-size: .78rem; color: var(--ink-muted); }
+  .pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .pr-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .pr-tile .label { font-size: .72rem; color: var(--ink-muted); }
+  .pr-tile .value { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 600; }
+  .pr-tile .sub { font-size: .7rem; color: var(--ink-faint); }
+  .badges-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: .78rem; background: var(--surface-2); color: var(--ink-faint); border: 1px solid var(--border); }
+  .badge.earned { background: var(--good-bg); color: var(--good); border-color: transparent; font-weight: 600; }
+  .badge .emoji { font-size: 1rem; filter: grayscale(1) opacity(0.5); }
+  .badge.earned .emoji { filter: none; }
+
   .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
   .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
 
@@ -186,6 +213,34 @@
   </header>
 
   <section class="stats" id="statsRow"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Objetivos y rachas</h2>
+      <span class="hint" id="goalsHint"></span>
+    </div>
+    <div class="goals-grid">
+      <div class="progress-block">
+        <div class="progress-label"><span>Este mes</span><span class="mono" id="monthlyProgressLabel"></span></div>
+        <div class="progress-track"><div class="progress-fill" id="monthlyProgressFill"></div></div>
+      </div>
+      <div class="progress-block">
+        <div class="progress-label"><span>Este año</span><span class="mono" id="annualProgressLabel"></span></div>
+        <div class="progress-track"><div class="progress-fill" id="annualProgressFill"></div></div>
+      </div>
+    </div>
+    <div class="streak-row" id="streakRow"></div>
+    <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Récords y logros</h2>
+      <span class="hint">sobre todo tu historial</span>
+    </div>
+    <div class="pr-grid" id="prGrid"></div>
+    <div class="badges-grid" id="badgesGrid"></div>
+  </section>
 
   <section class="card">
     <div class="card-head">
@@ -290,7 +345,7 @@
 
 <script>
 async function main() {
-  let data;
+  let data, goals;
   try {
     const res = await fetch("./data/snapshot.json", { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
@@ -300,12 +355,18 @@ async function main() {
     document.getElementById("errorMsg").hidden = false;
     return;
   }
+  try {
+    const gres = await fetch("./data/goals.json", { cache: "no-store" });
+    goals = gres.ok ? await gres.json() : {};
+  } catch {
+    goals = {};
+  }
   document.getElementById("loadingMsg").hidden = true;
   document.getElementById("page").hidden = false;
-  render(data);
+  render(data, goals);
 }
 
-function render(DATA) {
+function render(DATA, GOALS) {
   const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
   const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
   const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -374,6 +435,130 @@ function render(DATA) {
       ${s.pill ? `<span class="pill ${s.pill}">${s.pill === "good" ? "al día" : s.pill === "warning" ? "se enfría" : "hace rato"}</span>` : ""}
     </div>
   `).join("");
+
+  // ---------- Objetivos y rachas ----------
+  const now = new Date();
+  const curYear = String(now.getFullYear());
+  const curMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const kmThisMonth = activities.filter((a) => a.year === curYear && a.month === curMonth).reduce((s, a) => s + (a.distanceKm || 0), 0);
+  const kmThisYear = activities.filter((a) => a.year === curYear).reduce((s, a) => s + (a.distanceKm || 0), 0);
+  const monthlyGoal = GOALS.monthlyKmGoal || null;
+  const annualGoal = GOALS.annualKmGoal || null;
+
+  function renderProgress(fillId, labelId, km, goal) {
+    const fill = document.getElementById(fillId);
+    const label = document.getElementById(labelId);
+    if (!goal) {
+      fill.style.width = "0%";
+      label.innerHTML = `<span class="mono">${km.toFixed(1)} km</span> · sin objetivo definido`;
+      return;
+    }
+    const pct = Math.min(100, (km / goal) * 100);
+    fill.style.width = pct + "%";
+    fill.classList.toggle("over", km >= goal);
+    label.innerHTML = `<span class="mono">${km.toFixed(1)} / ${goal} km</span> · ${pct.toFixed(0)}%`;
+  }
+  renderProgress("monthlyProgressFill", "monthlyProgressLabel", kmThisMonth, monthlyGoal);
+  renderProgress("annualProgressFill", "annualProgressLabel", kmThisYear, annualGoal);
+  document.getElementById("goalsHint").textContent = monthlyGoal || annualGoal ? "" : "editá docs/data/goals.json para definir metas";
+
+  // Weekly streak: consecutive Monday-based weeks with >=1 activity. Daily
+  // streaks don't fit this kind of running pattern (gaps of days between
+  // runs are normal), so "weeks in a row with at least one run" is the
+  // meaningful cadence here.
+  function mondayWeekIndex(dateStr) {
+    const d = new Date(dateStr.slice(0, 10) + "T00:00:00");
+    const dow = (d.getDay() + 6) % 7; // 0 = Monday
+    d.setDate(d.getDate() - dow);
+    return Math.round(d.getTime() / 86400000 / 7);
+  }
+  const weekSet = [...new Set(activities.map((a) => mondayWeekIndex(a.date)))].sort((a, b) => a - b);
+  let bestStreak = 0, run = 0;
+  for (let i = 0; i < weekSet.length; i++) {
+    run = i > 0 && weekSet[i] === weekSet[i - 1] + 1 ? run + 1 : 1;
+    bestStreak = Math.max(bestStreak, run);
+  }
+  const thisWeekIdx = mondayWeekIndex(now.toISOString());
+  let currentStreak = 0;
+  if (weekSet.length) {
+    const lastActive = weekSet[weekSet.length - 1];
+    if (lastActive >= thisWeekIdx - 1) {
+      // Streak is still "alive" (ran this week or last week) — count backward.
+      currentStreak = 1;
+      for (let i = weekSet.length - 1; i > 0; i--) {
+        if (weekSet[i] - weekSet[i - 1] === 1) currentStreak++;
+        else break;
+      }
+    }
+  }
+  document.getElementById("streakRow").innerHTML = `
+    <div class="streak-tile"><span class="big">${currentStreak}</span><span class="lbl">semanas seguidas corriendo</span></div>
+    <div class="streak-tile"><span class="big">${bestStreak}</span><span class="lbl">mejor racha histórica</span></div>
+  `;
+
+  // Target race countdown + a simple readiness proxy (no full training-plan
+  // tracker — just: your longest run this year vs. the race distance).
+  if (GOALS.targetRace && GOALS.targetRace.date) {
+    const raceDate = new Date(GOALS.targetRace.date + "T00:00:00");
+    const daysLeft = Math.round((raceDate - now) / 86400000);
+    const longestRecent = Math.max(0, ...activities.filter((a) => a.year === curYear).map((a) => a.distanceKm || 0));
+    const raceDist = GOALS.targetRace.distanceKm;
+    const readiness = raceDist ? Math.min(100, (longestRecent / raceDist) * 100) : null;
+    document.getElementById("raceBoxWrap").hidden = false;
+    document.getElementById("raceBox").innerHTML = `
+      <span class="days">${daysLeft >= 0 ? daysLeft + " días" : "ya pasó"}</span>
+      <span class="name">${GOALS.targetRace.name || "Carrera objetivo"}${raceDist ? " · " + raceDist + " km" : ""}</span>
+      ${readiness != null ? `<span class="meta">Tu carrera más larga este año (${longestRecent.toFixed(1)} km) cubre el ${readiness.toFixed(0)}% de la distancia.</span>` : ""}
+    `;
+  }
+
+  // ---------- Récords y logros ----------
+  const withPace = activities.filter((a) => a.paceMinPerKm != null);
+  const near = (lo, hi) => withPace.filter((a) => a.distanceKm >= lo && a.distanceKm <= hi);
+  const best = (list) => (list.length ? list.reduce((a, b) => (b.paceMinPerKm < a.paceMinPerKm ? b : a)) : null);
+  const best5k = best(near(4.5, 5.5));
+  const best10k = best(near(9, 11));
+  const bestOverall = best(withPace);
+  const longest = activities.reduce((a, b) => ((b.distanceKm || 0) > (a.distanceKm || 0) ? b : a), activities[0]);
+  const mostElevation = activities.reduce((a, b) => ((b.elevationGainM || 0) > (a.elevationGainM || 0) ? b : a), activities[0]);
+
+  const prTiles = [
+    best5k && { label: "Mejor ritmo ~5K", value: fmtPace(best5k.paceMinPerKm), sub: fmtDateShort(best5k.date) },
+    best10k && { label: "Mejor ritmo ~10K", value: fmtPace(best10k.paceMinPerKm), sub: fmtDateShort(best10k.date) },
+    bestOverall && { label: "Mejor ritmo (cualquier distancia)", value: fmtPace(bestOverall.paceMinPerKm), sub: fmtDateShort(bestOverall.date) },
+    longest && { label: "Carrera más larga", value: (longest.distanceKm || 0).toFixed(1) + " km", sub: fmtDateShort(longest.date) },
+    mostElevation && mostElevation.elevationGainM > 0 && { label: "Mayor desnivel en una carrera", value: "+" + Math.round(mostElevation.elevationGainM) + " m", sub: fmtDateShort(mostElevation.date) },
+  ].filter(Boolean);
+  document.getElementById("prGrid").innerHTML = prTiles
+    .map((p) => `<div class="pr-tile"><span class="label">${p.label}</span><span class="value">${p.value}</span><span class="sub">${p.sub}</span></div>`)
+    .join("");
+
+  const distinctPlaces = new Set(activities.map((a) => a.locationKey).filter((k) => k !== "unknown")).size;
+  const gapMonthsBeforeLatestRun = (() => {
+    const sorted = [...activities].sort((a, b) => a.date.localeCompare(b.date));
+    let maxGapDays = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = (new Date(sorted[i].date.slice(0, 10)) - new Date(sorted[i - 1].date.slice(0, 10))) / 86400000;
+      maxGapDays = Math.max(maxGapDays, gap);
+    }
+    return Math.round(maxGapDays / 30);
+  })();
+
+  const badges = [
+    { emoji: "🏁", label: "Primera carrera", earned: t.activityCount >= 1 },
+    { emoji: "💯", label: "100 carreras", earned: t.activityCount >= 100 },
+    { emoji: "🏆", label: "200 carreras", earned: t.activityCount >= 200 },
+    { emoji: "🛣️", label: "500 km", earned: t.totalDistanceKm >= 500 },
+    { emoji: "🚀", label: "1000 km", earned: t.totalDistanceKm >= 1000 },
+    { emoji: "🌍", label: "1500 km", earned: t.totalDistanceKm >= 1500 },
+    { emoji: "🗺️", label: "Explorador (10+ lugares)", earned: distinctPlaces >= 10 },
+    { emoji: "🔥", label: "4 semanas seguidas", earned: bestStreak >= 4 },
+    { emoji: "🏔️", label: "100m+ de desnivel en una carrera", earned: (mostElevation?.elevationGainM || 0) >= 100 },
+    { emoji: "🎯", label: "La vuelta (volviste tras 6+ meses)", earned: gapMonthsBeforeLatestRun >= 6 },
+  ];
+  document.getElementById("badgesGrid").innerHTML = badges
+    .map((b) => `<span class="badge ${b.earned ? "earned" : ""}"><span class="emoji">${b.emoji}</span>${b.label}</span>`)
+    .join("");
 
   // ---------- Drill-down: years -> months -> days ----------
   const drillState = { year: null, month: null };
