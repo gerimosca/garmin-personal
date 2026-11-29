@@ -941,19 +941,27 @@ function render(DATA, GOALS) {
     }
     return `<div class="evo-tile"><span class="label">${label}</span><span class="value">${fmt(bVal)}</span>${delta}</div>`;
   }
-  function renderPeriodCompare() {
-    document.getElementById("periodCompareWrap").hidden = false;
+  // Split in two on purpose: rebuilding the <select> options (innerHTML)
+  // resets its selected value, so that step must run ONLY when the period
+  // type changes — never on the value picker's own "change" event, or
+  // every manual pick would immediately snap back to the first option
+  // (which is exactly the "comparison never updates" bug this fixes).
+  function populatePcOptions() {
     const type = document.getElementById("pcType").value;
     const valueSel = document.getElementById("pcValue");
     const baseline = { type: "month", key: `${drillState.year}-${drillState.month}` };
     const options = pcOptionsFor(type).filter((o) => !(type === "month" && o.value === baseline.key));
     valueSel.innerHTML = options.map((o) => `<option value="${o.value}">${o.label}</option>`).join("");
-    if (!options.length) {
+  }
+  function updatePcMetrics() {
+    const type = document.getElementById("pcType").value;
+    const valueSel = document.getElementById("pcValue");
+    const baseline = { type: "month", key: `${drillState.year}-${drillState.month}` };
+    if (!valueSel.options.length) {
       document.getElementById("pcGrid").innerHTML = `<p class="caption">No hay otro período de ese tipo para comparar todavía.</p>`;
       return;
     }
-    const chosenKey = valueSel.value || options[0].value;
-    valueSel.value = chosenKey;
+    const chosenKey = valueSel.value;
 
     const aM = pcMetrics(pcPeriodActivities(baseline.type, baseline.key));
     const bM = pcMetrics(pcPeriodActivities(type, chosenKey));
@@ -965,8 +973,13 @@ function render(DATA, GOALS) {
       pcTileHtml("Diferencia de volumen", aM.km, bM.km, true, (v) => (v != null ? v.toFixed(1) + " km" : "—")),
     ].join("");
   }
+  function renderPeriodCompare() {
+    document.getElementById("periodCompareWrap").hidden = false;
+    populatePcOptions();
+    updatePcMetrics();
+  }
   document.getElementById("pcType").addEventListener("change", renderPeriodCompare);
-  document.getElementById("pcValue").addEventListener("change", renderPeriodCompare);
+  document.getElementById("pcValue").addEventListener("change", updatePcMetrics);
 
   function bar(r, maxKm, isCurrent) {
     const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
