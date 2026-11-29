@@ -63,10 +63,15 @@ function locationKey(lat: number | null, lon: number | null, locationName: strin
 export function buildSnapshot() {
   const db = getDb();
 
+  // Headline stats are running-only: this account also has Camino de
+  // Santiago walking days and a handful of indoor cycling/cardio sessions
+  // (type != 'running'), which would otherwise inflate "carreras
+  // registradas" and skew the first/last-activity dates. The full
+  // multi-type list still ships below for the dashboard's calendar view.
   const totals = db
     .prepare(
       `SELECT COUNT(*) as n, SUM(distance_m) as dist, MIN(start_time) as first, MAX(start_time) as last
-       FROM activities`,
+       FROM activities WHERE type = 'running'`,
     )
     .get() as { n: number; dist: number | null; first: string | null; last: string | null };
 

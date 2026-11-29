@@ -243,6 +243,31 @@
   #compareTable td.winner { color: var(--good); font-weight: 600; }
   #compareTable th:nth-child(2), #compareTable th:nth-child(3) { width: 38%; }
 
+  /* ---------- Calendario ---------- */
+  .cal-nav { display: flex; align-items: center; gap: 10px; }
+  .cal-nav button { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; width: 32px; height: 32px; font-size: 1rem; line-height: 1; cursor: pointer; }
+  .cal-nav button:hover { background: var(--border); }
+  #calMonthLabel { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; flex: 1; text-align: center; text-transform: capitalize; }
+  .cal-today-btn { width: auto !important; padding: 0 12px; font-size: .78rem !important; }
+  .cal-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .78rem; color: var(--ink-muted); }
+  .cal-legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-dow { text-align: center; font-size: .66rem; color: var(--ink-faint); text-transform: uppercase; padding-bottom: 2px; }
+  .cal-day { aspect-ratio: 1; min-height: 38px; border-radius: 8px; background: var(--surface-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; border: 1.5px solid transparent; }
+  .cal-day.empty { background: none; cursor: default; }
+  .cal-day .d-num { font-family: var(--font-mono); font-size: .76rem; color: var(--ink-muted); }
+  .cal-day.has-activity { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+  .cal-day.has-activity .d-num { color: var(--ink); }
+  .cal-day.today { border-color: var(--accent); }
+  .cal-day:not(.empty):hover { filter: brightness(1.12); }
+  .cal-day .d-dots { display: flex; gap: 2px; }
+  .cal-day .d-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .cal-weeks { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+  .cal-week-row { display: flex; justify-content: space-between; font-size: .78rem; color: var(--ink-muted); background: var(--surface-2); border-radius: 6px; padding: 6px 10px; }
+  .cal-day-detail { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; font-size: .85rem; display: flex; flex-direction: column; gap: 6px; }
+  .cal-day-detail .cal-act-row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .cal-day-detail .cal-act-row button { background: none; border: none; color: var(--accent); font: inherit; font-size: .78rem; cursor: pointer; padding: 0; }
+
   .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
   .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
 
@@ -485,6 +510,23 @@
 
   <section class="card">
     <div class="card-head">
+      <h2>Calendario de entrenamiento</h2>
+      <span class="hint">todo lo que hiciste: carreras, caminatas, ciclismo</span>
+    </div>
+    <div class="cal-nav">
+      <button id="calPrev" aria-label="Mes anterior" type="button">‹</button>
+      <span id="calMonthLabel"></span>
+      <button id="calNext" aria-label="Mes siguiente" type="button">›</button>
+      <button id="calToday" class="cal-today-btn" type="button">Hoy</button>
+    </div>
+    <div class="cal-legend" id="calLegend"></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-day-detail" id="calDayDetail" hidden></div>
+    <div class="cal-weeks" id="calWeeks"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
       <h2>Bienestar</h2>
       <span class="hint" id="wellnessHint"></span>
     </div>
@@ -570,7 +612,14 @@ function render(DATA, GOALS) {
     });
   }
 
-  const activities = DATA.activities;
+  // This account also has Camino de Santiago walking days and a few indoor
+  // cycling/cardio sessions mixed into the activity list — every
+  // running-specific feature on this page (PRs, badges, predictions,
+  // zones, evolución, comparador, "por lugar") uses the running-only
+  // subset; the full multi-type list stays available as `allActivities`
+  // for the calendar, which is the one place meant to show everything.
+  const allActivities = DATA.activities;
+  const activities = allActivities.filter((a) => a.type === "running");
 
   // ---------- Header & stats ----------
   // toLocaleString renders in the viewer's own device timezone, not the
@@ -1510,6 +1559,120 @@ function render(DATA, GOALS) {
   document.getElementById("compareA").addEventListener("change", renderCompare);
   document.getElementById("compareB").addEventListener("change", renderCompare);
   if (defaultA && defaultB) renderCompare();
+
+  // ---------- Calendario de entrenamiento ----------
+  // Uses allActivities (not the running-only `activities`) on purpose —
+  // this is the one view meant to show the full multi-sport picture
+  // (Camino de Santiago walking days, cycling, everything), not just runs.
+  const TYPE_COLOR = { running: "var(--accent)", walking: "var(--good)" };
+  function colorForType(type) {
+    return TYPE_COLOR[type] || "var(--accent-2)";
+  }
+  function typeLabel(type) {
+    return { running: "Running", walking: "Caminata", cycling: "Ciclismo", indoor_cycling: "Ciclismo indoor", indoor_cardio: "Cardio indoor" }[type] || type;
+  }
+  document.getElementById("calLegend").innerHTML = [
+    ["running", "Running"],
+    ["walking", "Caminata"],
+    ["other", "Ciclismo / otro"],
+  ].map(([k, label]) => `<span><span class="sw" style="background:${k === "other" ? "var(--accent-2)" : colorForType(k)}"></span>${label}</span>`).join("");
+
+  const actsByDate = new Map();
+  for (const a of allActivities) {
+    const key = a.date.slice(0, 10);
+    if (!actsByDate.has(key)) actsByDate.set(key, []);
+    actsByDate.get(key).push(a);
+  }
+
+  const todayKey = now.toISOString().slice(0, 10);
+  let calYear = now.getFullYear();
+  let calMonth = now.getMonth(); // 0-indexed
+
+  function renderCalendar() {
+    document.getElementById("calMonthLabel").textContent = `${MONTHS[calMonth]} ${calYear}`;
+    const firstOfMonth = new Date(calYear, calMonth, 1);
+    const startOffset = (firstOfMonth.getDay() + 6) % 7; // Monday-first
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const DOW = ["L", "M", "M", "J", "V", "S", "D"];
+
+    let cellsHtml = DOW.map((d) => `<div class="cal-dow">${d}</div>`).join("");
+    for (let i = 0; i < startOffset; i++) cellsHtml += `<div class="cal-day empty"></div>`;
+
+    const weekKm = []; // running km per visible week row, for the summary below
+    let weekAcc = 0;
+    let dow = startOffset;
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateKey = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const dayActs = actsByDate.get(dateKey) || [];
+      weekAcc += dayActs.filter((a) => a.type === "running").reduce((s, a) => s + (a.distanceKm || 0), 0);
+      const isToday = dateKey === todayKey;
+      const dots = dayActs.slice(0, 4).map((a) => `<span class="d-dot" style="background:${colorForType(a.type)}"></span>`).join("");
+      cellsHtml += `
+        <div class="cal-day ${dayActs.length ? "has-activity" : ""} ${isToday ? "today" : ""}" data-date="${dateKey}">
+          <span class="d-num">${day}</span>
+          ${dots ? `<span class="d-dots">${dots}</span>` : ""}
+        </div>`;
+      dow++;
+      if (dow % 7 === 0 || day === daysInMonth) {
+        weekKm.push(weekAcc);
+        weekAcc = 0;
+      }
+    }
+    document.getElementById("calGrid").innerHTML = cellsHtml;
+
+    const weeklyGoalShare = GOALS.monthlyKmGoal ? GOALS.monthlyKmGoal / (weekKm.length || 1) : null;
+    document.getElementById("calWeeks").innerHTML = weekKm
+      .map((km, i) => {
+        const goalNote = weeklyGoalShare ? ` · objetivo semanal ~${weeklyGoalShare.toFixed(0)}km` : "";
+        return `<div class="cal-week-row"><span>Semana ${i + 1}</span><span class="mono">${km.toFixed(1)} km corridos${goalNote}</span></div>`;
+      })
+      .join("");
+
+    document.querySelectorAll(".cal-day[data-date]").forEach((cell) => {
+      cell.addEventListener("click", () => showCalDay(cell.dataset.date));
+    });
+    document.getElementById("calDayDetail").hidden = true;
+  }
+
+  function showCalDay(dateKey) {
+    const dayActs = actsByDate.get(dateKey) || [];
+    const detailEl = document.getElementById("calDayDetail");
+    if (!dayActs.length) {
+      detailEl.hidden = true;
+      return;
+    }
+    detailEl.hidden = false;
+    detailEl.innerHTML =
+      `<strong>${fmtDate(dateKey)}</strong>` +
+      dayActs
+        .map((a) => {
+          const canOpen = a.type === "running";
+          return `<div class="cal-act-row">
+            <span>${typeLabel(a.type)}${a.locationName ? " · " + a.locationName : ""} · ${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "—"} · ${fmtDuration(a.durationMin)}</span>
+            ${canOpen ? `<button type="button" data-open-id="${a.id}">Ver ficha</button>` : ""}
+          </div>`;
+        })
+        .join("");
+    detailEl.querySelectorAll("[data-open-id]").forEach((btn) => btn.addEventListener("click", () => showActivityDetail(Number(btn.dataset.openId))));
+  }
+
+  document.getElementById("calPrev").addEventListener("click", () => {
+    calMonth--;
+    if (calMonth < 0) { calMonth = 11; calYear--; }
+    renderCalendar();
+  });
+  document.getElementById("calNext").addEventListener("click", () => {
+    calMonth++;
+    if (calMonth > 11) { calMonth = 0; calYear++; }
+    renderCalendar();
+  });
+  document.getElementById("calToday").addEventListener("click", () => {
+    calYear = now.getFullYear();
+    calMonth = now.getMonth();
+    renderCalendar();
+  });
+  renderCalendar();
 
   // ---------- Zonas cardíacas en el tiempo ----------
   const ZONE_PERIODS = [
