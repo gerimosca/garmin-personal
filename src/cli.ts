@@ -50,6 +50,34 @@ async function main() {
       break;
     }
 
+    case "delete-activities": {
+      const ids = (args[0] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      if (!ids.length) {
+        console.error("Usage: npm run cli -- delete-activities <id1,id2,...>");
+        process.exit(1);
+      }
+      const gc = await getGarminClient();
+      const db = getDb();
+      let ok = 0;
+      let failed: string[] = [];
+      for (const idStr of ids) {
+        const id = Number(idStr);
+        try {
+          await gc.deleteActivity({ activityId: id });
+          db.prepare(`DELETE FROM activities WHERE id = ?`).run(id);
+          console.log(`Deleted ${id} from Garmin Connect + local DB.`);
+          ok++;
+        } catch (err) {
+          console.error(`FAILED to delete ${id}: ${(err as Error).message}`);
+          failed.push(idStr);
+        }
+        // Be gentle with Garmin's rate limiter on a destructive batch call.
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      console.log(`Done. Deleted ${ok}/${ids.length}.${failed.length ? ` Failed: ${failed.join(", ")}` : ""}`);
+      break;
+    }
+
     case "inspect-activity": {
       const activityId = args[0];
       const kind = args[1] ?? "full"; // full | details | splits | hrzones
