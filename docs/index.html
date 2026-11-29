@@ -301,6 +301,10 @@
   .wellness-grid .w-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
   .wellness-grid .w-tile .label { font-size: .72rem; color: var(--ink-muted); }
   .wellness-grid .w-tile .value { font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; }
+  .semaphore-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 7px; vertical-align: 2px; }
+  .semaphore-dot.good { background: var(--good); }
+  .semaphore-dot.warning { background: var(--warning); }
+  .semaphore-dot.critical { background: var(--critical); }
 
   footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .76rem; color: var(--ink-faint); border-top: 1px solid var(--border); padding-top: 14px; }
   footer .mono { color: var(--ink-faint); }
@@ -350,7 +354,12 @@
     <p class="caption" id="wellnessCaption"></p>
   </section>
 
-  <section class="stats" id="statsRow"></section>
+  <section class="card">
+    <div class="card-head">
+      <h2>Running Summary</h2>
+    </div>
+    <div class="stats" id="statsRow"></div>
+  </section>
 
   <section class="card">
     <div class="card-head">
@@ -574,6 +583,25 @@ function render(DATA, GOALS) {
     if (n === 0) return "hoy";
     if (n === 1) return "ayer";
     return "hace " + n + " días";
+  }
+
+  // Semáforo: Garmin's own stress bands collapsed to 3 (reposo+bajo / medio /
+  // alto). Body Battery has no official Garmin tiers, so this is a
+  // reasonable even split, not a published threshold.
+  function stressSemaphore(v) {
+    if (v == null) return null;
+    if (v <= 50) return "good";
+    if (v <= 75) return "warning";
+    return "critical";
+  }
+  function batterySemaphore(v) {
+    if (v == null) return null;
+    if (v >= 66) return "good";
+    if (v >= 33) return "warning";
+    return "critical";
+  }
+  function semaphoreDot(level) {
+    return level ? `<span class="semaphore-dot ${level}"></span>` : "";
   }
 
   const tooltip = document.getElementById("tooltip");
@@ -1345,8 +1373,11 @@ function render(DATA, GOALS) {
   const wToday = DATA.wellness.today;
   const todayTiles = [
     { label: "FC en reposo", value: wToday?.resting_hr != null ? wToday.resting_hr + " bpm" : "—" },
-    { label: "Body Battery", value: wToday?.body_battery_high != null ? `${wToday.body_battery_low}–${wToday.body_battery_high}` : "—" },
-    { label: "Estrés", value: wToday?.stress_avg ?? "—" },
+    {
+      label: "Body Battery",
+      value: wToday?.body_battery_high != null ? `${wToday.body_battery_low}–${wToday.body_battery_high}${semaphoreDot(batterySemaphore(wToday.body_battery_high))}` : "—",
+    },
+    { label: "Estrés", value: wToday?.stress_avg != null ? `${wToday.stress_avg}${semaphoreDot(stressSemaphore(wToday.stress_avg))}` : "—" },
   ];
   document.getElementById("todayWellnessGrid").innerHTML = todayTiles
     .map((x) => `<div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>`)
@@ -1757,8 +1788,11 @@ function render(DATA, GOALS) {
   if (w) {
     const tiles = [
       { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " bpm" : "—" },
-      { label: "Estrés", value: w.stress_avg ?? "—" },
-      { label: "Body Battery", value: (w.body_battery_low != null && w.body_battery_high != null) ? w.body_battery_low + "–" + w.body_battery_high : "—" },
+      { label: "Estrés", value: w.stress_avg != null ? `${w.stress_avg}${semaphoreDot(stressSemaphore(w.stress_avg))}` : "—" },
+      {
+        label: "Body Battery",
+        value: (w.body_battery_low != null && w.body_battery_high != null) ? `${w.body_battery_low}–${w.body_battery_high}${semaphoreDot(batterySemaphore(w.body_battery_high))}` : "—",
+      },
       { label: "Respiración", value: w.respiration_avg != null ? w.respiration_avg + " rpm" : "—" },
       { label: "Pasos (hoy)", value: w.steps ?? "—" },
     ];
