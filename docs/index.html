@@ -252,6 +252,7 @@
   .evo-tile .delta.flat { color: var(--ink-faint); }
   .evo-tile .delta.neutral { color: var(--ink-muted); }
   .pc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  #pcGrid { margin-top: 12px; }
   .pc-label { font-size: .84rem; color: var(--ink-muted); }
   .pc-row select { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: .84rem; }
 
@@ -842,6 +843,7 @@ function render(DATA, GOALS) {
       const rows = years.map(y => ({ key: y, label: y, ...aggregate(activitiesIn(y)) }));
       const maxKm = Math.max(...rows.map(r => r.distanceKm), 1);
       const nowYear = String(new Date().getFullYear());
+      chartEl.hidden = false;
       chartEl.innerHTML = rows.map(r => bar(r, maxKm, r.key === nowYear)).join("");
       wireBars(chartEl, (key) => { drillState.year = key; renderDrill(); });
       tableWrap.hidden = true;
@@ -857,6 +859,7 @@ function render(DATA, GOALS) {
         return { key: mo, label, ...aggregate(activitiesIn(drillState.year, mo)) };
       });
       const maxKm = Math.max(...rows.map(r => r.distanceKm), 1);
+      chartEl.hidden = false;
       chartEl.innerHTML = rows.map(r => bar(r, maxKm, false)).join("");
       wireBars(chartEl, (key) => { drillState.month = key; renderDrill(); }, rows);
       tableWrap.hidden = true;
@@ -869,6 +872,7 @@ function render(DATA, GOALS) {
       // Level: days within month -> table
       const list = activitiesIn(drillState.year, drillState.month).sort((a, b) => b.date.localeCompare(a.date));
       chartEl.innerHTML = "";
+      chartEl.hidden = true; // otherwise its fixed height leaves an empty gap above the table
       tableWrap.hidden = list.length === 0;
       document.getElementById("drillTableBody").innerHTML = list.map(rowHtml).join("");
       captionEl.textContent = list.length
