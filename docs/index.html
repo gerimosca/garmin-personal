@@ -28,6 +28,7 @@
     --warning-bg: #FBF0DD;
     --critical-bg: #FBE7E5;
     --z1: #4FA98A; --z2: #1E8E6B; --z3: #C98A1D; --z4: #D9692E; --z5: #C13B3B;
+    --accent-glow: rgba(49, 83, 214, 0.28);
     --shadow: 0 1px 2px rgba(23, 29, 42, 0.05), 0 8px 24px -16px rgba(23, 29, 42, 0.18);
     --font-display: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
     --font-body: "Source Sans 3", system-ui, sans-serif;
@@ -41,6 +42,7 @@
       --good: #43BE98; --warning: #E0A542; --critical: #E2685A;
       --good-bg: #16302A; --warning-bg: #352810; --critical-bg: #38201E;
       --z1: #4CC9A6; --z2: #43BE98; --z3: #E0A542; --z4: #E8824A; --z5: #E2685A;
+      --accent-glow: rgba(88, 120, 245, 0.35);
       --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
     }
   }
@@ -51,6 +53,7 @@
     --good: #43BE98; --warning: #E0A542; --critical: #E2685A;
     --good-bg: #16302A; --warning-bg: #352810; --critical-bg: #38201E;
     --z1: #4CC9A6; --z2: #43BE98; --z3: #E0A542; --z4: #E8824A; --z5: #E2685A;
+    --accent-glow: rgba(88, 120, 245, 0.35);
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
   }
   * { box-sizing: border-box; }
@@ -169,6 +172,42 @@
   .today-block .t-label { font-size: .7rem; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
   .today-block .t-value { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
   .today-block .t-sub { font-size: .8rem; color: var(--ink-muted); line-height: 1.4; }
+
+  /* ---------- Predicción de carreras (HUD) ---------- */
+  .predict-section { background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 55%); }
+  .predict-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .predict-card {
+    position: relative; border: 1px solid var(--border); border-radius: 14px; padding: 18px 16px 16px;
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    background: linear-gradient(165deg, var(--surface-2), var(--surface) 70%);
+    box-shadow: 0 0 0 1px var(--border), 0 0 28px -10px var(--accent-glow);
+    animation: predictPulse 4.5s ease-in-out infinite;
+  }
+  .predict-card:nth-child(2) { animation-delay: .4s; }
+  .predict-card:nth-child(3) { animation-delay: .8s; }
+  .predict-card:nth-child(4) { animation-delay: 1.2s; }
+  @keyframes predictPulse {
+    0%, 100% { box-shadow: 0 0 0 1px var(--border), 0 0 20px -10px var(--accent-glow); }
+    50% { box-shadow: 0 0 0 1px var(--border), 0 0 34px -6px var(--accent-glow); }
+  }
+  @media (prefers-reduced-motion: reduce) { .predict-card { animation: none; } }
+  .hud-corner { position: absolute; width: 12px; height: 12px; border-color: var(--accent); opacity: .55; pointer-events: none; }
+  .hud-corner.tl { top: 7px; left: 7px; border-top: 2px solid; border-left: 2px solid; border-radius: 3px 0 0 0; }
+  .hud-corner.tr { top: 7px; right: 7px; border-top: 2px solid; border-right: 2px solid; border-radius: 0 3px 0 0; }
+  .hud-corner.bl { bottom: 7px; left: 7px; border-bottom: 2px solid; border-left: 2px solid; border-radius: 0 0 0 3px; }
+  .hud-corner.br { bottom: 7px; right: 7px; border-bottom: 2px solid; border-right: 2px solid; border-radius: 0 0 3px 0; }
+  .predict-head { display: flex; justify-content: space-between; align-items: center; }
+  .predict-dist { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; letter-spacing: .01em; }
+  .predict-dist small { font-family: var(--font-body); font-weight: 400; font-size: .68rem; color: var(--ink-muted); display: block; }
+  .confidence-ring { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; flex-shrink: 0; }
+  .confidence-ring .pct-label { position: relative; z-index: 1; font-family: var(--font-mono); font-size: .66rem; font-weight: 700; }
+  .confidence-ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--surface-2); }
+  .predict-time { font-family: var(--font-mono); font-size: 1.85rem; font-weight: 700; letter-spacing: -.01em; color: var(--ink); text-shadow: 0 0 20px var(--accent-glow); }
+  .predict-pace { font-family: var(--font-mono); font-size: .8rem; color: var(--ink-muted); margin-top: -8px; }
+  .predict-conf { font-size: .72rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+  .predict-conf.alta { color: var(--good); }
+  .predict-conf.media { color: var(--warning); }
+  .predict-conf.baja { color: var(--critical); }
 
   /* ---------- Evolución & comparador ---------- */
   .range-pills { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -290,6 +329,15 @@
     </div>
     <div class="pr-grid" id="prGrid"></div>
     <div class="badges-grid" id="badgesGrid"></div>
+  </section>
+
+  <section class="card predict-section">
+    <div class="card-head">
+      <h2>Predicción de carreras</h2>
+      <span class="hint">proyección, no una garantía</span>
+    </div>
+    <div class="predict-grid" id="predictGrid"></div>
+    <p class="caption" id="predictCaption"></p>
   </section>
 
   <section class="card">
@@ -643,6 +691,75 @@ function render(DATA, GOALS) {
   document.getElementById("badgesGrid").innerHTML = badges
     .map((b) => `<span class="badge ${b.earned ? "earned" : ""}"><span class="emoji">${b.emoji}</span>${b.label}</span>`)
     .join("");
+
+  // ---------- Predicción de carreras ----------
+  // Riegel's formula: T2 = T1 * (D2/D1)^1.06 — the standard population
+  // exponent, not one fitted from this athlete's own lifetime-best 5K vs
+  // 10K. Those PRs are years apart from completely different fitness
+  // eras, so fitting an exponent from them produced a nonsensical <1
+  // value (would imply getting relatively FASTER at longer distances).
+  // The anchor is instead the best REAL effort from the last ~18 months,
+  // so the projection reflects current fitness, not an old peak.
+  const RIEGEL_EXP = 1.06;
+  const recentCutoff = new Date(now);
+  recentCutoff.setMonth(recentCutoff.getMonth() - 18);
+  const recentEfforts = activities.filter(
+    (a) => a.paceMinPerKm != null && (a.distanceKm || 0) >= 2 && new Date(a.date.slice(0, 10) + "T00:00:00") >= recentCutoff,
+  );
+  const anchor = recentEfforts.length ? recentEfforts.reduce((a, b) => (b.paceMinPerKm < a.paceMinPerKm ? b : a)) : bestOverall;
+
+  function riegel(targetKm) {
+    return anchor.durationMin * Math.pow(targetKm / anchor.distanceKm, RIEGEL_EXP);
+  }
+  function confidenceFor(targetKm) {
+    const nearby = activities.filter((a) => a.distanceKm != null && Math.abs(a.distanceKm - targetKm) <= targetKm * 0.15).length;
+    const ratio = Math.max(targetKm, anchor.distanceKm) / Math.min(targetKm, anchor.distanceKm);
+    const dataScore = Math.min(40, nearby * 4);
+    const extrapScore = Math.max(0, 55 - (ratio - 1) * 15);
+    return Math.round(Math.min(95, Math.max(8, dataScore + extrapScore)));
+  }
+  function fmtRaceTime(min) {
+    const h = Math.floor(min / 60);
+    const m = Math.floor(min % 60);
+    const s = Math.round((min % 1) * 60);
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  if (anchor) {
+    const DISTANCES = [
+      { km: 5, label: "5K" },
+      { km: 10, label: "10K" },
+      { km: 21.1, label: "21K", sub: "Media maratón" },
+      { km: 42.2, label: "42K", sub: "Maratón" },
+    ];
+    document.getElementById("predictGrid").innerHTML = DISTANCES.map((d) => {
+      const t = riegel(d.km);
+      const pace = t / d.km;
+      const pct = confidenceFor(d.km);
+      const confLabel = pct >= 65 ? "Alta" : pct >= 35 ? "Media" : "Baja";
+      const confClass = confLabel.toLowerCase();
+      return `
+        <div class="predict-card">
+          <span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span>
+          <div class="predict-head">
+            <span class="predict-dist">${d.label}${d.sub ? `<small>${d.sub}</small>` : ""}</span>
+            <div class="confidence-ring" style="background: conic-gradient(var(--accent) ${pct * 3.6}deg, var(--surface-2) 0deg);">
+              <span class="pct-label">${pct}%</span>
+            </div>
+          </div>
+          <span class="predict-time">${fmtRaceTime(t)}</span>
+          <span class="predict-pace">${fmtPace(pace)}</span>
+          <span class="predict-conf ${confClass}">Confianza ${confLabel}</span>
+        </div>`;
+    }).join("");
+
+    document.getElementById("predictCaption").textContent =
+      `Proyectado con la fórmula de Riegel desde tu mejor esfuerzo real de los últimos 18 meses (${anchor.distanceKm.toFixed(1)}km el ${fmtDateShort(anchor.date)}), no desde tu mejor marca histórica. ` +
+      `5K y 10K tienen respaldo real (muchas carreras tuyas en ese rango); 21K es una extrapolación parcial (corriste cerca de esa distancia una vez); 42K es pura extrapolación — nunca corriste ni la mitad.`;
+  } else {
+    document.getElementById("predictGrid").innerHTML = "";
+    document.getElementById("predictCaption").textContent = "Necesitás al menos una carrera con ritmo registrado para proyectar esto.";
+  }
 
   // ---------- Drill-down: years -> months -> days ----------
   const drillState = { year: null, month: null };
