@@ -237,11 +237,9 @@
   .evo-tile .delta.good { color: var(--good); }
   .evo-tile .delta.bad { color: var(--critical); }
   .evo-tile .delta.flat { color: var(--ink-faint); }
-  .compare-pickers { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .compare-pickers select { flex: 1; min-width: 180px; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: .84rem; }
-  .compare-pickers .vs { font-family: var(--font-mono); color: var(--ink-faint); font-size: .8rem; }
-  #compareTable td.winner { color: var(--good); font-weight: 600; }
-  #compareTable th:nth-child(2), #compareTable th:nth-child(3) { width: 38%; }
+  .pc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .pc-label { font-size: .84rem; color: var(--ink-muted); }
+  .pc-row select { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: .84rem; }
 
   /* ---------- Calendario ---------- */
   .cal-nav { display: flex; align-items: center; gap: 10px; }
@@ -285,26 +283,6 @@
   tbody td.num, thead th.num { font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
   tbody td.name-cell { white-space: normal; color: var(--ink-muted); font-size: .82rem; }
   td.dim { color: var(--ink-faint); }
-
-  .places { display: flex; flex-direction: column; gap: 10px; }
-  .place { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-  .place-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .place-head .name { font-weight: 600; font-family: var(--font-display); }
-  .place-head .meta { font-size: .78rem; color: var(--ink-muted); }
-  .place-runs { display: flex; flex-direction: column; gap: 4px; }
-  .place-run { display: grid; grid-template-columns: 7ch 6ch 6ch 6ch; gap: 10px; font-size: .82rem; font-family: var(--font-mono); color: var(--ink-muted); }
-  .place-run .best { color: var(--good); font-weight: 600; }
-  .places-single { font-size: .82rem; color: var(--ink-muted); line-height: 1.6; }
-  .places-single .loc { color: var(--ink); }
-  .toggle-link { background: none; border: none; color: var(--accent); font: inherit; font-size: .82rem; cursor: pointer; padding: 0; text-align: left; }
-  .place-visual { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; align-items: stretch; }
-  @media (max-width: 620px) { .place-visual { grid-template-columns: 1fr; } }
-  .place-map-wrap { position: relative; }
-  .place-map { width: 100%; height: 170px; border-radius: 10px; background: var(--surface); }
-  .place-map-note { height: 170px; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--surface); border-radius: 10px; padding: 0 16px; }
-  .place-pace-chart { display: flex; flex-direction: column; justify-content: center; gap: 6px; background: var(--surface); border-radius: 10px; padding: 10px 12px; }
-  .place-pace-chart .s-label { font-size: .72rem; color: var(--ink-muted); }
-  .place-pace-chart svg { width: 100%; height: 56px; display: block; overflow: visible; }
 
   .wellness-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
   .wellness-grid .w-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
@@ -405,6 +383,18 @@
         <tbody id="drillTableBody"></tbody>
       </table>
     </div>
+    <div id="periodCompareWrap" hidden>
+      <div class="pc-row">
+        <span class="pc-label">Comparar con:</span>
+        <select id="pcType">
+          <option value="week">Semana</option>
+          <option value="month" selected>Mes</option>
+          <option value="year">Año</option>
+        </select>
+        <select id="pcValue"></select>
+      </div>
+      <div class="evo-grid" id="pcGrid"></div>
+    </div>
   </section>
 
   <section class="card" id="activityDetailCard" hidden>
@@ -440,18 +430,6 @@
       <p class="caption" id="detailCompareText"></p>
     </div>
     <p class="no-detail-note" id="detailMissingNote" hidden></p>
-  </section>
-
-  <section class="card">
-    <div class="card-head">
-      <h2>Por lugar</h2>
-      <span class="hint">para comparar el mismo recorrido entre visitas</span>
-    </div>
-    <div class="places" id="placesList"></div>
-    <div id="placesSingleWrap" hidden>
-      <button class="toggle-link" id="placesSingleToggle">Mostrar lugares visitados una sola vez</button>
-      <p class="places-single" id="placesSingle" hidden></p>
-    </div>
   </section>
 
   <section class="card">
@@ -495,25 +473,6 @@
     <div class="hr-zone-legend" id="zoneStackLegend"></div>
     <div class="zone-insight" id="zoneInsight"></div>
     <p class="caption" id="zoneStackCoverage"></p>
-  </section>
-
-  <section class="card">
-    <div class="card-head">
-      <h2>Comparar dos carreras</h2>
-      <span class="hint">¿corrés más rápido ahora a la misma frecuencia cardíaca?</span>
-    </div>
-    <div class="compare-pickers">
-      <select id="compareA"></select>
-      <span class="vs">vs</span>
-      <select id="compareB"></select>
-    </div>
-    <div class="table-scroll">
-      <table id="compareTable">
-        <thead><tr><th></th><th class="num">A</th><th class="num">B</th></tr></thead>
-        <tbody id="compareBody"></tbody>
-      </table>
-    </div>
-    <p class="caption" id="compareVerdict"></p>
   </section>
 
   <section class="card">
@@ -889,6 +848,7 @@ function render(DATA, GOALS) {
       chartEl.innerHTML = rows.map(r => bar(r, maxKm, r.key === nowYear)).join("");
       wireBars(chartEl, (key) => { drillState.year = key; renderDrill(); });
       tableWrap.hidden = true;
+      document.getElementById("periodCompareWrap").hidden = true;
       const peak = rows.reduce((a, b) => (b.count > a.count ? b : a));
       captionEl.textContent = rows.length
         ? `${peak.label} fue tu año con más carreras (${peak.count}, ${peak.distanceKm} km). Hacé click en una barra para ver los meses.`
@@ -903,6 +863,7 @@ function render(DATA, GOALS) {
       chartEl.innerHTML = rows.map(r => bar(r, maxKm, false)).join("");
       wireBars(chartEl, (key) => { drillState.month = key; renderDrill(); }, rows);
       tableWrap.hidden = true;
+      document.getElementById("periodCompareWrap").hidden = true;
       const activeMonths = rows.filter(r => r.count > 0).length;
       captionEl.textContent = activeMonths
         ? `Corriste en ${activeMonths} de los 12 meses de ${drillState.year}. Hacé click en un mes para ver cada carrera.`
@@ -916,8 +877,96 @@ function render(DATA, GOALS) {
       captionEl.textContent = list.length
         ? `${list.length} carrera${list.length === 1 ? "" : "s"} en ${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}.`
         : `Sin carreras en ${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}.`;
+      renderPeriodCompare();
     }
   }
+
+  // ---------- Period comparator (shown when a month is selected) ----------
+  function pcMetrics(list) {
+    const km = list.reduce((s, a) => s + (a.distanceKm || 0), 0);
+    const paces = list.map((a) => a.paceMinPerKm).filter((p) => p != null);
+    const pace = paces.length ? paces.reduce((s, p) => s + p, 0) / paces.length : null;
+    return { km, count: list.length, pace };
+  }
+  function pcWeekKey(dateStr) {
+    const d = new Date(dateStr.slice(0, 10) + "T00:00:00");
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  }
+  function pcPeriodActivities(type, key) {
+    if (type === "year") return activities.filter((a) => a.year === key);
+    if (type === "month") {
+      const [y, m] = key.split("-");
+      return activities.filter((a) => a.year === y && a.month === m);
+    }
+    const start = new Date(key + "T00:00:00");
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    return activities.filter((a) => {
+      const d = new Date(a.date.slice(0, 10) + "T00:00:00");
+      return d >= start && d < end;
+    });
+  }
+  function pcPeriodLabel(type, key) {
+    if (type === "year") return key;
+    if (type === "month") {
+      const [y, m] = key.split("-");
+      return `${MONTHS[Number(m) - 1]} ${y}`;
+    }
+    return `sem. del ${fmtDateShort(key)}`;
+  }
+  function pcOptionsFor(type) {
+    if (type === "year") return [...new Set(activities.map((a) => a.year))].sort().reverse().map((y) => ({ value: y, label: y }));
+    if (type === "month") {
+      const keys = [...new Set(activities.map((a) => `${a.year}-${a.month}`))].sort().reverse();
+      return keys.map((k) => ({ value: k, label: pcPeriodLabel("month", k) }));
+    }
+    const weekKeys = [...new Set(activities.map((a) => pcWeekKey(a.date)))].sort().reverse();
+    return weekKeys.map((k) => ({ value: k, label: pcPeriodLabel("week", k) }));
+  }
+  function pcTileHtml(label, aVal, bVal, higherIsBetter, fmt) {
+    if (aVal == null && bVal == null) return `<div class="evo-tile"><span class="label">${label}</span><span class="value">—</span></div>`;
+    let delta = "";
+    if (aVal != null && bVal != null) {
+      if (aVal === 0 && bVal > 0) {
+        delta = `<span class="delta good">▲ desde cero</span>`;
+      } else if (aVal !== 0) {
+        const diffPct = ((bVal - aVal) / Math.abs(aVal)) * 100;
+        const flat = Math.abs(diffPct) < 1;
+        const improved = higherIsBetter ? diffPct > 0 : diffPct < 0;
+        const cls = flat ? "flat" : improved ? "good" : "bad";
+        const arrow = flat ? "·" : diffPct > 0 ? "▲" : "▼";
+        delta = `<span class="delta ${cls}">${arrow} ${Math.abs(diffPct).toFixed(0)}%</span>`;
+      }
+    }
+    return `<div class="evo-tile"><span class="label">${label}</span><span class="value">${fmt(bVal)}</span>${delta}</div>`;
+  }
+  function renderPeriodCompare() {
+    document.getElementById("periodCompareWrap").hidden = false;
+    const type = document.getElementById("pcType").value;
+    const valueSel = document.getElementById("pcValue");
+    const baseline = { type: "month", key: `${drillState.year}-${drillState.month}` };
+    const options = pcOptionsFor(type).filter((o) => !(type === "month" && o.value === baseline.key));
+    valueSel.innerHTML = options.map((o) => `<option value="${o.value}">${o.label}</option>`).join("");
+    if (!options.length) {
+      document.getElementById("pcGrid").innerHTML = `<p class="caption">No hay otro período de ese tipo para comparar todavía.</p>`;
+      return;
+    }
+    const chosenKey = valueSel.value || options[0].value;
+    valueSel.value = chosenKey;
+
+    const aM = pcMetrics(pcPeriodActivities(baseline.type, baseline.key));
+    const bM = pcMetrics(pcPeriodActivities(type, chosenKey));
+
+    document.getElementById("pcGrid").innerHTML = [
+      `<div class="evo-tile"><span class="label">${pcPeriodLabel(baseline.type, baseline.key)}</span><span class="value">${aM.km.toFixed(1)} km</span><span class="delta flat">${aM.count} carrera${aM.count === 1 ? "" : "s"} · ${fmtPace(aM.pace)}</span></div>`,
+      `<div class="evo-tile"><span class="label">${pcPeriodLabel(type, chosenKey)}</span><span class="value">${bM.km.toFixed(1)} km</span><span class="delta flat">${bM.count} carrera${bM.count === 1 ? "" : "s"} · ${fmtPace(bM.pace)}</span></div>`,
+      pcTileHtml("Diferencia de ritmo", aM.pace, bM.pace, false, (v) => (v != null ? fmtPace(v) : "—")),
+      pcTileHtml("Diferencia de volumen", aM.km, bM.km, true, (v) => (v != null ? v.toFixed(1) + " km" : "—")),
+    ].join("");
+  }
+  document.getElementById("pcType").addEventListener("change", renderPeriodCompare);
+  document.getElementById("pcValue").addEventListener("change", renderPeriodCompare);
 
   function bar(r, maxKm, isCurrent) {
     const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
@@ -1170,160 +1219,6 @@ function render(DATA, GOALS) {
     document.getElementById("activityDetailCard").hidden = true;
   });
 
-  // ---------- Por lugar ----------
-  const groups = new Map();
-  for (const a of activities) {
-    if (!groups.has(a.locationKey)) groups.set(a.locationKey, []);
-    groups.get(a.locationKey).push(a);
-  }
-  const groupList = [...groups.entries()].map(([key, items]) => {
-    const isUnknown = key === "unknown";
-    const label = isUnknown ? "Sin ubicación registrada" : (items[0].locationName ?? "Lugar sin nombre");
-    const paces = items.map(a => a.paceMinPerKm).filter(p => p != null);
-    const bestPace = paces.length ? Math.min(...paces) : null;
-    return { key, label, isUnknown, items: items.sort((a, b) => b.date.localeCompare(a.date)), count: items.length, bestPace };
-  }).sort((a, b) => b.count - a.count);
-
-  // The "unknown" bucket groups activities with no GPS/location data at all —
-  // they are NOT the same place, so it's excluded from the place-by-place
-  // comparison and shown separately with no pace-trend claim.
-  const multi = groupList.filter(g => g.count >= 2 && !g.isUnknown);
-  const single = groupList.filter(g => g.count === 1 && !g.isUnknown);
-  const unknownGroup = groupList.find(g => g.isUnknown);
-
-  function sanitizeId(key) {
-    return key.replace(/[^a-z0-9]/gi, "-");
-  }
-
-  document.getElementById("placesList").innerHTML = multi.map((g) => {
-    const latest = g.items[0];
-    const prior = g.items.slice(1).map((a) => a.paceMinPerKm).filter((p) => p != null);
-    const priorAvg = prior.length ? prior.reduce((s, p) => s + p, 0) / prior.length : null;
-    let trendPill = "";
-    if (latest.paceMinPerKm != null && priorAvg != null) {
-      const better = latest.paceMinPerKm < priorAvg;
-      const diffPct = Math.abs(((latest.paceMinPerKm - priorAvg) / priorAvg) * 100).toFixed(0);
-      trendPill = `<span class="pill ${better ? "good" : "warning"}">${better ? "mejorando" : "más lento"} · ${diffPct}%</span>`;
-    }
-    const rows = g.items.slice(0, 5).map((a) => `
-      <div class="place-run">
-        <span>${fmtDateShort(a.date)}</span>
-        <span>${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "—"}</span>
-        <span class="${a.paceMinPerKm === g.bestPace ? "best" : ""}">${fmtPace(a.paceMinPerKm)}</span>
-        <span>${a.avgHr != null ? a.avgHr + "bpm" : "—"}</span>
-      </div>`).join("");
-    const mapId = `place-map-${sanitizeId(g.key)}`;
-    return `
-      <div class="place">
-        <div class="place-head">
-          <span class="name">${g.label}</span>
-          <span class="meta">${g.count} carreras · mejor ritmo ${fmtPace(g.bestPace)} ${trendPill}</span>
-        </div>
-        <div class="place-visual">
-          <div class="place-map-wrap">
-            <div class="place-map" id="${mapId}" data-loc="${g.key}"></div>
-            <p class="no-detail-note place-map-note" id="${mapId}-note" hidden></p>
-          </div>
-          <div class="place-pace-chart" id="${mapId}-chart"></div>
-        </div>
-        <p class="caption" id="${mapId}-coverage"></p>
-        <div class="place-runs">${rows}</div>
-        ${g.items.length > 5 ? `<span class="meta">+ ${g.items.length - 5} más</span>` : ""}
-      </div>`;
-  }).join("") || `<p class="caption">Todavía no hay dos carreras en el mismo lugar para comparar.</p>`;
-
-  // Fill in each location's map (overlaid routes) and pace-over-time chart.
-  // Separate async pass so the text/skeleton above renders immediately.
-  const placeMaps = new Map();
-  (async () => {
-    for (const g of multi) {
-      const mapId = `place-map-${sanitizeId(g.key)}`;
-      const withDetail = g.items.filter((a) => a.hasDetail);
-      const recentWithDetail = withDetail.slice(0, 15); // cap overlaid routes for legibility/performance
-
-      const polylines = [];
-      for (const a of recentWithDetail) {
-        try {
-          let detail = detailCache.get(a.id);
-          if (!detail) {
-            const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
-            if (!res.ok) continue;
-            detail = await res.json();
-            detailCache.set(a.id, detail);
-          }
-          if (detail.polyline?.length > 1) polylines.push({ activityId: a.id, isLatest: a.id === g.items[0].id, points: detail.polyline });
-        } catch {
-          /* one unreadable file shouldn't blank the whole map */
-        }
-      }
-
-      const noteEl = document.getElementById(`${mapId}-note`);
-      const mapEl = document.getElementById(mapId);
-      if (polylines.length) {
-        const map = L.map(mapId, { attributionControl: false, zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false });
-        placeMaps.set(mapId, map);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
-        const rootStyle = getComputedStyle(document.documentElement);
-        const accentColor = rootStyle.getPropertyValue("--accent").trim() || "#3153D6";
-        const fadedColor = rootStyle.getPropertyValue("--ink-faint").trim() || "#88919C";
-        let bounds = null;
-        for (const p of polylines) {
-          const latlngs = p.points.map((pt) => [pt.lat, pt.lon]);
-          const line = L.polyline(latlngs, {
-            color: p.isLatest ? accentColor : fadedColor,
-            weight: p.isLatest ? 4 : 2,
-            opacity: p.isLatest ? 0.95 : 0.45,
-          }).addTo(map);
-          bounds = bounds ? bounds.extend(line.getBounds()) : line.getBounds();
-        }
-        setTimeout(() => {
-          map.invalidateSize();
-          if (bounds) map.fitBounds(bounds, { padding: [10, 10] });
-        }, 30);
-      } else {
-        mapEl.hidden = true;
-        noteEl.hidden = false;
-        noteEl.textContent = "Todavía no hay mapas descargados para este lugar (se completa de a poco en cada sync).";
-      }
-
-      // Pace-over-time sparkline, oldest -> newest left to right.
-      const chronological = [...g.items].sort((a, b) => a.date.localeCompare(b.date));
-      const paceVals = chronological.map((a) => a.paceMinPerKm);
-      const sp = sparkPath(paceVals, 280, 70, 6);
-      const chartEl = document.getElementById(`${mapId}-chart`);
-      if (sp) {
-        chartEl.innerHTML = `
-          <span class="s-label">Ritmo por visita (${fmtPace(sp.max)} → ${fmtPace(sp.min)})</span>
-          <svg viewBox="0 0 280 70" preserveAspectRatio="none">
-            <path d="${sp.d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>`;
-      } else {
-        chartEl.innerHTML = `<p class="no-detail-note">Sin suficientes carreras con ritmo para graficar.</p>`;
-      }
-
-      document.getElementById(`${mapId}-coverage`).textContent = `${withDetail.length} de ${g.count} rutas con mapa descargado${withDetail.length > recentWithDetail.length ? ` (mostrando las ${recentWithDetail.length} más recientes)` : ""}.`;
-    }
-  })();
-
-  if (single.length) {
-    document.getElementById("placesSingleWrap").hidden = false;
-    document.getElementById("placesSingle").innerHTML = single
-      .map(g => `<span class="loc">${g.label}</span> (${fmtDateShort(g.items[0].date)})`)
-      .join(" · ");
-    document.getElementById("placesSingleToggle").textContent = `Mostrar lugares visitados una sola vez (${single.length})`;
-    document.getElementById("placesSingleToggle").addEventListener("click", (e) => {
-      const el = document.getElementById("placesSingle");
-      el.hidden = !el.hidden;
-      e.target.textContent = el.hidden ? `Mostrar lugares visitados una sola vez (${single.length})` : "Ocultar";
-    });
-  }
-  if (unknownGroup) {
-    const note = document.createElement("p");
-    note.className = "caption";
-    note.textContent = `${unknownGroup.count} carrera${unknownGroup.count === 1 ? "" : "s"} sin coordenadas ni lugar registrado por Garmin — no se pueden agrupar por sitio, así que no entran en esta comparación.`;
-    document.getElementById("placesSingleWrap").after(note);
-  }
-
   // ---------- Training load ----------
   const pmc = DATA.trainingLoad.current;
   if (pmc) {
@@ -1575,86 +1470,6 @@ function render(DATA, GOALS) {
     }),
   );
   renderEvo();
-
-  // ---------- Comparar dos carreras ----------
-  function activityLabel(a) {
-    return `${fmtDateShort(a.date)} · ${a.locationName ?? a.name ?? "?"} · ${a.distanceKm != null ? a.distanceKm.toFixed(1) + "km" : "?"}`;
-  }
-  const sortedForCompare = [...activities].sort((a, b) => b.date.localeCompare(a.date));
-  const compareOptions = sortedForCompare.map((a) => `<option value="${a.id}">${activityLabel(a)}</option>`).join("");
-  document.getElementById("compareA").innerHTML = compareOptions;
-  document.getElementById("compareB").innerHTML = compareOptions;
-
-  // Smart default: the most recent run that actually HAS heart rate (not
-  // necessarily the single latest run — several of this account's most
-  // recent entries have none), paired with its closest-distance match at
-  // the same place that also has HR, so the comparator opens showing its
-  // actual efficiency verdict instead of immediately hitting "falta FC".
-  const defaultA = sortedForCompare.find((a) => a.avgHr != null) ?? sortedForCompare[0];
-  let defaultB = sortedForCompare.find((a) => a.id !== defaultA?.id) ?? null;
-  if (defaultA) {
-    const samePlace = sortedForCompare.filter(
-      (a) => a.id !== defaultA.id && a.locationKey === defaultA.locationKey && a.locationKey !== "unknown" && a.distanceKm != null && defaultA.distanceKm != null,
-    );
-    const samePlaceWithHr = samePlace.filter((a) => a.avgHr != null);
-    const pool = samePlaceWithHr.length ? samePlaceWithHr : samePlace;
-    if (pool.length) {
-      defaultB = pool.reduce((best, a) => (Math.abs(a.distanceKm - defaultA.distanceKm) < Math.abs(best.distanceKm - defaultA.distanceKm) ? a : best), pool[0]);
-    }
-  }
-  if (defaultA) document.getElementById("compareA").value = defaultA.id;
-  if (defaultB) document.getElementById("compareB").value = defaultB.id;
-
-  function renderCompare() {
-    const a = activities.find((x) => x.id === Number(document.getElementById("compareA").value));
-    const b = activities.find((x) => x.id === Number(document.getElementById("compareB").value));
-    if (!a || !b) return;
-    const efA = a.avgHr != null && a.paceMinPerKm != null ? 60 / a.paceMinPerKm / a.avgHr : null;
-    const efB = b.avgHr != null && b.paceMinPerKm != null ? 60 / b.paceMinPerKm / b.avgHr : null;
-
-    const rows = [
-      { label: "Lugar", a: a.locationName ?? "—", b: b.locationName ?? "—" },
-      { label: "Distancia", a: a.distanceKm != null ? a.distanceKm.toFixed(2) + " km" : "—", b: b.distanceKm != null ? b.distanceKm.toFixed(2) + " km" : "—" },
-      { label: "Duración", a: fmtDuration(a.durationMin), b: fmtDuration(b.durationMin) },
-      { label: "Ritmo", a: fmtPace(a.paceMinPerKm), b: fmtPace(b.paceMinPerKm), va: a.paceMinPerKm, vb: b.paceMinPerKm, winnerLower: true },
-      { label: "FC prom.", a: a.avgHr ?? "—", b: b.avgHr ?? "—" },
-      { label: "Cadencia", a: a.avgCadence ?? "—", b: b.avgCadence ?? "—" },
-      { label: "Desnivel +", a: a.elevationGainM != null ? Math.round(a.elevationGainM) + " m" : "—", b: b.elevationGainM != null ? Math.round(b.elevationGainM) + " m" : "—" },
-      { label: "VO2max", a: a.vo2max ?? "—", b: b.vo2max ?? "—" },
-      { label: "Eficiencia (dist. por latido)", a: efA != null ? efA.toFixed(4) : "—", b: efB != null ? efB.toFixed(4) : "—", va: efA, vb: efB, winnerHigher: true },
-    ];
-    document.getElementById("compareBody").innerHTML = rows
-      .map((r) => {
-        let clsA = "", clsB = "";
-        if (r.va != null && r.vb != null && r.va !== r.vb) {
-          const aWins = r.winnerLower ? r.va < r.vb : r.winnerHigher ? r.va > r.vb : false;
-          if (aWins) clsA = "winner";
-          else clsB = "winner";
-        }
-        return `<tr><td>${r.label}</td><td class="num ${clsA}">${r.a}</td><td class="num ${clsB}">${r.b}</td></tr>`;
-      })
-      .join("");
-
-    let verdict = "";
-    if (efA != null && efB != null && a.avgHr != null && b.avgHr != null) {
-      const hrDiffPct = (Math.abs(a.avgHr - b.avgHr) / b.avgHr) * 100;
-      if (hrDiffPct < 8) {
-        const faster = efA > efB ? a : b;
-        const other = faster === a ? b : a;
-        verdict = faster === a && b === a
-          ? ""
-          : `FC parecida (${a.avgHr} vs ${b.avgHr} bpm) — fuiste más eficiente el ${fmtDateShort(faster.date)}: más distancia por latido que el ${fmtDateShort(other.date)}.`;
-      } else {
-        verdict = `FC bastante distinta (${a.avgHr} vs ${b.avgHr} bpm) — no son esfuerzos directamente comparables por frecuencia cardíaca.`;
-      }
-    } else {
-      verdict = "Falta frecuencia cardíaca en alguna de las dos carreras para comparar eficiencia.";
-    }
-    document.getElementById("compareVerdict").textContent = verdict;
-  }
-  document.getElementById("compareA").addEventListener("change", renderCompare);
-  document.getElementById("compareB").addEventListener("change", renderCompare);
-  if (defaultA && defaultB) renderCompare();
 
   // ---------- Calendario de entrenamiento ----------
   // Uses allActivities (not the running-only `activities`) on purpose —
