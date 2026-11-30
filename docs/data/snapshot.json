@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T06:42:56.980Z",
+  "generatedAt": "2026-11-30T06:56:36.499Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 580.1,
@@ -5680,7 +5680,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11645314814,
@@ -5722,7 +5722,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11637776680,
@@ -5764,7 +5764,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11637771774,
@@ -5806,7 +5806,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11630459428,
@@ -5848,7 +5848,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11630031822,
@@ -5890,7 +5890,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11630029120,
@@ -5932,7 +5932,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11627413305,
@@ -5974,7 +5974,7 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 11622128349,
