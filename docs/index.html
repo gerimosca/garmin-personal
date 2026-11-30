@@ -487,6 +487,11 @@
   .plan-body p { margin: 2px 0 0; font-size: .8rem; color: var(--ink-muted); line-height: 1.4; }
   .plan-flag { font-size: .66rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 20%, transparent); color: var(--tone); }
   .plan-flag.miss { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+  .plan-body .plan-check { font-size: .74rem; margin-top: 5px; color: var(--ink-soft, var(--ink)); }
+  .plan-check b { color: var(--good); }
+  .plan-check.improve b { color: var(--warning); }
+  .plan-check.watch b { color: var(--critical); }
+  .plan-row.done:has(.plan-check) { opacity: 1; }
   .plan-ok { font-size: .78rem; font-weight: 600; color: var(--good); white-space: nowrap; }
   .send-btn {
     display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 600;
@@ -1143,6 +1148,7 @@ async function main() {
 function render(DATA, GOALS) {
   // Garmin calendar workouts (null on snapshots made before this existed).
   GARMIN_SCHED = Array.isArray(DATA.scheduledWorkouts) ? DATA.scheduledWorkouts : null;
+  PLAN_MATCH = new Map();
   SNAPSHOT_AT = Date.parse(DATA.generatedAt) || 0;
   const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
   const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit" });
@@ -2353,6 +2359,7 @@ function render(DATA, GOALS) {
       let pick = pend.has(lg) && a.distanceKm >= lg.km * 0.85 ? lg : [...pend].find((s) => s.day === d);
       if (!pick) pick = [...pend].filter((s) => s !== lg || pend.size === 1).sort((x, y) => x.day - y.day)[0] || [...pend][0];
       pick.done = a;
+      PLAN_MATCH.set(a.id, pick);
       pend.delete(pick);
     }
   }
@@ -2423,15 +2430,22 @@ function render(DATA, GOALS) {
       const state = s.done ? "done" : s === todaySession ? "today" : s.day < tIdx ? "missed" : "next";
       const date = s.day < tIdx ? todayStr : dateOfDay(s.day);
       const right = s.done
-        ? `<span class="plan-ok">✓ ${fmtKm(s.done.distanceKm)} km · ${DOW_SHORT[dayIdxOf(s.done.date)].toLowerCase()}</span>`
+        ? `<span class="plan-ok">✓ ${String(Math.round(s.done.distanceKm * 10) / 10).replace(".", ",")} km · ${DOW_SHORT[dayIdxOf(s.done.date)].toLowerCase()}</span>`
         : sendButtonHtml({ name: s.name, km: s.km, how: s.how, steps: s.steps, date }, s.key);
       const tag = state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
       return `<div class="plan-row ${state}" style="--tone:var(--t-${s.tone})">
         <div class="plan-day"><b>${DOW_SHORT[s.day]}</b><small>${fmtD(dateOfDay(s.day))}</small></div>
-        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p><p class="plan-steps">⌚ ${stepsText(s.steps)}</p></div>
+        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p>${s.done ? planCheckHtml(planCheck(s, s.done, null), s.done.id) : `<p class="plan-steps">⌚ ${stepsText(s.steps)}</p>`}</div>
         <div class="plan-act">${right}</div>
       </div>`;
     }).join("");
+    // Refine the verdicts with each done run's splits (first km, halves).
+    for (const s of plan.filter((x) => x.done && x.done.hasDetail !== false)) {
+      fetch(`./data/details/${s.done.id}.json`, { cache: "force-cache" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { const el = document.querySelector(`.plan-check[data-act="${s.done.id}"]`); if (d && el) el.outerHTML = planCheckHtml(planCheck(s, s.done, d), s.done.id); })
+        .catch(() => {});
+    }
     {
       const box = document.getElementById("garminCal");
       if (GARMIN_SCHED) {
@@ -3345,7 +3359,7 @@ function render(DATA, GOALS) {
       const pctRank = sim.length ? faster / sim.length : null;
       const nearPace = pool.filter((b) => Math.abs(paceOf(b) - p) <= 0.25);
       const typDist = med(pool.slice(0, 20).map((b) => b.distanceKm));
-      const m = { a, p, sim, simIsDistance, simPace, pctRank, pool, typDist, findings: [] };
+      const m = { a, p, sim, simIsDistance, simPace, pctRank, pool, typDist, detail, findings: [] };
       const F = (k, t) => m.findings.push([k, t]);
 
       // Session type: Garmin's training-effect label when the watch gives one,
@@ -3567,6 +3581,8 @@ function render(DATA, GOALS) {
       // Findings
       const order = { watch: 0, improve: 1, good: 2 };
       const list = [...m.findings].sort((x, y) => order[x[0]] - order[y[0]]);
+      const ses = PLAN_MATCH.get(a.id);
+      if (ses) { const c = planCheck(ses, a, m.detail); list.unshift([c.tone, `<b>Plan: ${ses.name}.</b> ${c.text}`]); }
       $("repFindings").innerHTML = `<div class="tips-h">Lo que dice esta carrera</div>` +
         list.map(([kk, t]) => `<div class="tip ${kk}"><span class="tag">${TIP_LABEL[kk]}</span><span>${t}</span></div>`).join("");
     }
@@ -3808,6 +3824,7 @@ async function runSync() {
 // workflow creates the workout in Garmin Connect and schedules it on that date.
 const SENT_KEY = "garminSentWorkouts";
 let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
+let PLAN_MATCH = new Map(); // activity id → the plan session it fulfilled (this week)
 let SNAPSHOT_AT = 0;
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
@@ -3821,6 +3838,50 @@ function sendButtonHtml(w) {
   if (sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
   return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Enviar al reloj</button>`;
 }
+// Planned vs done: did this run do what the session asked? Distance, pace
+// against the steps' ranges, and — with splits — the start and the build-up.
+// Returns { tone: good|improve|watch, short, text }.
+function planCheck(ses, a, detail) {
+  const sec = (d) => `${Math.round(Math.abs(d) * 60)} s/km`;
+  const pc = (p) => { let mm = Math.floor(p), ss = Math.round((p - mm) * 60); if (ss === 60) { mm++; ss = 0; } return `${mm}:${String(ss).padStart(2, "0")}`; };
+  const notes = [];
+  let tone = "good";
+  const worse = (t) => { if (t === "watch" || tone === "good") tone = t; };
+  const ratio = a.distanceKm / ses.km;
+  const km = String(Math.round(a.distanceKm * 10) / 10).replace(".", ",");
+  if (ratio < 0.85) { notes.push(`hiciste ${km} de ${String(ses.km).replace(".", ",")} km`); worse("improve"); }
+  else if (ratio > 1.25) { notes.push(`hiciste ${km} km, más de lo previsto (${String(ses.km).replace(".", ",")})`); if (ratio > 1.5) worse("improve"); }
+  else notes.push(`distancia ✓ (${km} km)`);
+
+  const splits = (detail?.splits || []).filter((x) => x.paceMinPerKm > 2.5 && x.paceMinPerKm < 15 && x.distanceM >= 400);
+  const runSteps = (ses.steps || []).flatMap((x) => (x.kind === "repeat" ? x.steps : [x])).filter((x) => x.kind === "run" && x.pace);
+  const easy = ses.key !== "qual" || ses.kind === "Suave";
+  if (easy && runSteps.length) {
+    const r = runSteps[0].pace, p = a.paceMinPerKm;
+    if (p < r.fast - 0.17) { notes.push(`ritmo ${pc(p)}: ${sec(r.fast - p)} más rápido que el tope de suave (${pc(r.fast)}). Los días suaves tienen que ser suaves`); worse("watch"); }
+    else if (p < r.fast) notes.push(`ritmo ${pc(p)}, apenas por encima del tope de suave (${pc(r.fast)}): bien`);
+    else if (p > r.slow) notes.push(`ritmo ${pc(p)}, más lento que el rango: está bien si te costó`);
+    else notes.push(`ritmo ${pc(p)} dentro de lo pedido (${pc(r.slow)}–${pc(r.fast)}) ✓`);
+    if (splits.length >= 2 && splits[0].paceMinPerKm < r.fast - 0.17 && p >= r.fast - 0.17)
+      { notes.push(`arrancaste ${sec(r.fast - splits[0].paceMinPerKm)} más rápido de lo pedido en el primer tramo`); worse("improve"); }
+  } else if (ses.kind === "Progresivo") {
+    if (splits.length >= 3) {
+      const n = Math.max(1, Math.round(splits.length / 3));
+      const avg = (l) => l.reduce((t, x) => t + x.paceMinPerKm * x.distanceM, 0) / l.reduce((t, x) => t + x.distanceM, 0);
+      const d = avg(splits.slice(0, -n)) - avg(splits.slice(-n));
+      if (d >= 0.1) notes.push(`el último tercio fue ${sec(d)} más rápido ✓`);
+      else { notes.push(d > 0 ? `el cierre fue apenas ${sec(d)} más rápido: animate a subir más` : `el final no fue más rápido que el comienzo`); worse("improve"); }
+    } else notes.push("cuando bajen los parciales vas a ver si el final fue más rápido");
+  } else {
+    notes.push(`${ses.kind.toLowerCase()}: los tramos rápidos no se ven en los parciales por km; fijate en el reloj si cumpliste las repeticiones`);
+  }
+  const text = notes[0].charAt(0).toUpperCase() + notes.join(" · ").slice(1) + ".";
+  return { tone, short: tone === "good" ? "Cumplido" : tone === "watch" ? "Más fuerte de lo pedido" : "A medias", text };
+}
+function planCheckHtml(c, actId) {
+  return `<p class="plan-check ${c.tone}" data-act="${actId}"><b>${c.short}:</b> ${c.text}</p>`;
+}
+
 // Human summary of a step list, e.g. "10' calentamiento · 6 × (1' a 5:15–4:55 + 2' trote) · final con LAP".
 function stepsText(steps) {
   if (!steps || !steps.length) return "";
