@@ -454,6 +454,20 @@
         </select>
         <select id="pcValue"></select>
       </div>
+      <div class="pc-row">
+        <span class="pc-label">Solo carreras:</span>
+        <select id="pcDist">
+          <option value="all">Todas</option>
+          <option value="similar" selected>Parecidas a tu distancia típica (±25%)</option>
+          <option value="0-5">Hasta 5 km</option>
+          <option value="5-10">5 a 10 km</option>
+          <option value="10-15">10 a 15 km</option>
+          <option value="15-21.1">15 km a media maratón</option>
+          <option value="21.1-30">Media maratón a 30 km</option>
+          <option value="30-999">Más de 30 km</option>
+        </select>
+      </div>
+      <p class="caption" id="pcDistNote"></p>
       <div class="evo-grid" id="pcGrid"></div>
     </div>
   </section>
@@ -673,7 +687,11 @@ function render(DATA, GOALS) {
   }
 
   const tooltip = document.getElementById("tooltip");
+  // Touch screens: a tap fires mouseenter and the tooltip then sticks on
+  // screen with no way to dismiss it. Hover tooltips are desktop-only.
+  const NO_HOVER = window.matchMedia && window.matchMedia("(hover: none)").matches;
   function showTooltip(el, html) {
+    if (NO_HOVER) return;
     tooltip.innerHTML = html;
     const r = el.getBoundingClientRect();
     tooltip.style.left = (r.left + r.width / 2) + "px";
@@ -1091,8 +1109,41 @@ function render(DATA, GOALS) {
     }
     const chosenKey = valueSel.value;
 
-    const aM = pcMetrics(pcPeriodActivities(baseline.type, baseline.key));
-    const bM = pcMetrics(pcPeriodActivities(type, chosenKey));
+    // Distance filter: comparing a 40 km long run with a 5 km jog says
+    // little, so both periods can be narrowed to runs of a similar length:
+    // either ±25% of the selected month's typical distance per run (median,
+    // so one long run doesn't drag the range up), or a fixed range.
+    const aAll = pcPeriodActivities(baseline.type, baseline.key);
+    const bAll = pcPeriodActivities(type, chosenKey);
+    const distMode = document.getElementById("pcDist").value;
+    let lo = 0, hi = Infinity, distNote = "";
+    if (distMode === "similar") {
+      const avg = aAll.length ? median(aAll.map((a) => a.distanceKm || 0)) : null;
+      if (avg) {
+        lo = avg * 0.75; hi = avg * 1.25;
+        distNote = `Comparando solo carreras de ${lo.toFixed(1)} a ${hi.toFixed(1)} km (±25% de ${avg.toFixed(1)} km, tu distancia típica por carrera en ${pcPeriodLabel(baseline.type, baseline.key)}).`;
+      }
+    } else if (distMode !== "all") {
+      [lo, hi] = distMode.split("-").map(Number);
+      distNote = `Comparando solo carreras de ${hi >= 999 ? "más de " + lo + " km" : lo + " a " + hi + " km"}.`;
+    }
+    const inRange = (a) => (a.distanceKm || 0) >= lo && (a.distanceKm || 0) <= hi;
+    const aList = aAll.filter(inRange), bList = bAll.filter(inRange);
+    if (distMode !== "all") {
+      const dropped = aAll.length - aList.length + bAll.length - bList.length;
+      if (dropped) distNote += dropped === 1 ? " Quedó afuera 1 carrera de otra distancia." : ` Quedaron afuera ${dropped} carreras de otra distancia.`;
+      if (!bList.length) distNote += " El período elegido no tiene carreras en ese rango.";
+    }
+    document.getElementById("pcDistNote").textContent = distNote;
+    const aM = pcMetrics(aList);
+    const bM = pcMetrics(bList);
+    if (!aList.length || !bList.length) {
+      document.getElementById("pcGrid").innerHTML =
+        `<div class="evo-tile"><span class="label">${pcPeriodLabel(baseline.type, baseline.key)}</span><span class="value">${aM.count}</span><span class="delta flat">carrera${aM.count === 1 ? "" : "s"} en el rango</span></div>` +
+        `<div class="evo-tile"><span class="label">${pcPeriodLabel(type, chosenKey)}</span><span class="value">${bM.count}</span><span class="delta flat">carrera${bM.count === 1 ? "" : "s"} en el rango</span></div>` +
+        `<p class="caption" style="grid-column:1/-1">No hay carreras de esa distancia en los dos períodos para comparar. Probá otro período u otro rango.</p>`;
+      return;
+    }
 
     document.getElementById("pcGrid").innerHTML = [
       `<div class="evo-tile"><span class="label">${pcPeriodLabel(baseline.type, baseline.key)}</span><span class="value">${aM.km.toFixed(1)} km</span><span class="delta flat">${aM.count} carrera${aM.count === 1 ? "" : "s"}</span></div>`,
@@ -1113,6 +1164,7 @@ function render(DATA, GOALS) {
   }
   document.getElementById("pcType").addEventListener("change", renderPeriodCompare);
   document.getElementById("pcValue").addEventListener("change", updatePcMetrics);
+  document.getElementById("pcDist").addEventListener("change", updatePcMetrics);
 
   function bar(r, maxKm, isCurrent) {
     const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
