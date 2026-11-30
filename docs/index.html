@@ -498,6 +498,20 @@
   .send-ok { font-size: .78rem; font-weight: 600; color: var(--good); white-space: nowrap; }
   .send-err { display: block; font-size: .72rem; color: var(--critical); margin-top: 4px; white-space: normal; }
   .send-host { margin-top: 8px; --tone: var(--t-teal); }
+  .plan-row.editing .plan-act { grid-column: 1 / -1; }
+  .wk-form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); width: 100%; box-sizing: border-box; }
+  .wk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .wk-f { display: flex; flex-direction: column; gap: 3px; font-size: .72rem; font-weight: 600; color: var(--ink-muted); min-width: 0; }
+  .wk-f input, .wk-f textarea {
+    font: inherit; font-size: .88rem; font-weight: 400; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 9px; width: 100%; box-sizing: border-box; min-width: 0;
+  }
+  .wk-f textarea { resize: vertical; line-height: 1.4; }
+  .wk-f input:focus, .wk-f textarea:focus { outline: 2px solid color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent); outline-offset: 1px; }
+  .wk-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wk-cancel { background: none; border: 0; color: var(--ink-muted); font: inherit; font-size: .8rem; cursor: pointer; padding: 6px 8px; }
+  .send-ok small { display: block; font-weight: 400; color: var(--ink-muted); white-space: normal; }
+  @media (max-width: 640px) { .wk-f input, .wk-f textarea { font-size: 16px; } } /* iOS zooms into smaller inputs */
   @media (max-width: 640px) {
     .plan-row { grid-template-columns: 3em minmax(0, 1fr); gap: 8px 10px; }
     .plan-act { grid-column: 2; }
@@ -2387,9 +2401,17 @@ function render(DATA, GOALS) {
       `Si corrés otro día, la salida se cuenta igual. "Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el 265 en "Entrenamientos" cuando sincroniza con el teléfono.`;
   }
   document.getElementById("page").addEventListener("click", (e) => {
+    const cancel = e.target.closest("button.wk-cancel");
+    if (cancel) { closeWorkoutEditor(cancel.closest("form.wk-form")); return; }
     const b = e.target.closest("button.send-btn");
-    if (!b || b.disabled) return;
-    sendWorkout(JSON.parse(decodeURIComponent(b.dataset.w)), b);
+    if (!b || b.disabled || b.closest("form.wk-form")) return;
+    openWorkoutEditor(b);
+  });
+  document.getElementById("page").addEventListener("submit", (e) => {
+    const form = e.target.closest("form.wk-form");
+    if (!form) return;
+    e.preventDefault();
+    submitWorkoutEditor(form);
   });
 
   const wToday = DATA.wellness.today;
@@ -3744,7 +3766,56 @@ function sendButtonHtml(w) {
   if (sentMap()[sentId(w)]) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
   return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Enviar al reloj</button>`;
 }
-async function sendWorkout(w, btn) {
+// Editor: everything the watch gets can be changed before sending.
+const escAttr = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function openWorkoutEditor(btn) {
+  const w = JSON.parse(decodeURIComponent(btn.dataset.w));
+  const today = new Date(), max = new Date();
+  max.setDate(max.getDate() + 21);
+  const form = document.createElement("form");
+  form.className = "wk-form";
+  form.dataset.orig = btn.dataset.w;
+  form.innerHTML = `
+    <label class="wk-f">Nombre en el reloj<input name="name" maxlength="40" required value="${escAttr(w.name)}"></label>
+    <div class="wk-two">
+      <label class="wk-f">Distancia (km)<input name="km" type="number" inputmode="decimal" min="0.5" max="50" step="0.1" required value="${w.km}"></label>
+      <label class="wk-f">Fecha<input name="date" type="date" min="${isoLocal(today)}" max="${isoLocal(max)}" required value="${w.date < isoLocal(today) ? isoLocal(today) : w.date}"></label>
+    </div>
+    <label class="wk-f">Indicaciones<textarea name="how" rows="3" maxlength="900">${escAttr(w.how || "")}</textarea></label>
+    <div class="wk-actions"><button type="submit" class="send-btn">⌚ Enviar al reloj</button><button type="button" class="wk-cancel">Cancelar</button></div>`;
+  btn.closest(".plan-row")?.classList.add("editing");
+  btn.replaceWith(form);
+  form.querySelector("input[name=name]").focus();
+}
+function closeWorkoutEditor(form) {
+  if (!form) return;
+  form.closest(".plan-row")?.classList.remove("editing");
+  form.outerHTML = `<button type="button" class="send-btn" data-w="${form.dataset.orig}">⌚ Enviar al reloj</button>`;
+}
+function submitWorkoutEditor(form) {
+  const f = new FormData(form);
+  const today = isoLocal(new Date()), max = new Date();
+  max.setDate(max.getDate() + 21);
+  const w = {
+    name: String(f.get("name") || "").trim(),
+    km: Math.round(Number(String(f.get("km") || "").replace(",", ".")) * 10) / 10,
+    date: String(f.get("date") || ""),
+    how: String(f.get("how") || "").trim(),
+  };
+  const problems = [];
+  if (!w.name) problems.push("poné un nombre");
+  if (!(w.km >= 0.5 && w.km <= 50)) problems.push("la distancia va de 0,5 a 50 km");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date) || w.date < today || w.date > isoLocal(max)) problems.push("la fecha tiene que ser de hoy a 3 semanas");
+  form.querySelector(".send-err")?.remove();
+  if (problems.length) {
+    form.querySelector(".wk-actions").insertAdjacentHTML("afterend", `<span class="send-err">Revisá: ${problems.join(", ")}.</span>`);
+    return;
+  }
+  sendWorkout(w, form.querySelector("button[type=submit]"), JSON.parse(decodeURIComponent(form.dataset.orig)));
+}
+
+async function sendWorkout(w, btn, orig) {
   const token = getSyncToken();
   if (!token) {
     document.getElementById("syncTokenForm").hidden = false;
@@ -3752,8 +3823,10 @@ async function sendWorkout(w, btn) {
     window.scrollTo(0, 0);
     return;
   }
-  const host = btn.parentElement;
+  const form = btn.closest("form.wk-form");
+  const host = form || btn.parentElement;
   host.querySelector(".send-err")?.remove();
+  if (form) form.querySelectorAll("input, textarea, .wk-cancel").forEach((el) => (el.disabled = true));
   btn.disabled = true;
   btn.textContent = "Enviando…";
   try {
@@ -3761,7 +3834,7 @@ async function sendWorkout(w, btn) {
     const d = await gh("/actions/workflows/push-workout.yml/dispatches", token, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round(w.km * 1000)), date: w.date, description: `${w.how} (Plan Bitácora)` } }),
+      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round(w.km * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora" } }),
     });
     if (d.status === 401) { setSyncToken(null); throw new Error("El token venció o no es válido: pegá uno nuevo arriba."); }
     if (d.status === 403 || d.status === 404) throw new Error("GitHub no dejó lanzar el envío (¿el token tiene permiso de Actions?).");
@@ -3778,11 +3851,15 @@ async function sendWorkout(w, btn) {
     if (!run || run.status !== "completed") throw new Error("Está tardando más de lo normal; fijate en Garmin Connect en unos minutos.");
     if (run.conclusion !== "success") throw new Error("Falló en GitHub Actions (pestaña Actions → Push workout).");
     const m = sentMap(); m[sentId(w)] = Date.now();
+    if (orig) m[sentId(orig)] = Date.now(); // the plan row shows as sent even if it was edited
     try { localStorage.setItem(SENT_KEY, JSON.stringify(m)); } catch {}
-    btn.outerHTML = `<span class="send-ok">⌚ En el reloj ✓ <small>(sincronizá el 265)</small></span>`;
+    const [, mo, da] = w.date.split("-");
+    form?.closest(".plan-row")?.classList.remove("editing");
+    (form || btn).outerHTML = `<span class="send-ok">⌚ En el reloj ✓ <small>${escAttr(w.name)} · ${+da}/${+mo} (sincronizá el 265)</small></span>`;
   } catch (err) {
     btn.disabled = false;
     btn.textContent = "⌚ Reintentar";
+    if (form) form.querySelectorAll("input, textarea, .wk-cancel").forEach((el) => (el.disabled = false));
     host.insertAdjacentHTML("beforeend", `<span class="send-err">${err.message}</span>`);
   }
 }
