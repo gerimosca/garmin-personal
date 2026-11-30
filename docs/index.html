@@ -1983,6 +1983,7 @@ function render(DATA, GOALS) {
         label: "Desnivel",
         value: summary.elevationGainM != null ? `+${Math.round(summary.elevationGainM)} / -${Math.round(summary.elevationLossM || 0)} m` : "—",
       },
+      { label: "Clima", value: weatherText(summary.weather) ?? "—" },
       { label: "Reloj", value: summary.device ?? "—" },
       { label: "VO2max", value: summary.vo2max ?? "—" },
       {
@@ -3363,6 +3364,22 @@ function render(DATA, GOALS) {
       const m = { a, p, sim, simIsDistance, simPace, pctRank, pool, typDist, detail, findings: [] };
       const F = (k, t) => m.findings.push([k, t]);
 
+      // Conditions: heat (temp + dew point), cold, wind.
+      {
+        const w = a.weather;
+        const hc = heatCost(w);
+        m.heatPct = hc;
+        if (hc >= 1) {
+          const cost = (p * hc) / 100;
+          F(hc >= 4 ? "watch" : "improve", `Hacía ${Math.round(w.tempC)} °C con punto de rocío de ${Math.round(w.dewC)} °C: ese calor y humedad cuestan ≈${sTxt(cost)}. En un día fresco este esfuerzo equivale a ≈${pTxt(p - cost)}/km${hc >= 4 ? ". Con este calor, hidratate antes y bajá el ritmo sin culpa" : ""}.`);
+        } else if (w && w.tempC != null && w.tempC <= 3) {
+          F("improve", `Hacía ${Math.round(w.tempC)} °C${w.feelsC != null && w.feelsC < w.tempC - 1 ? ` (sensación ${Math.round(w.feelsC)} °C)` : ""}: con frío conviene alargar el calentamiento; los primeros km suelen salir más lentos.`);
+        } else if (w && w.tempC != null && hc === 0 && w.tempC >= 6 && w.tempC <= 16) {
+          F("good", `Condiciones ideales para correr: ${Math.round(w.tempC)} °C${w.humidity != null ? ` y ${w.humidity}% de humedad` : ""}.`);
+        }
+        if (w?.windKmh >= 25) F("improve", `Viento de ${w.windKmh} km/h: en los tramos en contra el ritmo cae aunque el esfuerzo sea el mismo.`);
+      }
+
       // Session type: Garmin's training-effect label when the watch gives one,
       // else heart rate vs your max, else pace vs your habitual pace.
       if (a.trainingEffectLabel && TE_LABEL[a.trainingEffectLabel]) m.type = TE_LABEL[a.trainingEffectLabel];
@@ -3571,6 +3588,7 @@ function render(DATA, GOALS) {
       ctx.push(["Semana previa", `${kmR(m.weekKm)} km en los 7 días anteriores${m.base4Km > 0 ? ` (tu promedio: ${kmR(m.base4Km)} km/sem)` : ""}`]);
       if (m.route) ctx.push(["En este recorrido", `${m.route.rank}ª de ${m.route.n} en ${m.route.name}`]);
       ctx.push(["Noche anterior", m.night ? [m.night.sleep_duration_s ? `${fmtHm(m.night.sleep_duration_s)} de sueño` : null, m.night.sleep_score ? `puntaje ${m.night.sleep_score}` : null, m.night.hrv ? `HRV ${m.night.hrv} ms` : null, m.night.resting_hr ? `FC reposo ${m.night.resting_hr}` : null].filter(Boolean).join(" · ") : "sin datos (el 265 los registra si dormís con el reloj)"]);
+      if (a.weather?.tempC != null) ctx.push(["Clima", weatherText(a.weather, true)]);
       ctx.push(["Carga de la sesión", `${estLoad(a).toFixed(0)}${a.tss == null ? " (estimada por ritmo)" : ""} · ${a.calories ? a.calories + " kcal" : ""}`]);
       $("repContext").innerHTML = `<h3 class="d-h">Contexto</h3><dl class="ctx-list">${ctx.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 
@@ -3842,6 +3860,28 @@ function sendButtonHtml(w) {
 // Planned vs done: did this run do what the session asked? Distance, pace
 // against the steps' ranges, and — with splits — the start and the build-up.
 // Returns { tone: good|improve|watch, short, text }.
+// Weather (Garmin's own record at the start of the run; see syncWeather.ts).
+// Heat cost: the classic temperature + dew point rule (both °F) — under ~100
+// it's free, above that pace slows progressively. Returns % slower (0 = none).
+function heatCost(w) {
+  if (!w || w.tempC == null || w.dewC == null) return 0;
+  const sum = (w.tempC * 9) / 5 + 32 + (w.dewC * 9) / 5 + 32;
+  const P = [[100, 0], [110, 0.75], [120, 1.5], [130, 2.5], [140, 3.75], [150, 5.25], [160, 7], [170, 9], [180, 11]];
+  if (sum <= P[0][0]) return 0;
+  for (let i = 1; i < P.length; i++) if (sum <= P[i][0]) return P[i - 1][1] + ((sum - P[i - 1][0]) / 10) * (P[i][1] - P[i - 1][1]);
+  return 12;
+}
+function weatherText(w, long = false) {
+  if (!w || w.tempC == null) return null;
+  const n = (x) => String(Math.round(x));
+  const parts = [`${n(w.tempC)} °C`];
+  if (w.feelsC != null && Math.abs(w.feelsC - w.tempC) >= 2) parts.push(`sensación ${n(w.feelsC)} °C`);
+  if (w.humidity != null) parts.push(`${w.humidity}% humedad`);
+  if (w.windKmh != null && (long || w.windKmh >= 15)) parts.push(`viento ${w.windKmh} km/h`);
+  if (w.desc) parts.push(w.desc.toLowerCase());
+  return parts.join(" · ") + (long && w.station ? ` (estación ${w.station})` : "");
+}
+
 function planCheck(ses, a, detail) {
   const sec = (d) => `${Math.round(Math.abs(d) * 60)} s/km`;
   const pc = (p) => { let mm = Math.floor(p), ss = Math.round((p - mm) * 60); if (ss === 60) { mm++; ss = 0; } return `${mm}:${String(ss).padStart(2, "0")}`; };

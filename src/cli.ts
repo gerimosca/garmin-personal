@@ -9,6 +9,7 @@ import { addDays, toDateStr } from "./util/date.js";
 import { parseSteps, type StepSpec } from "./workouts/structured.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
+import { syncRunWeather } from "./sync/syncWeather.js";
 
 const [, , cmd, ...args] = process.argv;
 
@@ -163,6 +164,13 @@ async function main() {
       const limit = args[0] ? Number(args[0]) : 5;
       const result = await enrichActivityDetails(limit);
       console.log(`Enriched ${result.enriched} activities (mapa/splits/zonas de FC). ${result.stillMissing} faltan.`);
+      break;
+    }
+
+    case "weather": {
+      const limit = args[0] ? Number(args[0]) : 40;
+      const r = await syncRunWeather(limit);
+      console.log(`Weather: ${r.fetched} fetched, ${r.stillMissing} still missing.`);
       break;
     }
 

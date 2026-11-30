@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { getDb } from "../db/db.js";
 import { getCurrentPmc, getPmcRange } from "../analytics/trainingLoad.js";
 import { addDays, toDateStr } from "../util/date.js";
+import { readWeatherFile } from "../sync/syncWeather.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DETAILS_DIR = join(__dirname, "..", "..", "docs", "data", "details");
@@ -196,6 +197,7 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
   const round = (v: number | null, decimals = 1) =>
     v == null ? null : Math.round(v * 10 ** decimals) / 10 ** decimals;
 
+  const weather = readWeatherFile();
   const activities = rows.map((a) => {
     const distanceKm = a.distance_m ? a.distance_m / 1000 : null;
     const durationMin = a.duration_s ? a.duration_s / 60 : null;
@@ -248,6 +250,7 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
         };
       })(),
       hasDetail: existsSync(join(DETAILS_DIR, `${a.id}.json`)),
+      weather: weather[String(a.id)] ?? null,
     };
   });
 
