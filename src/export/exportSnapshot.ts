@@ -97,7 +97,11 @@ const WELLNESS_HISTORY_DAYS = 120;
  * resting HR is left out for that reason (Garmin keeps revising it all day).
  */
 function mergeWellnessHistory(prev: WellnessHistoryRow[], today: string): WellnessHistoryRow[] {
-  const byDate = new Map(prev.map((r) => [r.date, { ...r }]));
+  // A night with a duration but no sleep score is Garmin's default bedtime
+  // window on a night without the watch (see syncWellness) — not real sleep.
+  // This also cleans rows already carried in older snapshots.
+  const real = (r: WellnessHistoryRow) => (r.sleep_score == null ? { ...r, sleep_duration_s: null } : { ...r });
+  const byDate = new Map(prev.map((r) => [r.date, real(r)]));
   const rows = getDb()
     .prepare(
       `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr
@@ -106,7 +110,7 @@ function mergeWellnessHistory(prev: WellnessHistoryRow[], today: string): Wellne
     .all() as unknown as WellnessHistoryRow[];
   for (const r of rows) {
     const cur = byDate.get(r.date) ?? { date: r.date, sleep_duration_s: null, sleep_score: null, hrv: null, resting_hr: null };
-    cur.sleep_duration_s = r.sleep_duration_s ?? cur.sleep_duration_s;
+    if (r.sleep_score != null) cur.sleep_duration_s = r.sleep_duration_s ?? cur.sleep_duration_s;
     cur.sleep_score = r.sleep_score ?? cur.sleep_score;
     cur.hrv = r.hrv ?? cur.hrv;
     cur.resting_hr = r.date === today ? cur.resting_hr : (r.resting_hr ?? cur.resting_hr);

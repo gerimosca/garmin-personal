@@ -59,12 +59,24 @@ async function fetchDay(gc: Awaited<ReturnType<typeof getGarminClient>>, date: s
     const sleep = await gc.getSleepData(d);
     raw.sleep = sleep;
     const dto = sleep.dailySleepDTO;
-    result.sleepDurationS = dto?.sleepTimeSeconds ?? null;
-    result.sleepDeepS = dto?.deepSleepSeconds ?? null;
-    result.sleepLightS = dto?.lightSleepSeconds ?? null;
-    result.sleepRemS = dto?.remSleepSeconds ?? null;
-    result.sleepAwakeS = dto?.awakeSleepSeconds ?? null;
-    result.sleepScore = dto?.sleepScores?.overall?.value ?? null;
+    // On nights without a watch, Garmin still files a "sleep" built from the
+    // usual bedtime window: ~11 h, 100% deep, no light/REM, no score, and not
+    // flagged as from the device. Only nights the watch actually measured count.
+    const measured =
+      dto != null &&
+      ((dto as { sleepFromDevice?: boolean }).sleepFromDevice === true ||
+        dto.sleepScores?.overall?.value != null ||
+        (dto.lightSleepSeconds ?? 0) + (dto.remSleepSeconds ?? 0) > 0);
+    if (measured) {
+      result.sleepDurationS = dto?.sleepTimeSeconds ?? null;
+      result.sleepDeepS = dto?.deepSleepSeconds ?? null;
+      result.sleepLightS = dto?.lightSleepSeconds ?? null;
+      result.sleepRemS = dto?.remSleepSeconds ?? null;
+      result.sleepAwakeS = dto?.awakeSleepSeconds ?? null;
+      result.sleepScore = dto?.sleepScores?.overall?.value ?? null;
+    } else if (dto?.sleepTimeSeconds) {
+      raw.sleepIgnored = "not measured by the watch (default bedtime window)";
+    }
     result.hrvAvg = sleep.avgOvernightHrv ?? null;
     result.hrvStatus = sleep.hrvStatus ?? null;
     if (sleep.restingHeartRate) result.restingHr = sleep.restingHeartRate;
