@@ -1050,6 +1050,7 @@ async function main() {
     const res = await fetch("./data/snapshot.json", { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     data = await res.json();
+    var fromCache = !!res.headers.get("x-sw-cache");
   } catch (err) {
     document.getElementById("loadingMsg").hidden = true;
     document.getElementById("errorMsg").hidden = false;
@@ -1064,6 +1065,8 @@ async function main() {
   document.getElementById("loadingMsg").hidden = true;
   document.getElementById("page").hidden = false;
   render(data, goals);
+  // Served by the service worker because the network failed or was too slow.
+  if (fromCache) setSyncStatus("Sin conexión: mostrando la última sincronización guardada.", true);
 }
 
 function render(DATA, GOALS) {
@@ -3568,6 +3571,11 @@ document.getElementById("syncTokenForm").addEventListener("submit", (e) => {
 });
 
 main();
+
+// Offline support (see sw.js). Only on https / localhost, never fatal.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("sw", e)); });
+}
 </script>
 </body>
 </html>
