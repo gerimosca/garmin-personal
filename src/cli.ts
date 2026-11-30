@@ -4,7 +4,7 @@ import { getGarminClient, rawGet } from "./garmin/client.js";
 import { getCurrentPmc } from "./analytics/trainingLoad.js";
 import { getAllTrends } from "./analytics/trends.js";
 import { getDb, closeDb } from "./db/db.js";
-import { inspectWorkout } from "./workouts/push.js";
+import { inspectWorkout, pushRunningWorkout, listScheduledWorkouts } from "./workouts/push.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 
@@ -109,6 +109,42 @@ async function main() {
       break;
     }
 
+    case "push-workout": {
+      // Called by .github/workflows/push-workout.yml (the PWA's "Enviar al
+      // reloj" button). Inputs arrive as env vars — never interpolated into a
+      // shell — and are validated here before anything touches Garmin.
+      const name = (process.env.WK_NAME ?? args[0] ?? "").trim();
+      const distanceMeters = Math.round(Number(process.env.WK_DISTANCE_M ?? args[1]));
+      const date = (process.env.WK_DATE ?? args[2] ?? "").trim();
+      const description = (process.env.WK_DESC ?? args[3] ?? "").trim();
+      const problems: string[] = [];
+      if (!name || name.length > 60) problems.push("name must be 1–60 chars");
+      if (!Number.isFinite(distanceMeters) || distanceMeters < 500 || distanceMeters > 50000) problems.push("distance must be 500–50000 m");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T12:00:00Z"))) problems.push("date must be YYYY-MM-DD");
+      else {
+        const days = (Date.parse(date + "T12:00:00Z") - Date.now()) / 86400000;
+        if (days < -2 || days > 21) problems.push("date must be within the next 3 weeks");
+      }
+      if (description.length > 1000) problems.push("description too long");
+      if (problems.length) {
+        console.error("Invalid workout: " + problems.join("; "));
+        process.exit(1);
+      }
+      // Pressing the button twice (or from two devices) must not create two copies.
+      try {
+        const scheduled = JSON.stringify(await listScheduledWorkouts(date, date));
+        if (scheduled.includes(JSON.stringify(name).slice(1, -1))) {
+          console.log(`Already scheduled on ${date}: "${name}" — nothing to do.`);
+          break;
+        }
+      } catch (err) {
+        console.warn("Could not check existing schedule, pushing anyway:", (err as Error).message);
+      }
+      const res = await pushRunningWorkout({ name, distanceMeters, description, date });
+      console.log(`Scheduled "${name}" (${distanceMeters} m) on ${res.scheduledDate} — workout ${res.workoutId}.`);
+      break;
+    }
+
     case "export": {
       const snapshot = buildSnapshot();
       console.log(JSON.stringify(snapshot, null, 2));
@@ -170,7 +206,7 @@ async function main() {
 
     default:
       console.log(
-        `Usage: tsx src/cli.ts <login|sync [days]|status|export|export-pages|backfill-location|inspect-workout <id>>`,
+        `Usage: tsx src/cli.ts <login|sync [days]|status|export|export-pages|backfill-location|inspect-workout <id>|push-workout <name> <meters> <YYYY-MM-DD> [description]>`,
       );
   }
 

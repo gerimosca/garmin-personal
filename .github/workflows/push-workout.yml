@@ -1,0 +1,67 @@
+name: Push workout to watch
+
+# Triggered by the PWA's "Enviar al reloj" button (workflow_dispatch with the
+# same fine-grained token as "Sincronizar ahora"). Creates a distance-goal
+# running workout in Garmin Connect and schedules it on the given date; the
+# Forerunner picks it up on its next sync with the phone.
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Workout name (shown on the watch)"
+        required: true
+        type: string
+      distance_m:
+        description: "Distance in meters"
+        required: true
+        type: string
+      date:
+        description: "Date to schedule it on (YYYY-MM-DD)"
+        required: true
+        type: string
+      description:
+        description: "How to run it"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read # never commits; only talks to Garmin
+
+concurrency:
+  group: garmin-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Restore Garmin session cache
+        uses: actions/cache@v4
+        with:
+          path: data/tokens
+          key: garmin-tokens-${{ github.run_id }}
+          restore-keys: |
+            garmin-tokens-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create and schedule the workout
+        env:
+          GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          GARMIN_DOMAIN: ${{ vars.GARMIN_DOMAIN }}
+          # Inputs go through env vars, never straight into the script, and
+          # src/cli.ts validates them before anything reaches Garmin.
+          WK_NAME: ${{ inputs.name }}
+          WK_DISTANCE_M: ${{ inputs.distance_m }}
+          WK_DATE: ${{ inputs.date }}
+          WK_DESC: ${{ inputs.description }}
+        run: npx tsx src/cli.ts push-workout

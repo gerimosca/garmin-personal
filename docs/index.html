@@ -467,6 +467,42 @@
   .tabbar button.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 22%, var(--surface)); }
   .tab-off { display: none !important; }
 
+  /* Plan de la semana */
+  .plan-sum { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; }
+  .plan-sum .progress-track { grid-column: 1 / -1; }
+  .plan-total .mono { font-size: 1.7rem; font-weight: 700; }
+  .plan-total small { color: var(--ink-muted); font-size: .85rem; }
+  .plan-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .8rem; color: var(--ink-muted); }
+  .plan-list { display: flex; flex-direction: column; gap: 8px; }
+  .plan-row {
+    display: grid; grid-template-columns: 3.4em minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px;
+    border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--tone);
+  }
+  .plan-row.today { background: color-mix(in srgb, var(--tone) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--tone) 45%, var(--border)); border-left-color: var(--tone); }
+  .plan-row.done { opacity: .72; }
+  .plan-day { display: flex; flex-direction: column; line-height: 1.15; }
+  .plan-day b { font-size: .9rem; } .plan-day small { font-size: .7rem; color: var(--ink-faint); font-family: var(--font-mono); }
+  .plan-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .plan-kind { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--tone); }
+  .plan-body p { margin: 2px 0 0; font-size: .8rem; color: var(--ink-muted); line-height: 1.4; }
+  .plan-flag { font-size: .66rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 20%, transparent); color: var(--tone); }
+  .plan-flag.miss { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+  .plan-ok { font-size: .78rem; font-weight: 600; color: var(--good); white-space: nowrap; }
+  .send-btn {
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 600;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 50%, var(--border));
+    background: color-mix(in srgb, var(--tone, var(--accent)) 12%, var(--surface)); color: var(--ink);
+  }
+  .send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--tone, var(--accent)) 22%, var(--surface)); }
+  .send-btn:disabled { opacity: .7; cursor: progress; }
+  .send-ok { font-size: .78rem; font-weight: 600; color: var(--good); white-space: nowrap; }
+  .send-err { display: block; font-size: .72rem; color: var(--critical); margin-top: 4px; white-space: normal; }
+  .send-host { margin-top: 8px; --tone: var(--t-teal); }
+  @media (max-width: 640px) {
+    .plan-row { grid-template-columns: 3em minmax(0, 1fr); gap: 8px 10px; }
+    .plan-act { grid-column: 2; }
+  }
+
   /* Folded deep-dive inside a card */
   .more-block { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
   .more-block > summary {
@@ -747,9 +783,20 @@
       <div class="today-block suggest">
         <span class="t-label">¿Qué entrenar hoy?</span>
         <span class="t-sub" id="todaySuggestion" style="font-size:.92rem; color:var(--ink);"></span>
+        <div class="send-host" id="todaySendHost" hidden></div>
       </div>
     </div>
     <div class="wellness-grid" id="todayWellnessGrid" hidden></div>
+  </section>
+
+  <section class="card tone-teal" id="sec-plan">
+    <div class="card-head">
+      <h2 data-icon="▤">Plan de la semana</h2>
+      <span class="hint" id="planHint"></span>
+    </div>
+    <div class="plan-sum" id="planSum"></div>
+    <div class="plan-list" id="planList"></div>
+    <p class="caption" id="planCaption"></p>
   </section>
 
   <section class="card tone-violet" id="sec-bienestar">
@@ -2199,23 +2246,151 @@ function render(DATA, GOALS) {
   const shortSleep = wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
   const isWeekend = [0, 6].includes(new Date().getDay());
   const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
+  // ---------- Plan de la semana: base, 3 salidas (suave · calidad · larga) ----------
+  // Volume: +10% over your recent weekly km (the larger of the last-4-weeks
+  // and last-2-weeks averages, so a comeback counts), at most +3 km/week, and
+  // every 4th week 20% lighter to absorb the load. The long run grows at most
+  // 1.5 km over your longest run of the last 4 weeks. It's computed from the
+  // weeks BEFORE this Monday, so it stays fixed while you run it.
+  const DAY_MS = 864e5;
+  const DOW_LONG = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+  const DOW_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  const dayIdxOf = (iso) => (new Date(iso.slice(0, 10) + "T12:00:00").getDay() + 6) % 7;
+  const wsMs = weekStart.getTime();
+  const kmOf = (l) => l.reduce((s, a) => s + (a.distanceKm || 0), 0);
+  const inRange = (from, to) => activities.filter((a) => { const t = new Date(a.date.slice(0, 10) + "T12:00:00").getTime(); return t >= from && t < to; });
+  const prev4 = inRange(wsMs - 28 * DAY_MS, wsMs), prev2 = inRange(wsMs - 14 * DAY_MS, wsMs);
+  const baseKm = Math.max(kmOf(prev4) / 4, kmOf(prev2) / 2);
+  const weekNo = Math.round(wsMs / (7 * DAY_MS));
+  const lighter = weekNo % 4 === 3 && baseKm >= 10;
+  const half = (x) => Math.round(x * 2) / 2;
+  const fmtKm = (x) => String(half(x)).replace(".", ",");
+  let planKm = lighter ? Math.max(9, baseKm * 0.8) : Math.max(9, Math.min(baseKm * 1.1, baseKm + 3));
+  const longest4 = Math.max(0, ...prev4.map((a) => a.distanceKm || 0));
+  const wantLong = planKm * 0.4;
+  const longKm = half(Math.max(4, lighter ? Math.min(wantLong, longest4 || wantLong)
+    : longest4 > 0 ? Math.min(Math.max(wantLong, longest4 + 0.5), longest4 + 1.5) : wantLong));
+  const restKm = planKm - longKm;
+  const qualKm = half(Math.max(3, restKm * 0.5));
+  const easyKm = half(Math.max(3, restKm - qualKm));
+  const habit = easyPace || 6;
+  const pc = (p) => fmtPace(p).replace("/km", "");
+  const QUALITY = [
+    { kind: "Fartlek", short: "Fartlek 6x1'", how: `10' suaves + 6 × 1' rápido (≈${pc(habit - 0.5)}/km) con 2' de trote entre cada uno + el resto suave.` },
+    { kind: "Progresivo", short: "Progresivo", how: `Arrancá suave y en el último tercio subí a ritmo firme (≈${pc(habit - 0.25)}/km), sin llegar al máximo.` },
+    { kind: "Cuestas", short: "Cuestas 6x45\"", how: `10' suaves + 6 × 45" en subida a buen ritmo, bajando al trote + el resto suave. Fuerza y técnica.` },
+    { kind: "Rectas", short: "Suave + rectas", how: `Todo suave y al final 6 × 20" rápidos y relajados, con 1' caminando entre cada uno.` },
+  ];
+  const q = QUALITY[lighter ? 3 : (((weekNo % 4) + 4) % 4) % 3]; // rotates fartlek → progresivo → cuestas; rectas on light weeks
+  const weekendCount = (d) => activities.filter((a) => dayIdxOf(a.date) === d).length;
+  const longDay = weekendCount(5) > weekendCount(6) ? 5 : 6;
+  const easyHow = `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
+  const plan = [
+    { key: "easy", day: 1, kind: "Suave", tone: "teal", km: easyKm, name: `Suave ${fmtKm(easyKm)} km`, how: easyHow },
+    { key: "qual", day: 3, kind: q.kind, tone: "coral", km: qualKm, name: `${q.short} · ${fmtKm(qualKm)} km`, how: q.how },
+    { key: "long", day: longDay, kind: "Larga", tone: "violet", km: longKm, name: `Larga ${fmtKm(longKm)} km`,
+      how: `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.` },
+  ];
+  const planTotal = plan.reduce((s, x) => s + x.km, 0);
+
+  // Match this week's runs to sessions: a long-enough run counts as the long
+  // one; otherwise the same day's session, else the earliest one still pending.
+  {
+    const pend = new Set(plan);
+    for (const a of [...thisWeekActs].sort((x, y) => x.date.localeCompare(y.date))) {
+      if (!pend.size) break;
+      const d = dayIdxOf(a.date), lg = plan[2];
+      let pick = pend.has(lg) && a.distanceKm >= lg.km * 0.85 ? lg : [...pend].find((s) => s.day === d);
+      if (!pick) pick = [...pend].filter((s) => s !== lg || pend.size === 1).sort((x, y) => x.day - y.day)[0] || [...pend][0];
+      pick.done = a;
+      pend.delete(pick);
+    }
+  }
+  const tIdx = (now.getDay() + 6) % 7;
+  const pendingS = plan.filter((s) => !s.done).sort((a, b) => a.day - b.day);
+  const dateOfDay = (d) => { const x = new Date(weekStart); x.setDate(x.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  let todaySession = null;
+  if (!ranToday) {
+    todaySession = pendingS.find((s) => s.day === tIdx) || null;
+    const overdue = pendingS.find((s) => s.day < tIdx);
+    if (!todaySession && overdue && (pendingS.length >= 7 - tIdx || loadOnDay(1) === 0)) todaySession = overdue;
+  }
+
   let suggestion;
+  let sendable = null; // { name, km, how, date }
   if (daysSince == null) {
     suggestion = "Todavía no hay carreras registradas.";
   } else if (ranToday) {
     suggestion = "Ya corriste hoy — el resto del día, descanso y buena hidratación.";
   } else if (score < 50) {
-    suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave.";
-  } else if (score < 75 || hardYesterday || shortSleep) {
-    suggestion = `${shortSleep && score >= 75 ? "Dormiste poco: hoy sin intensidad. " : ""}Trote suave de ${kmR(typicalKm * 0.8)} km${easyPace ? `, más lento que tu ritmo habitual (≈${fmtPace(easyPace + 0.5)} o más)` : ""}. Tenés que poder hablar mientras corrés.`;
-  } else if (daysSince >= 5) {
-    suggestion = `Hace ${daysSince} días que no corrés — volvé con ${kmR(typicalKm)} km suaves antes de meter intensidad.`;
-  } else if (isWeekend && !longThisWeek) {
-    suggestion = `Buen día para la tirada larga: ${kmR(typicalKm * 1.4)} km a ritmo cómodo${easyPace ? ` (≈${fmtPace(easyPace + 0.3)})` : ""}.`;
+    suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave. La sesión del plan la pasamos a otro día.";
+  } else if (!todaySession) {
+    const next = pendingS.find((s) => s.day > tIdx);
+    suggestion = !pendingS.length ? "Semana cumplida: hiciste las 3 salidas del plan. Hoy, descanso o caminata."
+      : next ? `Hoy toca descanso según el plan. La próxima: el ${DOW_LONG[next.day]}, ${next.kind.toLowerCase()} de ${fmtKm(next.km)} km.`
+      : "Hoy descanso; mañana retomás la sesión pendiente del plan.";
+    // Several days without running: offer moving the next session up to today.
+    if (next && daysSince >= 3 && next.day - tIdx >= 1) {
+      suggestion += ` Si hoy tenés ganas, podés adelantarla${next.key === "qual" ? " (en versión suave)" : ""}.`;
+      sendable = next.key === "qual" ? { name: `Suave ${fmtKm(next.km)} km`, km: next.km, how: easyHow, date: todayStr } : { name: next.name, km: next.km, how: next.how, date: todayStr };
+    }
   } else {
-    suggestion = `Buen día para calidad: 10 min suaves + 6 × 1 min rápido con 2 min de trote entre cada uno + 10 min suaves (≈${kmR(typicalKm)} km en total).`;
+    const s = todaySession;
+    const tired = score < 75 || hardYesterday || shortSleep;
+    if (s.key === "qual" && (tired || daysSince >= 5)) {
+      const why = daysSince >= 5 ? `Hace ${daysSince} días que no corrés` : shortSleep ? "Dormiste poco" : hardYesterday ? "Ayer fue exigente" : "Tu recuperación no está al 100%";
+      suggestion = `${why}: hoy hacé la sesión suave (${fmtKm(s.km)} km). ${easyHow} La calidad la dejamos para la próxima.`;
+      sendable = { name: `Suave ${fmtKm(s.km)} km`, km: s.km, how: easyHow };
+    } else if (s.key === "long" && (tired || daysSince >= 5)) {
+      const km = half(Math.max(3, s.km * 0.75));
+      suggestion = `Larga recortada: ${fmtKm(km)} km suaves (tu recuperación no está al 100%). ${easyHow}`;
+      sendable = { name: `Larga suave ${fmtKm(km)} km`, km, how: easyHow };
+    } else {
+      suggestion = `${s.kind}: ${fmtKm(s.km)} km. ${s.how}`;
+      sendable = { name: s.name, km: s.km, how: s.how };
+    }
+    if (shortSleep && s.key !== "qual") suggestion = "Dormiste poco: sin intensidad. " + suggestion;
+    sendable.date = todayStr;
   }
   document.getElementById("todaySuggestion").textContent = suggestion;
+  const todaySendHost = document.getElementById("todaySendHost");
+  todaySendHost.innerHTML = sendable ? sendButtonHtml(sendable, "today") : "";
+  todaySendHost.hidden = !sendable;
+
+  // Plan card
+  {
+    const fmtD = (iso) => { const [, m, d] = iso.split("-"); return `${+d}/${+m}`; };
+    document.getElementById("planHint").textContent = `semana del ${fmtD(dateOfDay(0))} al ${fmtD(dateOfDay(6))}`;
+    const doneKm = plan.filter((s) => s.done).reduce((t, s) => t + (s.done.distanceKm || 0), 0);
+    document.getElementById("planSum").innerHTML = `
+      <div class="plan-total"><span class="mono">${fmtKm(doneKm)}</span><small> / ${fmtKm(planTotal)} km</small></div>
+      <div class="plan-meta">
+        <span class="pill ${lighter ? "warning" : "good"}">${lighter ? "semana liviana" : "semana de progresión"}</span>
+        <span>${plan.filter((s) => s.done).length} de 3 salidas · tu base reciente: ${fmtKm(baseKm)} km/semana</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, (doneKm / planTotal) * 100).toFixed(0)}%"></div></div>`;
+    document.getElementById("planList").innerHTML = plan.slice().sort((a, b) => a.day - b.day).map((s) => {
+      const state = s.done ? "done" : s === todaySession ? "today" : s.day < tIdx ? "missed" : "next";
+      const date = s.day < tIdx ? todayStr : dateOfDay(s.day);
+      const right = s.done
+        ? `<span class="plan-ok">✓ ${fmtKm(s.done.distanceKm)} km · ${DOW_SHORT[dayIdxOf(s.done.date)].toLowerCase()}</span>`
+        : sendButtonHtml({ name: s.name, km: s.km, how: s.how, date }, s.key);
+      const tag = state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
+      return `<div class="plan-row ${state}" style="--tone:var(--t-${s.tone})">
+        <div class="plan-day"><b>${DOW_SHORT[s.day]}</b><small>${fmtD(dateOfDay(s.day))}</small></div>
+        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p></div>
+        <div class="plan-act">${right}</div>
+      </div>`;
+    }).join("");
+    document.getElementById("planCaption").textContent =
+      `Plan de base para volver a la constancia: 3 salidas por semana (suave, calidad y larga). Cada semana sube ≈10% sobre lo que venís corriendo, y 1 de cada 4 es más liviana para asimilar. ` +
+      `Si corrés otro día, la salida se cuenta igual. "Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el 265 en "Entrenamientos" cuando sincroniza con el teléfono.`;
+  }
+  document.getElementById("page").addEventListener("click", (e) => {
+    const b = e.target.closest("button.send-btn");
+    if (!b || b.disabled) return;
+    sendWorkout(JSON.parse(decodeURIComponent(b.dataset.w)), b);
+  });
 
   const wToday = DATA.wellness.today;
   const todayTiles = [
@@ -3456,7 +3631,7 @@ function render(DATA, GOALS) {
 // ---------- Tabs: one topic on screen at a time ----------
 (function () {
   const TABS = {
-    hoy: ["sec-hoy", "sec-bienestar"],
+    hoy: ["sec-hoy", "sec-plan", "sec-bienestar"],
     progreso: ["sec-summary", "sec-goals", "sec-records", "improveCard", "sec-predict"],
     carreras: ["sec-history", "activityDetailCard"],
     analisis: ["sec-report", "sec-trends", "sec-load", "sec-evo"],
@@ -3556,6 +3731,59 @@ async function runSync() {
     setSyncStatus(err.message, true);
   } finally {
     btn.disabled = false;
+  }
+}
+
+// ---------- "Enviar al reloj" ----------
+// Dispatches push-workout.yml (same token as the sync) and waits for it. The
+// workflow creates the workout in Garmin Connect and schedules it on that date.
+const SENT_KEY = "garminSentWorkouts";
+function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
+function sentId(w) { return w.date + "|" + w.name; }
+function sendButtonHtml(w) {
+  if (sentMap()[sentId(w)]) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
+  return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Enviar al reloj</button>`;
+}
+async function sendWorkout(w, btn) {
+  const token = getSyncToken();
+  if (!token) {
+    document.getElementById("syncTokenForm").hidden = false;
+    setSyncStatus("Pegá el token (el mismo de Sincronizar) para poder enviar al reloj.");
+    window.scrollTo(0, 0);
+    return;
+  }
+  const host = btn.parentElement;
+  host.querySelector(".send-err")?.remove();
+  btn.disabled = true;
+  btn.textContent = "Enviando…";
+  try {
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    const d = await gh("/actions/workflows/push-workout.yml/dispatches", token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round(w.km * 1000)), date: w.date, description: `${w.how} (Plan Bitácora)` } }),
+    });
+    if (d.status === 401) { setSyncToken(null); throw new Error("El token venció o no es válido: pegá uno nuevo arriba."); }
+    if (d.status === 403 || d.status === 404) throw new Error("GitHub no dejó lanzar el envío (¿el token tiene permiso de Actions?).");
+    if (!d.ok) throw new Error(`GitHub respondió ${d.status}`);
+    const deadline = Date.now() + 4 * 60_000;
+    let run = null;
+    while (Date.now() < deadline) {
+      await sleep(5000);
+      const r = await gh(`/actions/workflows/push-workout.yml/runs?event=workflow_dispatch&per_page=1&created=${encodeURIComponent(">=" + startedAt)}`, token);
+      if (r.ok) run = (await r.json()).workflow_runs?.[0] || null;
+      if (run && run.status === "completed") break;
+      btn.textContent = run ? "Creando en Garmin…" : "Esperando a GitHub…";
+    }
+    if (!run || run.status !== "completed") throw new Error("Está tardando más de lo normal; fijate en Garmin Connect en unos minutos.");
+    if (run.conclusion !== "success") throw new Error("Falló en GitHub Actions (pestaña Actions → Push workout).");
+    const m = sentMap(); m[sentId(w)] = Date.now();
+    try { localStorage.setItem(SENT_KEY, JSON.stringify(m)); } catch {}
+    btn.outerHTML = `<span class="send-ok">⌚ En el reloj ✓ <small>(sincronizá el 265)</small></span>`;
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = "⌚ Reintentar";
+    host.insertAdjacentHTML("beforeend", `<span class="send-err">${err.message}</span>`);
   }
 }
 
