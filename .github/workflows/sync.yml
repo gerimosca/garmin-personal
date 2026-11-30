@@ -9,7 +9,17 @@ on:
     # scheduled workflows auto-disabled, so keep the repo at least
     # occasionally touched (Actions commits count).
     - cron: "17 * * * *"
-  workflow_dispatch: {} # lets you trigger an immediate sync from the Actions tab
+  # Manual runs: the Actions tab or the PWA button (always commit). GitHub
+  # often delays or skips the cron above on small repos, so an external
+  # scheduler (cron-job.org) also dispatches this hourly with scheduled=true,
+  # which makes it behave like the cron: commit only when something changed.
+  workflow_dispatch:
+    inputs:
+      scheduled:
+        description: "Behave like the hourly cron (commit only on real changes)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write # the job commits the refreshed snapshot back to the repo
@@ -71,6 +81,7 @@ jobs:
       - name: Commit updated snapshot (only if something real changed)
         env:
           EVENT_NAME: ${{ github.event_name }}
+          AS_SCHEDULED: ${{ inputs.scheduled }}
         run: |
           git config user.name "garmin-sync-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -94,7 +105,7 @@ jobs:
           # button) always commits: whoever pressed it wants to see the
           # current body battery / stress / steps right now, which are
           # exactly the fields the hourly rule above ignores.
-          if [ "$EVENT_NAME" != "workflow_dispatch" ] && [ "$OLD" = "$NEW" ] && [ "$NEW_DETAIL_FILES" -eq 0 ]; then
+          if { [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$AS_SCHEDULED" = "true" ]; } && [ "$OLD" = "$NEW" ] && [ "$NEW_DETAIL_FILES" -eq 0 ]; then
             echo "No meaningful change (only the sync timestamp moved) — skipping commit."
           else
             git add docs/data/snapshot.json
