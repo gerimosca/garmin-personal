@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T03:32:08.829Z",
+  "generatedAt": "2026-11-30T06:19:01.810Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 580.1,
@@ -3880,7 +3880,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665449100,
@@ -3913,7 +3913,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665339063,
@@ -3946,7 +3946,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13434244539,
@@ -3979,7 +3979,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13420979599,
@@ -4012,7 +4012,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13413863604,
@@ -4045,7 +4045,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13413861028,
@@ -4078,7 +4078,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13413858381,
@@ -4111,7 +4111,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13413855201,
@@ -6922,12 +6922,12 @@
   "wellness": {
     "today": {
       "date": "2026-11-30",
-      "steps": 76,
+      "steps": 136,
       "resting_hr": 44,
-      "stress_avg": 10,
-      "body_battery_high": 76,
+      "stress_avg": 11,
+      "body_battery_high": 97,
       "body_battery_low": 70,
-      "respiration_avg": 12
+      "respiration_avg": 13
     },
     "hasMeaningfulHistory": false,
     "daysWithAnyWellnessSignal": 2
