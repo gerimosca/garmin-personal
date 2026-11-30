@@ -499,6 +499,11 @@
   .send-err { display: block; font-size: .72rem; color: var(--critical); margin-top: 4px; white-space: normal; }
   .send-host { margin-top: 8px; --tone: var(--t-teal); }
   .plan-row.editing .plan-act { grid-column: 1 / -1; }
+  .garmin-cal { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--border); padding-top: 12px; }
+  .garmin-cal ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .garmin-cal li { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) auto; gap: 8px; font-size: .84rem; align-items: baseline; }
+  .garmin-cal .gc-d { color: var(--ink-faint); font-family: var(--font-mono); font-size: .76rem; }
+  .garmin-cal .gc-m { color: var(--ink-muted); font-size: .76rem; white-space: nowrap; }
   .wk-form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); width: 100%; box-sizing: border-box; }
   .wk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .wk-f { display: flex; flex-direction: column; gap: 3px; font-size: .72rem; font-weight: 600; color: var(--ink-muted); min-width: 0; }
@@ -810,6 +815,7 @@
     </div>
     <div class="plan-sum" id="planSum"></div>
     <div class="plan-list" id="planList"></div>
+    <div class="garmin-cal" id="garminCal" hidden></div>
     <p class="caption" id="planCaption"></p>
   </section>
 
@@ -1131,6 +1137,9 @@ async function main() {
 }
 
 function render(DATA, GOALS) {
+  // Garmin calendar workouts (null on snapshots made before this existed).
+  GARMIN_SCHED = Array.isArray(DATA.scheduledWorkouts) ? DATA.scheduledWorkouts : null;
+  SNAPSHOT_AT = Date.parse(DATA.generatedAt) || 0;
   const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
   const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit" });
   const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -2396,6 +2405,17 @@ function render(DATA, GOALS) {
         <div class="plan-act">${right}</div>
       </div>`;
     }).join("");
+    {
+      const box = document.getElementById("garminCal");
+      if (GARMIN_SCHED) {
+        const up = GARMIN_SCHED.filter((x) => x.date >= todayStr).slice(0, 8);
+        const fmtW = (x) => [x.distanceM ? `${fmtKm(x.distanceM / 1000)} km` : null, x.durationS ? `${Math.round(x.durationS / 60)} min` : null].filter(Boolean).join(" · ");
+        box.innerHTML = `<div class="tips-h">En tu calendario de Garmin</div>` + (up.length
+          ? `<ul>${up.map((x) => { const d = new Date(x.date + "T12:00:00"); return `<li><span class="gc-d">${DOW_SHORT[(d.getDay() + 6) % 7]} ${fmtD(x.date)}</span><b>${escAttr(x.title)}</b><span class="gc-m">${fmtW(x)}</span></li>`; }).join("")}</ul>`
+          : `<p class="caption">No tenés entrenamientos agendados en Garmin Connect para las próximas 4 semanas.</p>`);
+        box.hidden = false;
+      } else box.hidden = true;
+    }
     document.getElementById("planCaption").textContent =
       `Plan de base para volver a la constancia: 3 salidas por semana (suave, calidad y larga). Cada semana sube ≈10% sobre lo que venís corriendo, y 1 de cada 4 es más liviana para asimilar. ` +
       `Si corrés otro día, la salida se cuenta igual. "Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el 265 en "Entrenamientos" cuando sincroniza con el teléfono.`;
@@ -3760,10 +3780,18 @@ async function runSync() {
 // Dispatches push-workout.yml (same token as the sync) and waits for it. The
 // workflow creates the workout in Garmin Connect and schedules it on that date.
 const SENT_KEY = "garminSentWorkouts";
+let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
+let SNAPSHOT_AT = 0;
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
 function sendButtonHtml(w) {
-  if (sentMap()[sentId(w)]) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
+  // Source of truth: what the last sync saw on the Garmin calendar that day.
+  const onCal = GARMIN_SCHED && GARMIN_SCHED.find((x) => x.date === w.date);
+  if (onCal) return `<span class="send-ok">⌚ Agendado en Garmin<small>${escAttr(onCal.title)}</small></span>`;
+  // Sent from this device but not synced yet. If a sync newer than the send
+  // doesn't show it, it was deleted in Garmin Connect: offer the button again.
+  const sentAt = sentMap()[sentId(w)];
+  if (sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
   return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Enviar al reloj</button>`;
 }
 // Editor: everything the watch gets can be changed before sending.

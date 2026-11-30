@@ -4,7 +4,8 @@ import { getGarminClient, rawGet } from "./garmin/client.js";
 import { getCurrentPmc } from "./analytics/trainingLoad.js";
 import { getAllTrends } from "./analytics/trends.js";
 import { getDb, closeDb } from "./db/db.js";
-import { inspectWorkout, pushRunningWorkout, listScheduledWorkouts } from "./workouts/push.js";
+import { inspectWorkout, pushRunningWorkout, listCalendarWorkouts } from "./workouts/push.js";
+import { addDays, toDateStr } from "./util/date.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 
@@ -132,8 +133,8 @@ async function main() {
       }
       // Pressing the button twice (or from two devices) must not create two copies.
       try {
-        const scheduled = JSON.stringify(await listScheduledWorkouts(date, date));
-        if (scheduled.includes(JSON.stringify(name).slice(1, -1))) {
+        const scheduled = await listCalendarWorkouts(date, date);
+        if (scheduled.some((w) => w.title.trim() === name)) {
           console.log(`Already scheduled on ${date}: "${name}" — nothing to do.`);
           break;
         }
@@ -175,7 +176,17 @@ async function main() {
           prevHistory = [];
         }
       }
-      const snapshot = buildSnapshot(prevHistory);
+      // Workouts on the Garmin calendar, last week to 4 weeks ahead. If Garmin
+      // doesn't answer, keep the last published list instead of blanking it.
+      let prevSnapshot: Record<string, unknown> = {};
+      try { prevSnapshot = existsSync(outPath) ? JSON.parse(readFileSync(outPath, "utf8")) : {}; } catch { prevSnapshot = {}; }
+      let scheduledWorkouts: unknown = prevSnapshot.scheduledWorkouts ?? null;
+      try {
+        scheduledWorkouts = await listCalendarWorkouts(toDateStr(addDays(new Date(), -7)), toDateStr(addDays(new Date(), 28)));
+      } catch (err) {
+        console.warn("Could not read the Garmin calendar, keeping the previous list:", (err as Error).message);
+      }
+      const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts };
       writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
       console.log(`Wrote ${outPath}`);
       break;

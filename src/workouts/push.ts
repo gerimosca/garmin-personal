@@ -35,6 +35,51 @@ export async function pushRunningWorkout(opts: {
   return { workoutId, scheduledDate: opts.date };
 }
 
+export interface CalendarWorkout {
+  date: string; // YYYY-MM-DD
+  title: string;
+  workoutId: number | null;
+  scheduleId: number | null;
+  sport: string | null;
+  distanceM: number | null;
+  durationS: number | null;
+}
+
+/**
+ * Workouts on the Garmin Connect calendar between two dates (inclusive) —
+ * what the watch will offer that day, whether pushed from this app, built by
+ * hand in Garmin Connect, or part of a Garmin Coach plan. Uses the calendar
+ * service (month is 0-based there), the same view Garmin Connect shows.
+ */
+export async function listCalendarWorkouts(start: string, end: string): Promise<CalendarWorkout[]> {
+  const gc = await getGarminClient();
+  const out: CalendarWorkout[] = [];
+  const d = new Date(start.slice(0, 7) + "-01T12:00:00Z");
+  const last = new Date(end.slice(0, 7) + "-01T12:00:00Z");
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  while (d <= last) {
+    const res = await rawGet<{ calendarItems?: Record<string, unknown>[] }>(
+      gc,
+      `/calendar-service/year/${d.getUTCFullYear()}/month/${d.getUTCMonth()}`,
+    );
+    for (const it of res.calendarItems ?? []) {
+      const date = typeof it.date === "string" ? it.date : "";
+      if (it.itemType !== "workout" || date < start || date > end) continue;
+      out.push({
+        date,
+        title: typeof it.title === "string" && it.title ? it.title : "Entrenamiento",
+        workoutId: num(it.workoutId),
+        scheduleId: num(it.id),
+        sport: typeof it.sportTypeKey === "string" ? it.sportTypeKey : null,
+        distanceM: num(it.distance),
+        durationS: num(it.duration),
+      });
+    }
+    d.setUTCMonth(d.getUTCMonth() + 1);
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export async function listWorkouts(limit = 50) {
   const gc = await getGarminClient();
   return gc.getWorkouts(0, limit);
