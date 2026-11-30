@@ -232,6 +232,18 @@
   .progress-fill { height: 100%; border-radius: 6px; background: var(--accent); transition: width .4s; }
   .progress-fill.over { background: var(--good); }
   .streak-row { display: flex; gap: 22px; flex-wrap: wrap; }
+  .year-hist { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; }
+  .year-hist .yh-title { grid-column: 1 / -1; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+  .yh-row { display: contents; font-size: .82rem; }
+  .yh-row > * { font-size: .82rem; }
+  .yh-row .yr { font-family: var(--font-mono); font-weight: 700; color: var(--ink); }
+  .yh-row .progress-track { height: 8px; }
+  .yh-row .yh-val { color: var(--ink-muted); white-space: nowrap; text-align: right; }
+  .yh-row .yh-val b { color: var(--ink); font-family: var(--font-mono); font-weight: 600; }
+  .yh-row .yh-state { font-size: .68rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 6px; }
+  .yh-state.ok { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+  .yh-state.miss { background: color-mix(in srgb, var(--ink-faint) 18%, transparent); color: var(--ink-muted); }
+  .yh-state.cur { background: color-mix(in srgb, var(--t-pink) 18%, transparent); color: var(--t-pink); }
   .streak-tile { display: flex; flex-direction: column; gap: 2px; }
   .streak-tile .big { font-family: var(--font-mono); font-size: 1.9rem; font-weight: 700; color: var(--accent); line-height: 1; }
   .streak-tile .lbl { font-size: .76rem; color: var(--ink-muted); }
@@ -760,6 +772,7 @@
       </div>
     </div>
     <div class="streak-row" id="streakRow"></div>
+    <div class="year-hist" id="yearHist" hidden></div>
     <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
   </section>
 
@@ -1074,7 +1087,8 @@ function render(DATA, GOALS) {
   const kmThisMonth = activities.filter((a) => a.year === curYear && a.month === curMonth).reduce((s, a) => s + (a.distanceKm || 0), 0);
   const kmThisYear = activities.filter((a) => a.year === curYear).reduce((s, a) => s + (a.distanceKm || 0), 0);
   const monthlyGoal = GOALS.monthlyKmGoal || null;
-  const annualGoal = GOALS.annualKmGoal || null;
+  const goalForYear = (y) => (GOALS.annualKmGoals && GOALS.annualKmGoals[y]) || GOALS.annualKmGoal || null;
+  const annualGoal = goalForYear(curYear);
 
   function renderProgress(fillId, labelId, km, goal) {
     const fill = document.getElementById(fillId);
@@ -1092,6 +1106,34 @@ function render(DATA, GOALS) {
   renderProgress("monthlyProgressFill", "monthlyProgressLabel", kmThisMonth, monthlyGoal);
   renderProgress("annualProgressFill", "annualProgressLabel", kmThisYear, annualGoal);
   document.getElementById("goalsHint").textContent = monthlyGoal || annualGoal ? "" : "editá docs/data/goals.json para definir metas";
+
+  // Year by year: each closed year keeps its total and the goal it had (only
+  // years listed in annualKmGoals count as having had one).
+  (function () {
+    const host = document.getElementById("yearHist");
+    const years = [...new Set([curYear, ...activities.map((a) => a.year)])].filter(Boolean).sort().reverse();
+    if (years.length < 1) { host.hidden = true; return; }
+    const rows = years.map((y) => {
+      const list = activities.filter((a) => a.year === y);
+      const km = list.reduce((t, a) => t + (a.distanceKm || 0), 0);
+      const goal = y === curYear ? annualGoal : (GOALS.annualKmGoals && GOALS.annualKmGoals[y]) || null;
+      return { y, km, n: list.length, goal };
+    });
+    const maxKm = Math.max(1, ...rows.map((r) => Math.max(r.km, r.goal || 0)));
+    host.innerHTML = `<span class="yh-title">Año por año</span>` + rows.map((r) => {
+      const ref = r.goal || maxKm;
+      const pct = Math.min(100, (r.km / ref) * 100);
+      const met = r.goal && r.km >= r.goal;
+      const state = r.y === curYear ? `<span class="yh-state cur">en curso</span>`
+        : r.goal ? (met ? `<span class="yh-state ok">✓ cumplida</span>` : `<span class="yh-state miss">${Math.round((r.km / r.goal) * 100)}%</span>`) : "";
+      return `<div class="yh-row">
+        <span class="yr">${r.y}</span>
+        <div class="progress-track"><div class="progress-fill${met ? " over" : ""}" style="width:${pct.toFixed(1)}%"></div></div>
+        <span class="yh-val"><b>${Math.round(r.km)}</b>${r.goal ? " / " + r.goal : ""} km · ${r.n} carr.${state}</span>
+      </div>`;
+    }).join("");
+    host.hidden = false;
+  })();
 
   // Weekly streak: consecutive Monday-based weeks with >=1 activity. Daily
   // streaks don't fit this kind of running pattern (gaps of days between

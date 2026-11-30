@@ -1,5 +1,8 @@
 {
   "monthlyKmGoal": 80,
   "annualKmGoal": 960,
+  "annualKmGoals": {
+    "2026": 960
+  },
   "targetRace": null
 }
