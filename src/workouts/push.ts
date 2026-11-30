@@ -20,7 +20,41 @@ export async function pushRunningWorkout(opts: {
   date: string; // YYYY-MM-DD
 }): Promise<{ workoutId: string; scheduledDate: string }> {
   const gc = await getGarminClient();
-  const created = await gc.addRunningWorkout(opts.name, opts.distanceMeters, opts.description ?? "");
+  // Same shape the library's addRunningWorkout() posts, plus the instructions
+  // as the step's note: the watch shows the step (and its note) during the
+  // run, while the workout description only lives in Garmin Connect.
+  const note = (opts.description ?? "").replace(/\s*\(Plan Bitácora\)\s*$/, "").trim();
+  const workout = {
+    workoutName: opts.name,
+    description: opts.description || opts.name,
+    sportType: { sportTypeId: 1, sportTypeKey: "running" },
+    workoutSegments: [
+      {
+        segmentOrder: 1,
+        sportType: { sportTypeId: 1, sportTypeKey: "running" },
+        workoutSteps: [
+          {
+            type: "ExecutableStepDTO",
+            stepId: null,
+            stepOrder: 1,
+            childStepId: null,
+            description: note ? note.slice(0, 200) : null,
+            stepType: { stepTypeId: 3, stepTypeKey: "interval" },
+            endCondition: { conditionTypeKey: "distance", conditionTypeId: 3 },
+            preferredEndConditionUnit: { unitKey: "kilometer" },
+            endConditionValue: Math.round(opts.distanceMeters),
+            endConditionCompare: null,
+            endConditionZone: null,
+            targetType: { workoutTargetTypeId: 1, workoutTargetTypeKey: "no.target" },
+            targetValueOne: null,
+            targetValueTwo: null,
+            zoneNumber: null,
+          },
+        ],
+      },
+    ],
+  };
+  const created = (await gc.addWorkout(workout as never)) as unknown as { workoutId: number | string };
   const workoutId = String(created.workoutId);
 
   await rawPost(gc, RAW_ENDPOINTS.scheduleWorkout(workoutId), { date: opts.date });
