@@ -126,11 +126,21 @@
   .sync-token input { flex: 1 1 220px; min-width: 0; background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 7px 10px; font-family: var(--font-mono); font-size: .8rem; }
   .sync-token .hint { width: 100%; font-size: .75rem; color: var(--ink-faint); }
 
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); }
-  .stat .label { font-size: .74rem; color: var(--ink-muted); }
-  .stat .value { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 600; letter-spacing: -.01em; }
-  .stat .value small { font-size: .95rem; color: var(--ink-muted); font-weight: 500; }
+  /* Running Summary: the four stats always sit side by side, phones included. */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow); min-width: 0; }
+  .stat .label { font-size: .7rem; color: var(--ink-muted); line-height: 1.25; }
+  .stat .value { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; overflow-wrap: anywhere; }
+  .stat .value small { font-size: .72rem; color: var(--ink-muted); font-weight: 500; }
+  .stat .pill { font-size: .62rem; padding: 1px 6px; }
+  .stat .value small.blk { display: block; }
+  @media (max-width: 640px) {
+    .stats { gap: 5px; }
+    .stat { padding: 8px 7px; border-radius: 8px; }
+    .stat .label { font-size: .6rem; }
+    .stat .value { font-size: .82rem; }
+    .stat .value small { display: block; font-size: .6rem; }
+  }
   .pill { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; width: fit-content; margin-top: 2px; }
   .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .pill.good { background: var(--good-bg); color: var(--good); }
@@ -384,6 +394,60 @@
     <p class="caption" id="wellnessCaption"></p>
   </section>
 
+  <section class="card" id="improveCard">
+    <div class="card-head">
+      <h2>¿Estás mejorando como corredor?</h2>
+      <span class="hint">eficiencia, no volumen</span>
+    </div>
+
+    <h3 style="font-size:.95rem;">Running Efficiency Score</h3>
+    <div class="eff-head">
+      <div class="eff-score">
+        <span class="eff-num mono" id="effScoreNum">—</span>
+        <span class="eff-of">/100</span>
+      </div>
+      <div class="eff-meta">
+        <span id="effScoreLabel"></span>
+        <span class="t-sub" id="effScoreSub"></span>
+      </div>
+    </div>
+    <div class="evo-grid" id="effWindows"></div>
+    <div class="eff-chart" id="effChart"></div>
+    <p class="caption" id="effExplain"></p>
+    <h3 style="font-size:.9rem;">Qué mejoró, qué se mantiene y qué necesita atención</h3>
+    <div class="eff-vars" id="effVars"></div>
+    <p class="caption" id="effMissing"></p>
+
+    <h3 style="font-size:.95rem; margin-top:8px;">Ritmo vs frecuencia cardíaca</h3>
+    <p class="eff-insight" id="phInsight"></p>
+    <div class="range-pills" id="phModePills"></div>
+    <div class="eff-chart" id="phScatter"></div>
+    <div class="eff-legend" id="phLegend"></div>
+    <h3 style="font-size:.9rem;">Ritmo a frecuencia cardíaca fija, en el tiempo</h3>
+    <div class="eff-chart" id="phTrend"></div>
+    <p class="caption" id="phTrendNote"></p>
+    <h3 style="font-size:.9rem;">Entrenamientos de intensidad similar</h3>
+    <div class="eff-table-wrap"><table class="eff-table" id="phBands"></table></div>
+    <p class="caption" id="phBandsNote"></p>
+
+    <details class="eff-doc">
+      <summary>Cómo se calcula (y qué es medido vs calculado)</summary>
+      <p><b>No es una métrica oficial de Garmin.</b> Es un indicador propio de esta app, calculado solo contra tu propio historial.</p>
+      <p><b>Datos medidos</b> (vienen del reloj, tal como los registra Garmin Connect): ritmo, frecuencia cardíaca, cadencia, longitud de zancada, potencia de carrera, tiempo de contacto con el suelo, oscilación vertical, ratio vertical, desnivel. El <b>ritmo ajustado a pendiente (GAP)</b> lo calcula Garmin; cuando existe se usa en lugar del ritmo crudo.</p>
+      <p><b>Indicadores calculados</b> (por esta app):</p>
+      <ul>
+        <li><b>Ritmo vs FC</b> (35%): qué tan rápido corriste comparado con lo que suele darte esa misma FC, según una recta ritmo↔FC ajustada a tus carreras anteriores.</li>
+        <li><b>Ritmo vs potencia</b> (20%): igual, pero velocidad a igual potencia.</li>
+        <li><b>Recorrido comparable</b> (15%): mismo lugar y distancia parecida (±20%) — velocidad por latido (o ritmo, si no hay FC) contra la mediana de tus veces anteriores ahí.</li>
+        <li><b>Cadencia</b> (8%) y <b>tiempo de contacto</b> (8%): a igual ritmo, más cadencia y menos contacto suelen indicar una zancada más económica.</li>
+        <li><b>Oscilación vertical</b> (5%) y <b>ratio vertical</b> (5%): a igual ritmo, menos rebote es mejor.</li>
+        <li><b>Longitud de zancada</b> (4%): a igual FC, más metros por paso es mejor.</li>
+      </ul>
+      <p>Cada componente compara la carrera con las hasta 60 anteriores (últimos 2 años) y se convierte a 0–100, donde <b>50 = tu nivel habitual</b>. El puntaje es el promedio ponderado <b>solo de los componentes que tu reloj registró en esa carrera</b>: si una métrica no existe, su peso se reparte entre las demás, así que no te penaliza. Se excluyen carreras de menos de 2 km o 10 min y, salvo que haya GAP, las de mucho desnivel (&gt;10 m/km) para lo que depende del ritmo.</p>
+      <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con FC y potencia, bastante más.</p>
+    </details>
+  </section>
+
   <section class="card">
     <div class="card-head">
       <h2>Running Summary</h2>
@@ -536,60 +600,6 @@
     </div>
   </section>
 
-  <section class="card" id="improveCard">
-    <div class="card-head">
-      <h2>¿Estás mejorando como corredor?</h2>
-      <span class="hint">eficiencia, no volumen</span>
-    </div>
-
-    <h3 style="font-size:.95rem;">Running Efficiency Score</h3>
-    <div class="eff-head">
-      <div class="eff-score">
-        <span class="eff-num mono" id="effScoreNum">—</span>
-        <span class="eff-of">/100</span>
-      </div>
-      <div class="eff-meta">
-        <span id="effScoreLabel"></span>
-        <span class="t-sub" id="effScoreSub"></span>
-      </div>
-    </div>
-    <div class="evo-grid" id="effWindows"></div>
-    <div class="eff-chart" id="effChart"></div>
-    <p class="caption" id="effExplain"></p>
-    <h3 style="font-size:.9rem;">Qué mejoró, qué se mantiene y qué necesita atención</h3>
-    <div class="eff-vars" id="effVars"></div>
-    <p class="caption" id="effMissing"></p>
-
-    <h3 style="font-size:.95rem; margin-top:8px;">Ritmo vs frecuencia cardíaca</h3>
-    <p class="eff-insight" id="phInsight"></p>
-    <div class="range-pills" id="phModePills"></div>
-    <div class="eff-chart" id="phScatter"></div>
-    <div class="eff-legend" id="phLegend"></div>
-    <h3 style="font-size:.9rem;">Ritmo a frecuencia cardíaca fija, en el tiempo</h3>
-    <div class="eff-chart" id="phTrend"></div>
-    <p class="caption" id="phTrendNote"></p>
-    <h3 style="font-size:.9rem;">Entrenamientos de intensidad similar</h3>
-    <div class="eff-table-wrap"><table class="eff-table" id="phBands"></table></div>
-    <p class="caption" id="phBandsNote"></p>
-
-    <details class="eff-doc">
-      <summary>Cómo se calcula (y qué es medido vs calculado)</summary>
-      <p><b>No es una métrica oficial de Garmin.</b> Es un indicador propio de esta app, calculado solo contra tu propio historial.</p>
-      <p><b>Datos medidos</b> (vienen del reloj, tal como los registra Garmin Connect): ritmo, frecuencia cardíaca, cadencia, longitud de zancada, potencia de carrera, tiempo de contacto con el suelo, oscilación vertical, ratio vertical, desnivel. El <b>ritmo ajustado a pendiente (GAP)</b> lo calcula Garmin; cuando existe se usa en lugar del ritmo crudo.</p>
-      <p><b>Indicadores calculados</b> (por esta app):</p>
-      <ul>
-        <li><b>Ritmo vs FC</b> (35%): qué tan rápido corriste comparado con lo que suele darte esa misma FC, según una recta ritmo↔FC ajustada a tus carreras anteriores.</li>
-        <li><b>Ritmo vs potencia</b> (20%): igual, pero velocidad a igual potencia.</li>
-        <li><b>Recorrido comparable</b> (15%): mismo lugar y distancia parecida (±20%) — velocidad por latido (o ritmo, si no hay FC) contra la mediana de tus veces anteriores ahí.</li>
-        <li><b>Cadencia</b> (8%) y <b>tiempo de contacto</b> (8%): a igual ritmo, más cadencia y menos contacto suelen indicar una zancada más económica.</li>
-        <li><b>Oscilación vertical</b> (5%) y <b>ratio vertical</b> (5%): a igual ritmo, menos rebote es mejor.</li>
-        <li><b>Longitud de zancada</b> (4%): a igual FC, más metros por paso es mejor.</li>
-      </ul>
-      <p>Cada componente compara la carrera con las hasta 60 anteriores (últimos 2 años) y se convierte a 0–100, donde <b>50 = tu nivel habitual</b>. El puntaje es el promedio ponderado <b>solo de los componentes que tu reloj registró en esa carrera</b>: si una métrica no existe, su peso se reparte entre las demás, así que no te penaliza. Se excluyen carreras de menos de 2 km o 10 min y, salvo que haya GAP, las de mucho desnivel (&gt;10 m/km) para lo que depende del ritmo.</p>
-      <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con FC y potencia, bastante más.</p>
-    </details>
-  </section>
-
   <section class="card hud-section">
     <div class="hud-corner tl"></div><div class="hud-corner tr"></div><div class="hud-corner bl"></div><div class="hud-corner br"></div>
     <div class="card-head">
@@ -727,13 +737,13 @@ function render(DATA, GOALS) {
   const stats = [
     { label: "Distancia total", value: t.totalDistanceKm.toFixed(0), unit: "km" },
     { label: "Carreras registradas", value: String(t.activityCount), unit: "" },
-    { label: "Primera carrera registrada", value: t.firstActivityDate ? fmtDate(t.firstActivityDate) : "—", unit: "· hace " + yearsRunning + " años" },
+    { label: "Primera carrera registrada", value: t.firstActivityDate ? MONTHS_SHORT[Number(t.firstActivityDate.slice(5, 7)) - 1] + " " + t.firstActivityDate.slice(0, 4) : "—", unit: "hace " + yearsRunning + " años", block: true },
     { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness },
   ];
   document.getElementById("statsRow").innerHTML = stats.map(s => `
     <div class="stat">
       <span class="label">${s.label}</span>
-      <span class="value">${s.value}${s.unit ? ` <small>${s.unit}</small>` : ""}</span>
+      <span class="value">${s.value}${s.unit ? ` <small class="${s.block ? "blk" : ""}">${s.unit}</small>` : ""}</span>
       ${s.pill ? `<span class="pill ${s.pill}">${s.pill === "good" ? "al día" : s.pill === "warning" ? "se enfría" : "hace rato"}</span>` : ""}
     </div>
   `).join("");
