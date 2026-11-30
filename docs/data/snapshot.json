@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T16:52:28.780Z",
+  "generatedAt": "2026-11-30T22:19:41.967Z",
   "totals": {
     "activityCount": 97,
     "totalDistanceKm": 585.2,
@@ -8629,11 +8629,11 @@
   "wellness": {
     "today": {
       "date": "2026-11-30",
-      "steps": 2732,
+      "steps": 9184,
       "resting_hr": 44,
       "stress_avg": 28,
       "body_battery_high": 97,
-      "body_battery_low": 38,
+      "body_battery_low": 26,
       "respiration_avg": 12,
       "sleep_score": 64,
       "sleep_duration_s": 18900,
