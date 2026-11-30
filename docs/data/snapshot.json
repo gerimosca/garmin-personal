@@ -1,28 +1,21 @@
 {
-  "generatedAt": "2026-11-29T21:19:37.943Z",
+  "generatedAt": "2026-11-30T03:32:08.829Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 580.1,
     "firstActivityDate": "2022-02-05",
     "lastActivityDate": "2026-11-26",
-    "daysSinceLastActivity": 3
+    "daysSinceLastActivity": 4
   },
   "trainingLoad": {
     "current": {
-      "date": "2026-11-29",
+      "date": "2026-11-30",
       "dailyTss": 0,
-      "ctl": 0.014684913814160703,
-      "atl": 2.388288761790761e-14,
-      "tsb": 0.015043082443746516
+      "ctl": 0.01433527300906164,
+      "atl": 2.0471046529635094e-14,
+      "tsb": 0.01468491381413682
     },
     "history": [
-      {
-        "date": "2025-10-25",
-        "dailyTss": 0,
-        "ctl": 0.033072051918591666,
-        "atl": 1.750266897667519e-10,
-        "tsb": 0.03387868712704244
-      },
       {
         "date": "2025-10-26",
         "dailyTss": 0,
@@ -2822,6 +2815,13 @@
         "ctl": 0.014684913814160703,
         "atl": 2.388288761790761e-14,
         "tsb": 0.015043082443746516
+      },
+      {
+        "date": "2026-11-30",
+        "dailyTss": 0,
+        "ctl": 0.01433527300906164,
+        "atl": 2.0471046529635094e-14,
+        "tsb": 0.01468491381413682
       }
     ]
   },
@@ -3583,7 +3583,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13827393767,
@@ -3616,7 +3616,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13827390893,
@@ -3649,7 +3649,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665485878,
@@ -3682,7 +3682,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665484677,
@@ -3748,7 +3748,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665483573,
@@ -3781,7 +3781,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665457616,
@@ -3814,7 +3814,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665455843,
@@ -3847,7 +3847,7 @@
       "aerobicEffect": null,
       "anaerobicEffect": null,
       "trainingEffectLabel": null,
-      "hasDetail": false
+      "hasDetail": true
     },
     {
       "id": 13665452686,
@@ -6921,15 +6921,15 @@
   ],
   "wellness": {
     "today": {
-      "date": "2026-11-29",
-      "steps": 1122,
-      "resting_hr": 53,
+      "date": "2026-11-30",
+      "steps": 76,
+      "resting_hr": 44,
       "stress_avg": 10,
-      "body_battery_high": 85,
-      "body_battery_low": 75,
-      "respiration_avg": 14
+      "body_battery_high": 76,
+      "body_battery_low": 70,
+      "respiration_avg": 12
     },
     "hasMeaningfulHistory": false,
-    "daysWithAnyWellnessSignal": 1
+    "daysWithAnyWellnessSignal": 2
   }
 }
