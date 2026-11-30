@@ -1327,41 +1327,95 @@ function render(DATA, GOALS) {
   }
 
   // ---------- Today Overview ----------
-  // A rough, self-calibrated "¿cómo estoy hoy?" — not a validated sports-
-  // science score. TSB is read as a percentile against this athlete's OWN
-  // history (not textbook TrainingPeaks thresholds): the TRIMP-estimated
-  // TSS this project uses has a different numeric scale than real TSS, so
-  // fixed absolute thresholds would be meaningless here.
-  document.getElementById("todayDate").textContent = fmtDate(now.toISOString().slice(0, 10));
+  // A transparent 0–100 readiness score — a heuristic, not a validated
+  // sports-science model. Starts at 100 and subtracts points per factor,
+  // each one shown to the user so the result is never a black box:
+  //   · Sleep last night (hours + Garmin sleep score)
+  //   · Load of the last 3 days, relative to YOUR typical run
+  //   · Acute load: last 7 days vs your 4-week average
+  //   · Overnight HRV and resting HR vs your own baseline — only once there
+  //     are ≥7 tracked nights, so a single night never swings the verdict
+  //   · Garmin Body Battery at wake-up (already blends HRV/stress/sleep)
+  // The old version ranked TSB as a percentile of its own history; with
+  // weeks of no tracked load, TSB decays toward 0 and lands at the bottom
+  // of that ranking — so it read "fatigued" exactly when you were rested.
+  const todayStr = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  document.getElementById("todayDate").textContent = fmtDate(todayStr);
+  const daysAgo = (dateStr) => Math.round((Date.parse(todayStr + "T00:00:00") - Date.parse(dateStr.slice(0, 10) + "T00:00:00")) / 86400000);
+  const med = (arr) => { const s = arr.filter((v) => v != null && isFinite(v)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  function percentileRank(value, arr) {
-    const valid = arr.filter((v) => v != null);
-    if (value == null || !valid.length) return null;
-    const below = valid.filter((v) => v <= value).length;
-    return (below / valid.length) * 100;
-  }
-  const tsbPct = pmc ? percentileRank(pmc.tsb, DATA.trainingLoad.history.map((h) => h.tsb)) : null;
+  // Load per run: Garmin's/TRIMP load when the run has HR; runs without HR
+  // (the old 920XT ones) get an estimate from duration × your own median
+  // load-per-minute, instead of silently counting as zero.
+  const loadPerMin = med(activities.filter((a) => a.tss != null && a.durationMin > 0).map((a) => a.tss / a.durationMin)) ?? 2;
+  const runLoad = (a) => a.tss != null ? a.tss : (a.durationMin || 0) * loadPerMin;
+  const typicalLoad = med(activities.slice(0, 20).map(runLoad)) || 60;
+  const loadOnDay = (n) => activities.filter((a) => daysAgo(a.date) === n).reduce((s, a) => s + runLoad(a), 0);
+  const loadInWindow = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; }).reduce((s, a) => s + runLoad(a), 0);
 
-  let readinessLabel, readinessPill, readinessSub;
-  if (tsbPct == null) {
-    readinessLabel = "Sin datos suficientes";
-    readinessPill = "warning";
-    readinessSub = "Todavía no hay suficiente historial de carga para estimar esto.";
-  } else if (tsbPct >= 66) {
-    readinessLabel = "Fresco";
-    readinessPill = "good";
-    readinessSub = `Tu forma (TSB) está en el ${tsbPct.toFixed(0)}% más alto de tu historial.`;
-  } else if (tsbPct >= 33) {
-    readinessLabel = "Neutro";
-    readinessPill = "warning";
-    readinessSub = `Tu forma (TSB) está en un punto medio de tu historial (percentil ${tsbPct.toFixed(0)}).`;
+  const factors = []; // { label, pts (negative = penalty), note }
+  const wT = DATA.wellness.today;
+  const hist = (DATA.wellness.history || []).filter((h) => h.date < todayStr);
+
+  // 1) Sleep
+  if (wT && wT.sleep_duration_s != null) {
+    const h = wT.sleep_duration_s / 3600;
+    let pts = -clamp(Math.round((7.5 - h) * 10), 0, 35);
+    if (wT.sleep_score != null && wT.sleep_score < 60) pts -= 5;
+    factors.push({ label: "Sueño", pts, note: `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}m${wT.sleep_score != null ? ` · puntaje ${wT.sleep_score}` : ""}` });
   } else {
-    readinessLabel = "Con fatiga acumulada";
-    readinessPill = "critical";
-    readinessSub = `Tu forma (TSB) está en el ${(100 - tsbPct).toFixed(0)}% más bajo de tu historial.`;
+    factors.push({ label: "Sueño", pts: 0, note: "sin dato de anoche" });
   }
-  document.getElementById("todayReadinessValue").innerHTML = `<span class="pill ${readinessPill}">${readinessLabel}</span>`;
-  document.getElementById("todayReadinessSub").textContent = readinessSub + " Estimado solo con tu carga de entrenamiento — sin HRV/sueño todavía (ver Bienestar).";
+
+  // 2) Recent load (yesterday counts full, 2 days ago half, 3 days ago a quarter)
+  const recent = loadOnDay(1) + 0.5 * loadOnDay(2) + 0.25 * loadOnDay(3) + 0.5 * loadOnDay(0);
+  const recentPts = -clamp(Math.round((recent / typicalLoad) * 12), 0, 30);
+  const lastRun = activities[0];
+  factors.push({
+    label: "Entrenamiento reciente",
+    pts: recentPts,
+    note: recent === 0 ? "sin carreras en los últimos 3 días" : `${lastRun ? `última: ${lastRun.distanceKm.toFixed(1)} km hace ${daysAgo(lastRun.date)} día${daysAgo(lastRun.date) === 1 ? "" : "s"}` : ""}`,
+  });
+
+  // 3) Acute vs chronic (last 7 days vs weekly average of the 4 weeks before)
+  const acute = loadInWindow(0, 6);
+  const chronicWeekly = loadInWindow(7, 34) / 4;
+  if (acute > 0 && chronicWeekly > 0 && acute / chronicWeekly > 1.5) {
+    factors.push({ label: "Carga de la semana", pts: acute / chronicWeekly > 2 ? -15 : -8, note: `${(acute / chronicWeekly).toFixed(1)}× tu promedio semanal` });
+  }
+
+  // 4) HRV + resting HR vs personal baseline (last 28 tracked nights, needs ≥7)
+  const baseNights = hist.slice(-28);
+  const hrvBase = baseNights.filter((h) => h.hrv != null);
+  const rhrBase = baseNights.filter((h) => h.resting_hr != null);
+  const MIN_NIGHTS = 7;
+  if (wT && wT.hrv_last_night_avg != null && hrvBase.length >= MIN_NIGHTS) {
+    const base = hrvBase.reduce((s, h) => s + h.hrv, 0) / hrvBase.length;
+    const ratio = wT.hrv_last_night_avg / base;
+    factors.push({ label: "HRV", pts: -clamp(Math.round((1 - ratio) * 100), 0, 25), note: `${wT.hrv_last_night_avg} ms vs tu base ${base.toFixed(0)} ms` });
+  } else {
+    const n = hrvBase.length + (wT && wT.hrv_last_night_avg != null ? 1 : 0);
+    factors.push({ label: "HRV", pts: 0, note: `aprendiendo tu base (${Math.min(n, MIN_NIGHTS)}/${MIN_NIGHTS} noches)` });
+  }
+  if (wT && wT.resting_hr != null && rhrBase.length >= MIN_NIGHTS) {
+    const base = rhrBase.reduce((s, h) => s + h.resting_hr, 0) / rhrBase.length;
+    const diff = wT.resting_hr - base;
+    if (diff >= 3) factors.push({ label: "FC en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${wT.resting_hr} bpm, +${diff.toFixed(0)} sobre tu base` });
+  }
+
+  // 5) Body Battery peak (Garmin's own overnight recovery estimate)
+  if (wT && wT.body_battery_high != null && wT.body_battery_high < 60) {
+    factors.push({ label: "Body Battery", pts: wT.body_battery_high < 35 ? -15 : -8, note: `máximo de hoy ${wT.body_battery_high}` });
+  }
+
+  const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
+  const readinessPill = score >= 75 ? "good" : score >= 50 ? "warning" : "critical";
+  const readinessLabel = score >= 75 ? "Recuperado" : score >= 50 ? "Recuperación parcial" : "Fatigado";
+  document.getElementById("todayReadinessValue").innerHTML = `<span class="pill ${readinessPill}">${readinessLabel}</span> <span class="mono" style="font-size:1rem">${score}/100</span>`;
+  document.getElementById("todayReadinessSub").innerHTML = factors
+    .map((f) => `<span style="display:block">${f.label}: <b class="mono">${f.pts === 0 ? "0" : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
+    .join("");
 
   function mondayOfWeek(d) {
     const x = new Date(d);
@@ -1377,17 +1431,33 @@ function render(DATA, GOALS) {
     `${thisWeekActs.length} carrera${thisWeekActs.length === 1 ? "" : "s"} · racha actual: ${currentStreak} semana${currentStreak === 1 ? "" : "s"}`;
 
   const daysSince = t.daysSinceLastActivity;
+  // Suggestion: driven by the readiness score, sized from your own recent
+  // runs (median distance of the last 8) and your usual easy pace.
+  const recentRuns = activities.slice(0, 8);
+  const typicalKm = med(recentRuns.map((a) => a.distanceKm)) || 5;
+  const easyPace = med(recentRuns.map((a) => a.paceMinPerKm));
+  const kmR = (x) => (Math.round(x * 2) / 2).toFixed(1).replace(".0", "");
+  const ranToday = loadOnDay(0) > 0;
+  const hardYesterday = loadOnDay(1) > typicalLoad * 1.2;
+  // Short sleep vetoes intensity even when the overall score is fine.
+  const shortSleep = wT && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
+  const isWeekend = [0, 6].includes(new Date().getDay());
+  const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
   let suggestion;
   if (daysSince == null) {
     suggestion = "Todavía no hay carreras registradas.";
-  } else if (tsbPct != null && tsbPct < 33) {
-    suggestion = "Tu carga reciente es alta para tu historial — día de descanso o trote muy suave.";
+  } else if (ranToday) {
+    suggestion = "Ya corriste hoy — el resto del día, descanso y buena hidratación.";
+  } else if (score < 50) {
+    suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave.";
+  } else if (score < 75 || hardYesterday || shortSleep) {
+    suggestion = `${shortSleep && score >= 75 ? "Dormiste poco: hoy sin intensidad. " : ""}Trote suave de ${kmR(typicalKm * 0.8)} km${easyPace ? `, más lento que tu ritmo habitual (≈${fmtPace(easyPace + 0.5)} o más)` : ""}. Tenés que poder hablar mientras corrés.`;
   } else if (daysSince >= 5) {
-    suggestion = `Hace ${daysSince} días que no corrés — volvé con algo corto y suave antes de meter intensidad.`;
-  } else if (tsbPct != null && tsbPct > 66 && daysSince <= 3) {
-    suggestion = "Estás fresco y entrenando seguido — buen día para algo más exigente si tenés ganas.";
+    suggestion = `Hace ${daysSince} días que no corrés — volvé con ${kmR(typicalKm)} km suaves antes de meter intensidad.`;
+  } else if (isWeekend && !longThisWeek) {
+    suggestion = `Buen día para la tirada larga: ${kmR(typicalKm * 1.4)} km a ritmo cómodo${easyPace ? ` (≈${fmtPace(easyPace + 0.3)})` : ""}.`;
   } else {
-    suggestion = "Día normal — corré como venís haciendo.";
+    suggestion = `Buen día para calidad: 10 min suaves + 6 × 1 min rápido con 2 min de trote entre cada uno + 10 min suaves (≈${kmR(typicalKm)} km en total).`;
   }
   document.getElementById("todaySuggestion").textContent = suggestion;
 

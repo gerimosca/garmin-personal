@@ -77,7 +77,48 @@ function locationKey(lat: number | null, lon: number | null, locationName: strin
  * and same-place comparisons from it client-side, rather than us
  * pre-aggregating views here.
  */
-export function buildSnapshot() {
+export interface WellnessHistoryRow {
+  date: string;
+  sleep_duration_s: number | null;
+  sleep_score: number | null;
+  hrv: number | null;
+  resting_hr: number | null;
+}
+
+const WELLNESS_HISTORY_DAYS = 120;
+
+/**
+ * Rolling per-night history (sleep, overnight HRV, resting HR) for the
+ * readiness score's personal baselines. The CI database is rebuilt every
+ * run with only the last ~5 days of wellness, so the history is carried
+ * forward through the published snapshot itself: the previous snapshot's
+ * rows are merged with what the DB has now. Only overnight values are kept
+ * — they settle once you wake up, so they don't churn hourly commits. Today's
+ * resting HR is left out for that reason (Garmin keeps revising it all day).
+ */
+function mergeWellnessHistory(prev: WellnessHistoryRow[], today: string): WellnessHistoryRow[] {
+  const byDate = new Map(prev.map((r) => [r.date, { ...r }]));
+  const rows = getDb()
+    .prepare(
+      `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr
+       FROM daily_wellness`,
+    )
+    .all() as unknown as WellnessHistoryRow[];
+  for (const r of rows) {
+    const cur = byDate.get(r.date) ?? { date: r.date, sleep_duration_s: null, sleep_score: null, hrv: null, resting_hr: null };
+    cur.sleep_duration_s = r.sleep_duration_s ?? cur.sleep_duration_s;
+    cur.sleep_score = r.sleep_score ?? cur.sleep_score;
+    cur.hrv = r.hrv ?? cur.hrv;
+    cur.resting_hr = r.date === today ? cur.resting_hr : (r.resting_hr ?? cur.resting_hr);
+    byDate.set(r.date, cur);
+  }
+  const cutoff = toDateStr(addDays(new Date(), -WELLNESS_HISTORY_DAYS));
+  return [...byDate.values()]
+    .filter((r) => r.date >= cutoff && (r.sleep_duration_s != null || r.hrv != null || r.resting_hr != null))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
   const db = getDb();
 
   // Headline stats are running-only: this account also has Camino de
@@ -191,6 +232,7 @@ export function buildSnapshot() {
     wellness: {
       today: wellnessToday ?? null,
       hasMeaningfulHistory: wellnessDaysWithData.n > 5,
-      daysWithAnyWellnessSignal: wellnessDaysWithData.n,    },
+      daysWithAnyWellnessSignal: wellnessDaysWithData.n,
+      history: mergeWellnessHistory(prevWellnessHistory, today),    },
   };
 }

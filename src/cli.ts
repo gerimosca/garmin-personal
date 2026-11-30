@@ -123,13 +123,23 @@ async function main() {
     }
 
     case "export-pages": {
-      const { writeFileSync, mkdirSync } = await import("node:fs");
+      const { writeFileSync, mkdirSync, readFileSync, existsSync } = await import("node:fs");
       const { dirname, join } = await import("node:path");
       const { fileURLToPath } = await import("node:url");
       const here = dirname(fileURLToPath(import.meta.url));
       const outPath = join(here, "..", "docs", "data", "snapshot.json");
       mkdirSync(dirname(outPath), { recursive: true });
-      const snapshot = buildSnapshot();
+      // Carry the nightly wellness history forward from the last published
+      // snapshot (the CI DB only holds a few days — see mergeWellnessHistory).
+      let prevHistory = [];
+      if (existsSync(outPath)) {
+        try {
+          prevHistory = JSON.parse(readFileSync(outPath, "utf8"))?.wellness?.history ?? [];
+        } catch {
+          prevHistory = [];
+        }
+      }
+      const snapshot = buildSnapshot(prevHistory);
       writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
       console.log(`Wrote ${outPath}`);
       break;
