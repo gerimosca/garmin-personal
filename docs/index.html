@@ -1359,7 +1359,9 @@ function render(DATA, GOALS) {
   const hist = (DATA.wellness.history || []).filter((h) => h.date < todayStr);
 
   // 1) Sleep
-  if (wT && wT.sleep_duration_s != null) {
+  // A sleep row without a sleep score is Garmin guessing on a night the
+  // watch wasn't worn (seen as a flat ~11h) — not real data.
+  if (wT && wT.sleep_duration_s != null && wT.sleep_score != null) {
     const h = wT.sleep_duration_s / 3600;
     let pts = -clamp(Math.round((7.5 - h) * 10), 0, 35);
     if (wT.sleep_score != null && wT.sleep_score < 60) pts -= 5;
@@ -1440,7 +1442,7 @@ function render(DATA, GOALS) {
   const ranToday = loadOnDay(0) > 0;
   const hardYesterday = loadOnDay(1) > typicalLoad * 1.2;
   // Short sleep vetoes intensity even when the overall score is fine.
-  const shortSleep = wT && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
+  const shortSleep = wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
   const isWeekend = [0, 6].includes(new Date().getDay());
   const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
   let suggestion;
