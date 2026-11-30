@@ -46,6 +46,13 @@
     --font-display: "Schibsted Grotesk", "Hanken Grotesk", system-ui, sans-serif;
     --font-body: "Source Sans 3", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+    --accent-ink: #FFFFFF;
+    /* Section tones: decoration + identity only. Status meaning stays with
+       --good / --warning / --critical, always paired with a text label. */
+    --t-blue: #3561E8; --t-violet: #7A4FE0; --t-teal: #0E9483; --t-sky: #1F8FD1;
+    --t-pink: #C23B7A; --t-amber: #B9761A; --t-coral: #D4503F;
+    --st-deep: #3B2FA8; --st-rem: #9A7CF0; --st-light: #3AA0DE; --st-awake: #E0A13A;
+    --hero: linear-gradient(125deg, #2F4BD0 0%, #5A3FD0 55%, #A83A86 100%);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -57,6 +64,11 @@
       --z1: #4CC9A6; --z2: #43BE98; --z3: #E0A542; --z4: #E8824A; --z5: #E2685A;
       --accent-glow: rgba(88, 120, 245, 0.35);
       --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
+      --t-blue: #6B8CFF; --t-violet: #A68BFF; --t-teal: #3DD6C1; --t-sky: #53B9F5;
+      --t-pink: #F072A9; --t-amber: #F2B54B; --t-coral: #FF7A6E;
+      --st-deep: #5B4BE0; --st-rem: #B9A2FF; --st-light: #53B9F5; --st-awake: #F2B54B;
+      --hero: linear-gradient(125deg, #2338A8 0%, #4A2FB0 55%, #8E2C70 100%);
+      --bg: #0E1217; --surface: #171C24; --surface-2: #1F252F;
     }
   }
   :root[data-theme="dark"] {
@@ -68,6 +80,11 @@
     --z1: #4CC9A6; --z2: #43BE98; --z3: #E0A542; --z4: #E8824A; --z5: #E2685A;
     --accent-glow: rgba(88, 120, 245, 0.35);
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -18px rgba(0,0,0,.6);
+    --t-blue: #6B8CFF; --t-violet: #A68BFF; --t-teal: #3DD6C1; --t-sky: #53B9F5;
+    --t-pink: #F072A9; --t-amber: #F2B54B; --t-coral: #FF7A6E;
+    --st-deep: #5B4BE0; --st-rem: #B9A2FF; --st-light: #53B9F5; --st-awake: #F2B54B;
+    --hero: linear-gradient(125deg, #2338A8 0%, #4A2FB0 55%, #8E2C70 100%);
+    --bg: #0E1217; --surface: #171C24; --surface-2: #1F252F;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -340,6 +357,175 @@
   footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .76rem; color: var(--ink-faint); border-top: 1px solid var(--border); padding-top: 14px; }
   footer .mono { color: var(--ink-faint); }
 
+  /* ================= Dashboard skin ================= */
+  body {
+    background:
+      radial-gradient(900px 520px at 0% -8%, color-mix(in srgb, var(--t-violet) 13%, transparent), transparent 70%),
+      radial-gradient(800px 480px at 100% 0%, color-mix(in srgb, var(--t-blue) 11%, transparent), transparent 70%),
+      var(--bg);
+    background-repeat: no-repeat;
+  }
+  .page { max-width: 1140px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+  .page > * { grid-column: 1 / -1; min-width: 0; }
+  @media (min-width: 980px) { .page > .half { grid-column: auto; } }
+
+  /* Hero */
+  header.top {
+    background: var(--hero); color: #fff; border-radius: 20px; padding: 22px 24px 20px;
+    box-shadow: 0 18px 40px -24px rgba(60, 50, 200, .7); position: relative; overflow: hidden;
+  }
+  header.top::after {
+    content: ""; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.18), transparent 65%); pointer-events: none;
+  }
+  header.top .eyebrow { color: rgba(255,255,255,.78); }
+  header.top h1 { font-size: 2rem; letter-spacing: -.01em; }
+  header.top .sub, header.top .sub .mono { color: rgba(255,255,255,.8); }
+  header.top .sync-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.3); color: #fff; border-radius: 999px; }
+  header.top .sync-btn:hover:not(:disabled) { background: rgba(255,255,255,.26); }
+  header.top .sync-btn:disabled { color: rgba(255,255,255,.6); }
+  header.top .sync-status { color: rgba(255,255,255,.88); }
+  header.top .sync-status.err { color: #FFD3CE; font-weight: 600; }
+  header.top .sync-token input { background: rgba(0,0,0,.2); border-color: rgba(255,255,255,.3); color: #fff; }
+  header.top .sync-token .hint { color: rgba(255,255,255,.7); }
+
+  /* Section nav */
+  .secnav {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; display: flex; gap: 6px; overflow-x: auto;
+    padding: 7px; border-radius: 14px; scrollbar-width: none;
+    background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+  }
+  .secnav::-webkit-scrollbar { display: none; }
+  .secnav a {
+    flex: none; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    font-size: .8rem; font-weight: 600; color: var(--ink-muted); padding: 6px 12px; border-radius: 999px;
+    transition: background .15s, color .15s;
+  }
+  .secnav a::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
+  .secnav a:hover { color: var(--ink); background: var(--surface-2); }
+  .secnav a.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 20%, var(--surface)); }
+
+  /* Tones */
+  .tone-blue { --tone: var(--t-blue); } .tone-violet { --tone: var(--t-violet); } .tone-teal { --tone: var(--t-teal); }
+  .tone-sky { --tone: var(--t-sky); } .tone-pink { --tone: var(--t-pink); } .tone-amber { --tone: var(--t-amber); }
+  .tone-coral { --tone: var(--t-coral); }
+
+  /* Cards */
+  .card { position: relative; border-radius: 16px; scroll-margin-top: 72px; overflow: hidden; }
+  .card::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; pointer-events: none;
+    background: linear-gradient(90deg, var(--tone, var(--accent)), transparent 85%);
+  }
+  .card-head h2 { display: flex; align-items: center; gap: 10px; font-size: 1.08rem; }
+  .card-head h2[data-icon]::before {
+    content: attr(data-icon); flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--tone, var(--accent)) 16%, transparent); color: var(--tone, var(--accent)); font-size: 1rem; font-weight: 700;
+  }
+  .today-card { border-color: color-mix(in srgb, var(--tone) 45%, var(--border));
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 9%, var(--surface)), var(--surface) 55%); }
+
+  /* Today */
+  .today-block { border: 1px solid var(--border); background: var(--surface); }
+  .today-block .t-label { color: var(--tone, var(--ink-muted)); font-weight: 700; }
+  .today-block.suggest { --tone: var(--t-teal); background: color-mix(in srgb, var(--t-teal) 9%, var(--surface)); border-color: color-mix(in srgb, var(--t-teal) 35%, var(--border)); }
+  .today-block .t-value { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ring {
+    --p: 0; --rc: var(--accent); width: 68px; height: 68px; border-radius: 50%; flex: none; position: relative;
+    display: grid; place-items: center;
+    background: conic-gradient(var(--rc) calc(var(--p) * 1%), color-mix(in srgb, var(--rc) 15%, transparent) 0);
+  }
+  .ring::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--surface); }
+  .ring b { position: relative; font-size: 1.3rem; font-weight: 700; }
+  .ring-meta { display: flex; flex-direction: column; gap: 4px; }
+  .ring-meta small { font-family: var(--font-body); font-size: .72rem; font-weight: 400; color: var(--ink-faint); }
+  .factors b.pts { color: var(--ink-faint); }
+  .factors b.pts.neg { color: var(--critical); }
+  .weekdots { display: flex; gap: 5px; margin-top: 2px; }
+  .weekdots .wd {
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: .7rem; font-weight: 700;
+    background: var(--surface-2); color: var(--ink-faint); font-family: var(--font-mono);
+  }
+  .weekdots .wd.on { background: var(--t-blue); color: #fff; }
+  .weekdots .wd.today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--t-blue); }
+  .weekdots .wd.future { opacity: .45; }
+
+  /* Metric tiles (wellness) */
+  .wellness-grid .w-tile {
+    --tone: var(--ink-faint); display: flex; flex-direction: column; gap: 4px;
+    background: color-mix(in srgb, var(--tone) 8%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .wellness-grid .w-tile .label { display: flex; align-items: center; gap: 6px; }
+  .wellness-grid .w-tile .label::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--tone); flex: none; }
+  .meter { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--tone) 16%, transparent); overflow: hidden; margin-top: 2px; }
+  .meter i { display: block; height: 100%; border-radius: 3px; background: var(--tone); }
+
+  /* Sleep stages */
+  .sleep-stages { display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); border-radius: 12px; padding: 12px 14px; }
+  .ss-head { font-size: .78rem; font-weight: 700; color: var(--t-violet); }
+  .ss-bar { display: flex; gap: 2px; height: 16px; border-radius: 5px; overflow: hidden; }
+  .ss-bar i { display: block; min-width: 3px; }
+  .ss-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .78rem; color: var(--ink-muted); }
+  .ss-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+  .ss-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+  .ss-legend b { color: var(--ink); font-weight: 600; }
+  .ss-legend .pct { color: var(--ink-faint); }
+
+  /* Running Summary tiles */
+  .stat { --tone: var(--accent); border-radius: 12px; box-shadow: none; position: relative; overflow: hidden;
+    background: color-mix(in srgb, var(--tone) 9%, var(--surface)); border-color: color-mix(in srgb, var(--tone) 25%, var(--border)); }
+  .stat::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--tone); }
+  .stat .label { color: color-mix(in srgb, var(--tone) 55%, var(--ink-muted)); font-weight: 600; }
+
+  /* Bars */
+  .bar-col .bar-rect {
+    border: none; border-radius: 6px 6px 3px 3px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--t-blue) 75%, transparent), color-mix(in srgb, var(--t-blue) 28%, transparent));
+  }
+  .bar-col.current .bar-rect { background: linear-gradient(180deg, var(--t-violet), var(--t-blue)); box-shadow: 0 6px 18px -6px var(--accent-glow); }
+  .bar-col.current .bar-label { color: var(--ink); font-weight: 600; }
+
+  /* Goals */
+  .progress-track { height: 12px; border-radius: 999px; }
+  .progress-fill { border-radius: 999px; background: linear-gradient(90deg, var(--t-blue), var(--t-violet)); }
+  .progress-fill.over { background: linear-gradient(90deg, var(--good), var(--t-teal)); }
+  .streak-row { gap: 10px; }
+  .streak-tile { background: var(--surface-2); border-radius: 12px; padding: 12px 16px; flex: 1 1 140px; }
+  .streak-tile:first-child .big { color: var(--t-pink); }
+  .streak-tile:nth-child(2) .big { color: var(--t-violet); }
+
+  /* Records */
+  .pr-tile { border-radius: 12px; border-left: 3px solid var(--t-amber); background: color-mix(in srgb, var(--t-amber) 7%, var(--surface-2)); }
+
+  /* Load */
+  .load-tile { border-radius: 12px; border-top: 3px solid var(--tone, var(--accent)); background: color-mix(in srgb, var(--tone, var(--accent)) 8%, var(--surface-2)); }
+
+  /* Generic tiles & pills */
+  .evo-tile, .eff-var, .detail-stats .d-stat { border-radius: 12px; border: 1px solid var(--border); }
+  .range-pills button.active { background: var(--tone, var(--accent)); color: var(--surface); }
+  .eff-insight { border-left-color: var(--tone, var(--accent)); background: color-mix(in srgb, var(--tone, var(--accent)) 7%, var(--surface-2)); }
+  .eff-num { color: var(--tone, var(--ink)); }
+
+  @media (max-width: 640px) {
+    body { padding-inline: 14px; padding-block: 14px 48px; }
+    .page { gap: 16px; }
+    header.top { padding: 18px 18px 16px; border-radius: 18px; }
+    header.top h1 { font-size: 1.6rem; }
+    .card { padding: 16px 14px 16px; border-radius: 14px; }
+    .card-head h2 { font-size: 1rem; }
+    .card-head h2[data-icon]::before { width: 26px; height: 26px; font-size: .9rem; border-radius: 8px; }
+    .wellness-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    /* Three-item rows stay as one row so nothing is left orphaned. */
+    #todayWellnessGrid, #effWindows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    #todayWellnessGrid .w-tile, #effWindows .evo-tile { padding: 8px 9px; }
+    #todayWellnessGrid .w-tile .value, #effWindows .evo-tile .value { font-size: .92rem; }
+    #todayWellnessGrid .w-tile .label, #effWindows .evo-tile .label, #effWindows .evo-tile .delta { font-size: .64rem; }
+    .load-tiles { gap: 6px; }
+    .load-tile { padding: 8px 8px; }
+    .load-tile .value { font-size: .95rem; }
+  }
+
   .state-msg { padding: 40px 20px; text-align: center; color: var(--ink-muted); }
   [hidden] { display: none !important; }
 </style>
@@ -361,23 +547,38 @@
     </div>
   </header>
 
-  <section class="card today-card">
+  <nav class="secnav" id="secnav" aria-label="Secciones">
+    <a href="#sec-hoy" class="tone-blue">Hoy</a>
+    <a href="#sec-bienestar" class="tone-violet">Bienestar</a>
+    <a href="#improveCard" class="tone-teal">Progreso</a>
+    <a href="#sec-summary" class="tone-sky">Resumen</a>
+    <a href="#sec-goals" class="tone-pink">Objetivos</a>
+    <a href="#sec-records" class="tone-amber">Récords</a>
+    <a href="#sec-predict" class="tone-violet">Predicción</a>
+    <a href="#sec-history" class="tone-blue">Historial</a>
+    <a href="#sec-load" class="tone-coral">Carga</a>
+    <a href="#sec-evo" class="tone-teal">Evolución</a>
+    <a href="#sec-zones" class="tone-coral">Zonas</a>
+  </nav>
+
+  <section class="card today-card tone-blue" id="sec-hoy">
     <div class="card-head">
-      <h2>Hoy</h2>
+      <h2 data-icon="☀">Hoy</h2>
       <span class="hint" id="todayDate"></span>
     </div>
     <div class="today-grid">
-      <div class="today-block">
+      <div class="today-block tone-blue">
         <span class="t-label">¿Estás recuperado?</span>
         <span class="t-value" id="todayReadinessValue"></span>
         <span class="t-sub" id="todayReadinessSub"></span>
       </div>
-      <div class="today-block">
+      <div class="today-block tone-blue">
         <span class="t-label">Esta semana</span>
         <span class="t-value" id="todayWeekValue"></span>
+        <div class="weekdots" id="todayWeekDots"></div>
         <span class="t-sub" id="todayWeekSub"></span>
       </div>
-      <div class="today-block">
+      <div class="today-block suggest">
         <span class="t-label">¿Qué entrenar hoy?</span>
         <span class="t-sub" id="todaySuggestion" style="font-size:.92rem; color:var(--ink);"></span>
       </div>
@@ -385,18 +586,19 @@
     <div class="wellness-grid" id="todayWellnessGrid"></div>
   </section>
 
-  <section class="card">
+  <section class="card tone-violet" id="sec-bienestar">
     <div class="card-head">
-      <h2>Bienestar</h2>
+      <h2 data-icon="☾">Bienestar</h2>
       <span class="hint" id="wellnessHint"></span>
     </div>
     <div class="wellness-grid" id="wellnessGrid"></div>
+    <div class="sleep-stages" id="sleepStages" hidden></div>
     <p class="caption" id="wellnessCaption"></p>
   </section>
 
-  <section class="card" id="improveCard">
+  <section class="card tone-teal" id="improveCard">
     <div class="card-head">
-      <h2>¿Estás mejorando como corredor?</h2>
+      <h2 data-icon="↗">¿Estás mejorando como corredor?</h2>
       <span class="hint">eficiencia, no volumen</span>
     </div>
 
@@ -448,16 +650,16 @@
     </details>
   </section>
 
-  <section class="card">
+  <section class="card tone-sky" id="sec-summary">
     <div class="card-head">
-      <h2>Running Summary</h2>
+      <h2 data-icon="Σ">Running Summary</h2>
     </div>
     <div class="stats" id="statsRow"></div>
   </section>
 
-  <section class="card">
+  <section class="card half tone-pink" id="sec-goals">
     <div class="card-head">
-      <h2>Objetivos y rachas</h2>
+      <h2 data-icon="◎">Objetivos y rachas</h2>
       <span class="hint" id="goalsHint"></span>
     </div>
     <div class="goals-grid">
@@ -474,27 +676,27 @@
     <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
   </section>
 
-  <section class="card">
+  <section class="card half tone-amber" id="sec-records">
     <div class="card-head">
-      <h2>Récords y logros</h2>
+      <h2 data-icon="★">Récords y logros</h2>
       <span class="hint">sobre todo tu historial</span>
     </div>
     <div class="pr-grid" id="prGrid"></div>
     <div class="badges-grid" id="badgesGrid"></div>
   </section>
 
-  <section class="card predict-section">
+  <section class="card predict-section tone-violet" id="sec-predict">
     <div class="card-head">
-      <h2>Predicción de carreras</h2>
+      <h2 data-icon="◷">Predicción de carreras</h2>
       <span class="hint">proyección, no una garantía</span>
     </div>
     <div class="predict-grid" id="predictGrid"></div>
     <p class="caption" id="predictCaption"></p>
   </section>
 
-  <section class="card">
+  <section class="card tone-blue" id="sec-history">
     <div class="card-head">
-      <h2>Carreras por fecha</h2>
+      <h2 data-icon="▦">Carreras por fecha</h2>
       <span class="hint">hacé click en un año/mes, y en una carrera para ver su ficha</span>
     </div>
     <div class="breadcrumb" id="breadcrumb"></div>
@@ -536,7 +738,7 @@
     </div>
   </section>
 
-  <section class="card" id="activityDetailCard" hidden>
+  <section class="card tone-blue" id="activityDetailCard" hidden>
     <div class="detail-head">
       <div class="titles">
         <h2 id="detailName"></h2>
@@ -571,9 +773,9 @@
     <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
 
-  <section class="card">
+  <section class="card half tone-coral" id="sec-load">
     <div class="card-head">
-      <h2>Carga de entrenamiento</h2>
+      <h2 data-icon="≋">Carga de entrenamiento</h2>
       <span class="hint">estilo PMC · fitness / fatiga / forma</span>
     </div>
     <div class="load-tiles" id="loadTiles"></div>
@@ -584,9 +786,9 @@
     <p class="caption" id="loadCaption"></p>
   </section>
 
-  <section class="card">
+  <section class="card half tone-teal" id="sec-evo">
     <div class="card-head">
-      <h2>Evolución</h2>
+      <h2 data-icon="⇅">Evolución</h2>
       <span class="hint">comparado con el período anterior equivalente</span>
     </div>
     <div class="range-pills" id="rangePills"></div>
@@ -600,10 +802,10 @@
     </div>
   </section>
 
-  <section class="card hud-section">
+  <section class="card hud-section tone-coral" id="sec-zones">
     <div class="hud-corner tl"></div><div class="hud-corner tr"></div><div class="hud-corner bl"></div><div class="hud-corner br"></div>
     <div class="card-head">
-      <h2>Zonas cardíacas en el tiempo</h2>
+      <h2 data-icon="◔">Zonas cardíacas en el tiempo</h2>
       <span class="hint">¿suficiente base aeróbica, o demasiada intensidad?</span>
     </div>
     <div class="range-pills" id="zonePeriodPills"></div>
@@ -695,6 +897,11 @@ function render(DATA, GOALS) {
   function semaphoreDot(level) {
     return level ? `<span class="semaphore-dot ${level}"></span>` : "";
   }
+  // Metric tile: tone = what kind of metric (identity), meter = 0–100 fill.
+  function wTile(x) {
+    const m = x.meter == null || isNaN(x.meter) ? null : Math.max(0, Math.min(100, x.meter));
+    return `<div class="w-tile" style="--tone:var(--t-${x.tone || "blue"})"><div class="label">${x.label}</div><div class="value">${x.value}</div>${m != null ? `<div class="meter"><i style="width:${m}%"></i></div>` : ""}</div>`;
+  }
 
   const tooltip = document.getElementById("tooltip");
   // Touch screens: a tap fires mouseenter and the tooltip then sticks on
@@ -735,13 +942,13 @@ function render(DATA, GOALS) {
   const firstYear = t.firstActivityDate ? new Date(t.firstActivityDate).getFullYear() : new Date().getFullYear();
   const yearsRunning = new Date().getFullYear() - firstYear;
   const stats = [
-    { label: "Distancia total", value: t.totalDistanceKm.toFixed(0), unit: "km" },
-    { label: "Carreras registradas", value: String(t.activityCount), unit: "" },
-    { label: "Primera carrera registrada", value: t.firstActivityDate ? MONTHS_SHORT[Number(t.firstActivityDate.slice(5, 7)) - 1] + " " + t.firstActivityDate.slice(0, 4) : "—", unit: "hace " + yearsRunning + " años", block: true },
-    { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness },
+    { label: "Distancia total", value: t.totalDistanceKm.toFixed(0), unit: "km", tone: "blue" },
+    { label: "Carreras registradas", value: String(t.activityCount), unit: "", tone: "violet" },
+    { tone: "teal", label: "Primera carrera registrada", value: t.firstActivityDate ? MONTHS_SHORT[Number(t.firstActivityDate.slice(5, 7)) - 1] + " " + t.firstActivityDate.slice(0, 4) : "—", unit: "hace " + yearsRunning + " años", block: true },
+    { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness, tone: "pink" },
   ];
   document.getElementById("statsRow").innerHTML = stats.map(s => `
-    <div class="stat">
+    <div class="stat" style="--tone:var(--t-${s.tone})">
       <span class="label">${s.label}</span>
       <span class="value">${s.value}${s.unit ? ` <small class="${s.block ? "blk" : ""}">${s.unit}</small>` : ""}</span>
       ${s.pill ? `<span class="pill ${s.pill}">${s.pill === "good" ? "al día" : s.pill === "warning" ? "se enfría" : "hace rato"}</span>` : ""}
@@ -1181,7 +1388,7 @@ function render(DATA, GOALS) {
     return `
       <button class="bar-col ${isCurrent ? "current" : ""}" data-key="${r.key}" data-tip="${r.label}: ${r.distanceKm} km en ${r.count} carrera${r.count === 1 ? "" : "s"}">
         <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) + `<span class="u"> km</span>` : ""}</span>
-        <div class="bar-rect" style="height:${h}%; ${isCurrent ? "background:var(--accent);border-color:var(--accent);" : ""}"></div>
+        <div class="bar-rect" style="height:${h}%"></div>
         <span class="bar-axis">${r.label}</span>
       </button>`;
   }
@@ -1449,9 +1656,9 @@ function render(DATA, GOALS) {
   const pmc = DATA.trainingLoad.current;
   if (pmc) {
     document.getElementById("loadTiles").innerHTML = `
-      <div class="load-tile"><span class="label">Fitness <small>(CTL)</small></span><span class="value">${pmc.ctl.toFixed(2)}</span></div>
-      <div class="load-tile"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(2)}</span></div>
-      <div class="load-tile"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb.toFixed(2)}</span></div>
+      <div class="load-tile" style="--tone:var(--t-blue)"><span class="label">Fitness <small>(CTL)</small></span><span class="value">${pmc.ctl.toFixed(2)}</span></div>
+      <div class="load-tile" style="--tone:var(--t-coral)"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(2)}</span></div>
+      <div class="load-tile" style="--tone:var(--t-teal)"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb.toFixed(2)}</span></div>
     `;
     const fullHist = DATA.trainingLoad.history; // kept at ~400 days for the Evolución range comparisons below
     const hist = fullHist.slice(-120); // sparkline stays at its original, denser 120-day window
@@ -1466,6 +1673,8 @@ function render(DATA, GOALS) {
       });
       const pathD = pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
       document.getElementById("ctlSpark").innerHTML = `
+        <defs><linearGradient id="ctlGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--t-blue);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--t-blue);stop-opacity:0"/></linearGradient></defs>
+        <path d="${pathD} L${W},${H} L0,${H} Z" fill="url(#ctlGrad)" stroke="none"/>
         <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3.5" fill="var(--accent)"/>`;
       const recentNoHr = activities.slice(0, 5).filter(a => a.avgHr == null).length;
@@ -1565,9 +1774,12 @@ function render(DATA, GOALS) {
   const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
   const readinessPill = score >= 75 ? "good" : score >= 50 ? "warning" : "critical";
   const readinessLabel = score >= 75 ? "Recuperado" : score >= 50 ? "Recuperación parcial" : "Fatigado";
-  document.getElementById("todayReadinessValue").innerHTML = `<span class="pill ${readinessPill}">${readinessLabel}</span> <span class="mono" style="font-size:1rem">${score}/100</span>`;
+  document.getElementById("todayReadinessValue").innerHTML =
+    `<span class="ring" style="--p:${score};--rc:var(--${readinessPill})"><b class="mono">${score}</b></span>` +
+    `<span class="ring-meta"><span class="pill ${readinessPill}">${readinessLabel}</span><small>puntaje de 100</small></span>`;
+  document.getElementById("todayReadinessSub").classList.add("factors");
   document.getElementById("todayReadinessSub").innerHTML = factors
-    .map((f) => `<span style="display:block">${f.label}: <b class="mono">${f.pts === 0 ? "0" : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
+    .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts === 0 ? "0" : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
     .join("");
 
   function mondayOfWeek(d) {
@@ -1580,6 +1792,14 @@ function render(DATA, GOALS) {
   const thisWeekActs = activities.filter((a) => new Date(a.date.slice(0, 10) + "T00:00:00") >= weekStart);
   const kmThisWeek = thisWeekActs.reduce((s, a) => s + (a.distanceKm || 0), 0);
   document.getElementById("todayWeekValue").textContent = `${kmThisWeek.toFixed(1)} km`;
+  {
+    const DOW = ["L", "M", "X", "J", "V", "S", "D"];
+    const todayIdx = (now.getDay() + 6) % 7;
+    const ranDays = new Set(thisWeekActs.map((a) => (new Date(a.date.slice(0, 10) + "T00:00:00").getDay() + 6) % 7));
+    document.getElementById("todayWeekDots").innerHTML = DOW
+      .map((d, i) => `<span class="wd ${ranDays.has(i) ? "on" : ""} ${i === todayIdx ? "today" : ""} ${i > todayIdx ? "future" : ""}" title="${ranDays.has(i) ? "corriste" : "sin carrera"}">${d}</span>`)
+      .join("");
+  }
   document.getElementById("todayWeekSub").textContent =
     `${thisWeekActs.length} carrera${thisWeekActs.length === 1 ? "" : "s"} · racha actual: ${currentStreak} semana${currentStreak === 1 ? "" : "s"}`;
 
@@ -1616,16 +1836,14 @@ function render(DATA, GOALS) {
 
   const wToday = DATA.wellness.today;
   const todayTiles = [
-    { label: "FC en reposo", value: wToday?.resting_hr != null ? wToday.resting_hr + " bpm" : "—" },
+    { label: "FC en reposo", value: wToday?.resting_hr != null ? wToday.resting_hr + " bpm" : "—", tone: "coral" },
     {
-      label: "Body Battery",
+      label: "Body Battery", tone: "teal", meter: wToday?.body_battery_high,
       value: wToday?.body_battery_high != null ? `${wToday.body_battery_low}–${wToday.body_battery_high}${semaphoreDot(batterySemaphore(wToday.body_battery_high))}` : "—",
     },
-    { label: "Estrés", value: wToday?.stress_avg != null ? `${wToday.stress_avg}${semaphoreDot(stressSemaphore(wToday.stress_avg))}` : "—" },
+    { label: "Estrés", tone: "amber", meter: wToday?.stress_avg, value: wToday?.stress_avg != null ? `${wToday.stress_avg}${semaphoreDot(stressSemaphore(wToday.stress_avg))}` : "—" },
   ];
-  document.getElementById("todayWellnessGrid").innerHTML = todayTiles
-    .map((x) => `<div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>`)
-    .join("");
+  document.getElementById("todayWellnessGrid").innerHTML = todayTiles.map(wTile).join("");
 
   // ---------- Evolución ----------
   const RANGES = [
@@ -2322,29 +2540,41 @@ function render(DATA, GOALS) {
   const hasSleep = w && w.sleep_duration_s != null;
   if (w) {
     const sleepTiles = hasSleep ? [
-      { label: "Sueño anoche", value: fmtHm(w.sleep_duration_s) },
+      { label: "Sueño anoche", value: fmtHm(w.sleep_duration_s), tone: "violet", meter: (w.sleep_duration_s / (8 * 3600)) * 100 },
       {
-        label: "Puntaje de sueño",
+        label: "Puntaje de sueño", tone: "violet", meter: w.sleep_score,
         value: w.sleep_score != null ? `${w.sleep_score} <small style="font-weight:400;font-size:.75rem;color:var(--ink-muted)">${sleepLabel(w.sleep_score)}</small>${semaphoreDot(sleepSemaphore(w.sleep_score))}` : "—",
       },
-      { label: "Profundo", value: fmtMin(w.sleep_deep_s) },
-      { label: "REM", value: fmtMin(w.sleep_rem_s) },
-      { label: "Ligero", value: fmtMin(w.sleep_light_s) },
-      { label: "Despierto", value: fmtMin(w.sleep_awake_s) },
-      { label: "HRV nocturna", value: w.hrv_last_night_avg != null ? w.hrv_last_night_avg + " ms" : "—" },
+      { label: "HRV nocturna", value: w.hrv_last_night_avg != null ? w.hrv_last_night_avg + " ms" : "—", tone: "pink" },
     ] : [];
     const tiles = [
       ...sleepTiles,
-      { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " bpm" : "—" },
-      { label: "Estrés", value: w.stress_avg != null ? `${w.stress_avg}${semaphoreDot(stressSemaphore(w.stress_avg))}` : "—" },
+      { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " bpm" : "—", tone: "coral" },
+      { label: "Estrés", tone: "amber", meter: w.stress_avg, value: w.stress_avg != null ? `${w.stress_avg}${semaphoreDot(stressSemaphore(w.stress_avg))}` : "—" },
       {
-        label: "Body Battery",
+        label: "Body Battery", tone: "teal", meter: w.body_battery_high,
         value: (w.body_battery_low != null && w.body_battery_high != null) ? `${w.body_battery_low}–${w.body_battery_high}${semaphoreDot(batterySemaphore(w.body_battery_high))}` : "—",
       },
-      { label: "Respiración", value: w.respiration_avg != null ? w.respiration_avg + " rpm" : "—" },
-      { label: "Pasos (hoy)", value: w.steps ?? "—" },
+      { label: "Respiración", value: w.respiration_avg != null ? w.respiration_avg + " rpm" : "—", tone: "sky" },
+      { label: "Pasos (hoy)", value: w.steps != null ? Number(w.steps).toLocaleString("es-AR") : "—", tone: "blue", meter: w.steps != null ? w.steps / 100 : null },
     ];
-    document.getElementById("wellnessGrid").innerHTML = tiles.map(x => `<div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>`).join("");
+    document.getElementById("wellnessGrid").innerHTML = tiles.map(wTile).join("");
+    // Sleep stages as one stacked bar (minutes + share), instead of 4 tiles.
+    const stages = hasSleep ? [
+      ["Profundo", w.sleep_deep_s, "var(--st-deep)"],
+      ["REM", w.sleep_rem_s, "var(--st-rem)"],
+      ["Ligero", w.sleep_light_s, "var(--st-light)"],
+      ["Despierto", w.sleep_awake_s, "var(--st-awake)"],
+    ].filter((x) => x[1]) : [];
+    const stTot = stages.reduce((sum, x) => sum + x[1], 0);
+    const ssEl = document.getElementById("sleepStages");
+    ssEl.hidden = !stTot;
+    if (stTot) {
+      ssEl.innerHTML = `<div class="ss-head">Fases del sueño</div>
+        <div class="ss-bar" role="img" aria-label="Fases del sueño">${stages.map((x) => `<i style="flex:${x[1]};background:${x[2]}" data-tip="${x[0]}: ${fmtMin(x[1])}"></i>`).join("")}</div>
+        <div class="ss-legend">${stages.map((x) => `<span><i style="background:${x[2]}"></i>${x[0]} <b class="mono">${fmtMin(x[1])}</b><span class="pct">${Math.round((x[1] / stTot) * 100)}%</span></span>`).join("")}</div>`;
+      if (typeof wireTooltips === "function") wireTooltips(ssEl);
+    }
   }
   const hrvPending = hasSleep && (!w.hrv_status || w.hrv_status === "NONE");
   document.getElementById("wellnessCaption").textContent = !hasSleep
@@ -2353,6 +2583,25 @@ function render(DATA, GOALS) {
       ? "Sueño de anoche y datos de hoy. Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de HRV."
       : "Sueño de anoche y datos de hoy.";
 }
+
+// ---------- Section nav: highlight the section in view ----------
+(function () {
+  const nav = document.getElementById("secnav");
+  if (!nav || !("IntersectionObserver" in window)) return;
+  const links = [...nav.querySelectorAll("a")];
+  const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+  const visible = new Map();
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null);
+    let best = null, bestTop = Infinity;
+    for (const [id, top] of visible) if (top != null && Math.abs(top) < bestTop) { best = id; bestTop = Math.abs(top); }
+    if (!best) return;
+    const on = byId.get(best);
+    links.forEach((a) => a.classList.toggle("on", a === on));
+    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2, behavior: "smooth" });
+  }, { rootMargin: "-80px 0px -55% 0px" });
+  for (const id of byId.keys()) { const el = document.getElementById(id); if (el) io.observe(el); }
+})();
 
 // ---------- "Sincronizar ahora" ----------
 // Triggers the sync workflow via workflow_dispatch (manual runs always
