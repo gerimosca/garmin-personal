@@ -2,6 +2,7 @@
 <html lang="es" data-theme="dark">
 <head>
 <meta charset="utf-8">
+<script>try { var t = localStorage.getItem("garminTheme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bitácora de Corredor</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧭</text></svg>">
@@ -553,6 +554,27 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6); } }
   :root[data-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6); }
 
+  /* Theme toggle */
+  .theme-btn {
+    position: absolute; top: 14px; right: 14px; z-index: 1; display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: 999px;
+    padding: 6px 12px; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer;
+  }
+  .theme-btn:hover { background: rgba(255,255,255,.26); }
+
+  /* "Para mejorar y tener en cuenta" */
+  .tips { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--border); padding-top: 12px; }
+  .tips-h { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+  .tip {
+    --k: var(--accent); display: flex; gap: 10px; align-items: flex-start; font-size: .84rem; line-height: 1.45; color: var(--ink);
+    padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--k) 8%, var(--surface-2));
+    border: 1px solid color-mix(in srgb, var(--k) 20%, transparent);
+  }
+  .tip .tag { flex: none; font-size: .66rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; margin-top: 1px;
+    background: color-mix(in srgb, var(--k) 18%, transparent); color: var(--k); }
+  .tip.good { --k: var(--good); } .tip.improve { --k: var(--t-blue); } .tip.watch { --k: var(--warning); }
+  @media (max-width: 640px) { .tip { flex-direction: column; gap: 4px; font-size: .8rem; } }
+
   /* Generic tiles & pills */
   .evo-tile, .eff-var, .detail-stats .d-stat { border-radius: 12px; border: 1px solid var(--border); }
   .range-pills button.active { background: var(--tone, var(--accent)); color: var(--surface); }
@@ -597,6 +619,7 @@
 <body>
 <div class="page" id="page" hidden>
   <header class="top">
+    <button type="button" class="theme-btn" id="themeBtn">☀ Claro</button>
     <div class="eyebrow">Bitácora personal</div>
     <h1 id="athleteName">Gerardo Mosca</h1>
     <div class="sub">Sincronizado desde Garmin Connect · <span class="mono" id="generatedAt"></span></div>
@@ -1705,6 +1728,13 @@ function render(DATA, GOALS) {
     el.textContent = text;
   }
 
+  let detailTipsFn = null; // set at the end of render(), once every helper exists
+  function renderDetailTips(summary, detail) {
+    if (!detailTipsFn) return;
+    try {
+      renderTips(document.getElementById("activityDetailCard"), detailTipsFn(summary, detail), { after: document.getElementById("detailStats") });
+    } catch (e) { console.warn("detail tips", e); }
+  }
   async function showActivityDetail(id) {
     const summary = activities.find((a) => a.id === id);
     if (!summary) return;
@@ -1764,6 +1794,7 @@ function render(DATA, GOALS) {
       const note = document.getElementById("detailMissingNote");
       note.hidden = false;
       note.textContent = "El mapa y los tramos de esta carrera todavía no se descargaron — el sync automático los completa de a poco, carrera por carrera.";
+      renderDetailTips(summary, null);
       return;
     }
 
@@ -1783,6 +1814,7 @@ function render(DATA, GOALS) {
       renderStreams(detail.streams || []);
       renderHrZones(detail.hrZones || []);
       renderSplits(detail.splits || [], detail.hrZones || []);
+      renderDetailTips(summary, detail);
     } catch {
       document.getElementById("detailMapWrap").hidden = true;
       document.getElementById("detailZonesWrap").hidden = true;
@@ -2727,7 +2759,293 @@ function render(DATA, GOALS) {
     : hrvPending
       ? "Sueño de anoche y datos de hoy. Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de HRV."
       : "Sueño de anoche y datos de hoy.";
+
+  // ---------- "Para mejorar y tener en cuenta": one short read per section ----------
+  // Rule-based, computed only from your own data. Each tip is tagged
+  // good (vas bien) / improve (para mejorar) / watch (a tener en cuenta),
+  // always with its text label, never color alone.
+  const TIP_LABEL = { good: "Vas bien", improve: "Para mejorar", watch: "A tener en cuenta" };
+  function renderTips(host, items, opts = {}) {
+    if (!host) return;
+    let box = host.querySelector(":scope > .tips");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "tips";
+      if (opts.after) opts.after.insertAdjacentElement("afterend", box);
+      else host.appendChild(box);
+    }
+    const order = { watch: 0, improve: 1, good: 2 };
+    const list = items.filter(Boolean).sort((a, b) => order[a[0]] - order[b[0]]).slice(0, opts.max || 4);
+    box.hidden = !list.length;
+    box.innerHTML = `<div class="tips-h">Para mejorar y tener en cuenta</div>` +
+      list.map(([k, txt]) => `<div class="tip ${k}"><span class="tag">${TIP_LABEL[k]}</span><span>${txt}</span></div>`).join("");
+  }
+  const tipSafe = (id, fn, opts) => { try { renderTips(document.getElementById(id), fn(), opts); } catch (e) { console.warn("tips " + id, e); } };
+  const kmTxt = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(1).replace(".0", "")) + " km";
+  const runsIn = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; });
+  const sumKm = (l) => l.reduce((s, a) => s + (a.distanceKm || 0), 0);
+  const secs = (dMin) => Math.round(Math.abs(dMin) * 60);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const weeklyAvgKm = sumKm(runsIn(7, 62)) / 8;
+  const last10 = activities.slice(0, 10);
+  const noHr10 = last10.filter((a) => a.avgHr == null).length;
+
+  tipSafe("sec-hoy", () => {
+    const tips = [];
+    const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
+    if (score >= 75) tips.push(["good", ranToday ? "Ya entrenaste hoy y tu recuperación sigue alta: buen equilibrio entre carga y descanso." : `Puntaje ${score}/100: si tenías planeada una sesión de calidad, hoy es buen día.`]);
+    if (worst) tips.push([score < 50 ? "watch" : "improve", `Lo que más te resta hoy es <b>${worst.label.toLowerCase()}</b> (${worst.pts} pts: ${worst.note}).`]);
+    if (wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 7 * 3600 && (!worst || worst.label !== "Sueño"))
+      tips.push(["improve", `Dormiste ${fmtHm(wT.sleep_duration_s)}: llegar a 7–9 h es lo que más acelera la recuperación.`]);
+    if (daysSince != null && daysSince >= 4 && !ranToday) tips.push(["watch", `Hace ${daysSince} días que no corrés: retomá suave, la continuidad pesa más que una sesión dura.`]);
+    const dayIdx = (now.getDay() + 6) % 7;
+    if (dayIdx >= 3 && weeklyAvgKm > 0 && kmThisWeek < weeklyAvgKm * 0.5)
+      tips.push(["improve", `Esta semana llevás ${kmTxt(kmThisWeek)} de tus ~${kmTxt(weeklyAvgKm)} habituales y quedan ${plural(6 - dayIdx + 1, "día", "días")}.`]);
+    const hrvF = factors.find((f) => f.label === "HRV" && /aprendiendo/.test(f.note));
+    if (hrvF) tips.push(["watch", `La HRV todavía está ${hrvF.note}: dormí con el reloj puesto para que empiece a contar en el puntaje.`]);
+    return tips;
+  });
+
+  tipSafe("sec-bienestar", () => {
+    const tips = [];
+    if (!w) return [["watch", "No hay datos de bienestar de hoy: sincronizá el reloj con Garmin Connect y tocá “Sincronizar ahora”."]];
+    if (w.sleep_score != null) {
+      if (w.sleep_score >= 80) tips.push(["good", `Sueño de calidad (puntaje ${w.sleep_score}).`]);
+      else if (w.sleep_score < 60) tips.push(["improve", `Puntaje de sueño ${w.sleep_score}: horarios regulares y nada de pantallas la última hora suelen subirlo.`]);
+      else tips.push(["improve", `Puntaje de sueño ${w.sleep_score} (regular): con 30–45 min más de sueño suele pasar a “bueno”.`]);
+    }
+    const stagesTot = (w.sleep_deep_s || 0) + (w.sleep_rem_s || 0) + (w.sleep_light_s || 0);
+    if (stagesTot > 0 && w.sleep_deep_s != null) {
+      const deepPct = (w.sleep_deep_s / stagesTot) * 100;
+      if (deepPct < 13) tips.push(["improve", `Poco sueño profundo (${deepPct.toFixed(0)}%, lo habitual es 13–23%): alcohol, cenas tardías o entrenar fuerte de noche lo reducen.`]);
+      else tips.push(["good", `Buen sueño profundo (${deepPct.toFixed(0)}%): es la fase donde más se recupera el músculo.`]);
+    }
+    if (w.sleep_awake_s != null && w.sleep_awake_s > 40 * 60) tips.push(["watch", `Estuviste despierto ${Math.round(w.sleep_awake_s / 60)} min durante la noche.`]);
+    if (w.stress_avg != null) {
+      if (w.stress_avg > 50) tips.push(["watch", `Estrés alto (${w.stress_avg}): un día liviano, una caminata o respiración lenta ayudan a bajarlo.`]);
+      else if (w.stress_avg <= 25) tips.push(["good", `Estrés bajo (${w.stress_avg}).`]);
+    }
+    if (w.body_battery_high != null) {
+      if (w.body_battery_high < 50) tips.push(["watch", `El Body Battery no pasó de ${w.body_battery_high}: la noche no alcanzó para recargar.`]);
+      else if (w.body_battery_high >= 75) tips.push(["good", `El Body Battery recargó hasta ${w.body_battery_high}.`]);
+    }
+    const rhr = (DATA.wellness.history || []).filter((h) => h.date < todayStr && h.resting_hr != null).slice(-28);
+    if (w.resting_hr != null && rhr.length >= 7) {
+      const base = rhr.reduce((s, h) => s + h.resting_hr, 0) / rhr.length;
+      if (w.resting_hr - base >= 3) tips.push(["watch", `FC en reposo ${w.resting_hr} bpm, ${(w.resting_hr - base).toFixed(0)} por encima de tu base: puede ser cansancio, estrés o algo que se está incubando.`]);
+    }
+    if (hasSleep && (!w.hrv_status || w.hrv_status === "NONE")) tips.push(["watch", "El estado de HRV aparece tras unas 3 semanas durmiendo con el reloj."]);
+    return tips;
+  });
+
+  tipSafe("improveCard", () => {
+    const tips = [];
+    if (noHr10 >= 5) tips.push(["improve", `${noHr10} de tus últimas 10 carreras no tienen FC, así que la eficiencia se apoya en pocos datos. Con el Forerunner 265 dejá activo el sensor de muñeca (o usá banda) para que mida de verdad.`]);
+    const cad = med(last10.map((a) => a.avgCadence));
+    if (cad != null) {
+      if (cad < 165) tips.push(["improve", `Cadencia típica ${Math.round(cad)} ppm: subirla un 5% (≈${Math.round(cad * 1.05)}) acorta la zancada y reduce el impacto por paso.`]);
+      else if (cad >= 170) tips.push(["good", `Cadencia típica ${Math.round(cad)} ppm, en un rango económico.`]);
+      else tips.push(["good", `Cadencia típica ${Math.round(cad)} ppm, cerca del rango económico (170+).`]);
+    }
+    if (!activities.some((a) => a.avgPower != null)) tips.push(["watch", "Todavía no hay potencia ni dinámica de carrera: aparecen con tus primeras carreras con el 265 y suman componentes al puntaje."]);
+    return tips;
+  });
+
+  tipSafe("sec-summary", () => {
+    const tips = [];
+    const ly = String(now.getFullYear() - 1);
+    const md = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const lastYtd = sumKm(activities.filter((a) => a.year === ly && a.date.slice(5, 10) <= md));
+    if (lastYtd > 0) {
+      const pct = ((kmThisYear - lastYtd) / lastYtd) * 100;
+      if (pct >= 0) tips.push(["good", `Llevás ${kmTxt(kmThisYear)} en el año, ${pct.toFixed(0)}% más que a esta altura de ${ly} (${kmTxt(lastYtd)}).`]);
+      else tips.push(["improve", `Llevás ${kmTxt(kmThisYear)} en el año, ${Math.abs(pct).toFixed(0)}% menos que a esta altura de ${ly} (${kmTxt(lastYtd)}).`]);
+    }
+    const perWeek = runsIn(0, 27).length / 4;
+    const pwTxt = (perWeek.toFixed(1).replace(".0", "").replace(".", ",")) + (perWeek === 1 ? " carrera" : " carreras");
+    if (perWeek < 2) tips.push(["improve", `Promediás ${pwTxt} por semana en las últimas 4 semanas: con 3 por semana la base aeróbica crece bastante más rápido.`]);
+    else tips.push(["good", `Promediás ${pwTxt} por semana en las últimas 4 semanas.`]);
+    if (daysSince != null && daysSince > 10) tips.push(["watch", `Tu última carrera fue hace ${daysSince} días.`]);
+    return tips;
+  });
+
+  tipSafe("sec-goals", () => {
+    const tips = [];
+    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const day = now.getDate();
+    if (monthlyGoal) {
+      const left = monthlyGoal - kmThisMonth, daysLeft = dim - day;
+      if (left <= 0) tips.push(["good", `Meta del mes cumplida: ${kmTxt(kmThisMonth)} de ${kmTxt(monthlyGoal)}.`]);
+      else if (kmThisMonth >= (monthlyGoal * day) / dim) tips.push(["good", `Vas adelantado para la meta del mes: te faltan ${kmTxt(left)}.`]);
+      else if (daysLeft === 0) tips.push(["improve", `Hoy cierra el mes y faltan ${kmTxt(left)} para la meta: si no llegás, ajustala a algo que puedas sostener.`]);
+      else tips.push(["improve", `Para la meta del mes te faltan ${kmTxt(left)} en ${plural(daysLeft, "día", "días")} (≈${kmTxt((left / daysLeft) * 7)} por semana).`]);
+    }
+    if (annualGoal) {
+      const start = new Date(now.getFullYear(), 0, 1), end = new Date(now.getFullYear() + 1, 0, 1);
+      const frac = (now - start) / (end - start);
+      const left = annualGoal - kmThisYear, weeksLeft = Math.max(1, (end - now) / (7 * 86400000));
+      if (left <= 0) tips.push(["good", `Meta anual cumplida: ${kmTxt(kmThisYear)}.`]);
+      else if (kmThisYear >= annualGoal * frac) tips.push(["good", `Vas en ritmo para la meta anual (${kmTxt(kmThisYear)} de ${kmTxt(annualGoal)}).`]);
+      else if (left / weeksLeft > Math.max(weeklyAvgKm, 1) * 3) tips.push(["watch", `La meta anual ya no se alcanza (faltan ${kmTxt(left)} y quedan ${Math.round(weeksLeft)} semanas): mejor fijá para el año que viene una meta que puedas sostener.`]);
+      else tips.push([left / weeksLeft > weeklyAvgKm * 1.5 ? "watch" : "improve", `Para la meta anual te faltan ${kmTxt(left)}: ≈${kmTxt(left / weeksLeft)} por semana${weeklyAvgKm ? `, hoy promediás ${kmTxt(weeklyAvgKm)}` : ""}.`]);
+    }
+    if (!monthlyGoal && !annualGoal) tips.push(["watch", "No tenés metas cargadas: definilas en docs/data/goals.json para ver cuánto te falta cada semana."]);
+    if (currentStreak === 0) tips.push(["improve", "No tenés racha activa: una carrera esta semana arranca una nueva."]);
+    else if (currentStreak >= bestStreak && currentStreak > 1) tips.push(["good", `Estás en tu mejor racha: ${currentStreak} semanas seguidas.`]);
+    else if (bestStreak - currentStreak <= 3) tips.push(["improve", `Te ${bestStreak - currentStreak === 1 ? "falta 1 semana" : `faltan ${bestStreak - currentStreak} semanas`} para igualar tu mejor racha (${bestStreak}).`]);
+    return tips;
+  });
+
+  tipSafe("sec-records", () => {
+    const tips = [];
+    const fiveUp = near(5, 1000);
+    const allBest = best(fiveUp);
+    const recentBest = best(fiveUp.filter((a) => daysAgo(a.date) <= 90));
+    if (allBest && recentBest) {
+      const d = recentBest.paceMinPerKm - allBest.paceMinPerKm;
+      if (recentBest.id === allBest.id) tips.push(["good", `Tu récord de ritmo en 5 km o más es de los últimos 3 meses (${fmtPace(allBest.paceMinPerKm)}).`]);
+      else if (secs(d) <= 8) tips.push(["good", `Tu mejor 5K+ de los últimos 3 meses está a solo ${secs(d)} s/km de tu récord: estás en forma de marca.`]);
+      else tips.push(["improve", `Tu mejor 5K+ reciente (${fmtPace(recentBest.paceMinPerKm)}) está a ${secs(d)} s/km de tu récord (${fmtPace(allBest.paceMinPerKm)}, ${allBest.year}). Una sesión de series por semana es lo que más acerca ese número.`]);
+    } else if (allBest) {
+      tips.push(["watch", "No corriste 5 km o más en los últimos 3 meses, así que no hay referencia reciente contra tus récords."]);
+    }
+    const long60 = runsIn(0, 60).reduce((m, a) => Math.max(m, a.distanceKm || 0), 0);
+    if (longest && long60 > 0 && long60 < longest.distanceKm * 0.5)
+      tips.push(["improve", `Tu carrera más larga en 2 meses fue de ${kmTxt(long60)} (récord: ${kmTxt(longest.distanceKm)}). Sumar 1 km por semana a la tirada larga te prepara para distancias mayores.`]);
+    return tips;
+  });
+
+  tipSafe("sec-predict", () => {
+    const tips = [];
+    if (!anchor) return [["watch", "Hace falta al menos una carrera con ritmo registrado para proyectar."]];
+    const age = daysAgo(anchor.date);
+    if (age <= 45) tips.push(["good", `La proyección parte de un esfuerzo reciente (${kmTxt(anchor.distanceKm)} el ${fmtDateShort(anchor.date)}).`]);
+    else if (age > 120) tips.push(["watch", `La proyección parte de una carrera de hace ${Math.round(age / 30)} meses: un 5K a tope la actualiza a tu forma de hoy.`]);
+    const long56 = runsIn(0, 56).reduce((m, a) => Math.max(m, a.distanceKm || 0), 0);
+    if (long56 < 16) tips.push(["watch", `Los tiempos de 21K y 42K son teóricos: tu carrera más larga en 8 semanas es de ${kmTxt(long56)}. Con tiradas de 16+ km (21K) y 28–32 km (42K) se vuelven realistas.`]);
+    if (!activities.some((a) => a.distanceKm >= 8 && a.distanceKm <= 12 && daysAgo(a.date) <= 180))
+      tips.push(["improve", "Para afinar el 10K, una carrera de 8–12 km a ritmo fuerte da mucha más información que extrapolar desde distancias cortas."]);
+    return tips;
+  });
+
+  tipSafe("sec-history", () => {
+    const tips = [];
+    const months = [];
+    for (let i = 1; i <= 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const y = String(d.getFullYear()), m = String(d.getMonth() + 1).padStart(2, "0");
+      months.push(sumKm(activities.filter((a) => a.year === y && a.month === m)));
+    }
+    const avgM = months.reduce((s, x) => s + x, 0) / 12;
+    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const proj = (kmThisMonth / now.getDate()) * dim;
+    if (avgM > 0) {
+      if (proj >= avgM) tips.push(["good", `Este mes vas camino a ${kmTxt(proj)}, por encima de tu promedio mensual del último año (${kmTxt(avgM)}).`]);
+      else tips.push(["improve", `Este mes llevás ${kmTxt(kmThisMonth)}; tu promedio mensual del último año es ${kmTxt(avgM)}.`]);
+    }
+    const empty = months.filter((x) => x === 0).length;
+    if (empty >= 2) tips.push(["watch", `${empty} de los últimos 12 meses sin carreras: los cortes largos son lo que más frena el progreso.`]);
+    else tips.push(["good", "Corriste todos (o casi todos) los meses del último año."]);
+    return tips;
+  });
+
+  tipSafe("sec-load", () => {
+    const tips = [];
+    if (!pmc) return [["watch", "Todavía no hay datos de carga."]];
+    const histL = DATA.trainingLoad.history;
+    const ago = histL[histL.length - 29];
+    if (pmc.ctl < 5 && noHr10 >= 5) {
+      tips.push(["watch", "La carga está casi en cero porque tus últimas carreras no tienen FC y sin FC no se puede calcular el esfuerzo. Con FC en el 265 vuelve a reflejar tu entrenamiento."]);
+      return tips;
+    }
+    if (pmc.tsb < -20) tips.push(["watch", `Forma muy negativa (${pmc.tsb.toFixed(0)}): hay fatiga acumulada, priorizá descanso o rodajes suaves.`]);
+    if (pmc.ctl > 0 && pmc.atl / pmc.ctl > 1.5) tips.push(["watch", `Subiste la carga de golpe (fatiga ${pmc.atl.toFixed(0)} vs fitness ${pmc.ctl.toFixed(0)}): es la situación con más riesgo de lesión.`]);
+    if (ago) {
+      if (pmc.ctl > ago.ctl * 1.05) tips.push(["good", `Tu fitness subió de ${ago.ctl.toFixed(0)} a ${pmc.ctl.toFixed(0)} en 4 semanas.`]);
+      else if (pmc.ctl < ago.ctl * 0.9) tips.push(["improve", `Tu fitness bajó de ${ago.ctl.toFixed(0)} a ${pmc.ctl.toFixed(0)} en 4 semanas: subí el volumen de a poco (≈10% por semana).`]);
+      else tips.push(["good", "Fitness estable en las últimas 4 semanas."]);
+    }
+    return tips;
+  });
+
+  tipSafe("sec-evo", () => {
+    const tips = [];
+    const a = runsIn(0, 29), b = runsIn(30, 59);
+    const ka = sumKm(a), kb = sumKm(b);
+    if (kb > 0) {
+      const pct = ((ka - kb) / kb) * 100;
+      if (pct > 30) tips.push(["watch", `Subiste el volumen un ${pct.toFixed(0)}% respecto de los 30 días anteriores: más de ~10% por semana aumenta el riesgo de lesión.`]);
+      else if (pct >= -10) tips.push(["good", `Volumen ${pct >= 0 ? "en aumento" : "estable"}: ${kmTxt(ka)} en 30 días (antes ${kmTxt(kb)}).`]);
+      else tips.push(["improve", `Bajaste el volumen: ${kmTxt(ka)} en 30 días contra ${kmTxt(kb)} en los 30 anteriores.`]);
+    } else if (ka > 0) tips.push(["good", `Retomaste: ${kmTxt(ka)} en los últimos 30 días.`]);
+    const pa = med(a.map((x) => x.paceMinPerKm)), pb = med(b.map((x) => x.paceMinPerKm));
+    if (pa != null && pb != null && a.length >= 2 && b.length >= 2) {
+      const d = pa - pb;
+      if (d < -5 / 60) tips.push(["good", `Ritmo típico ${secs(d)} s/km más rápido que el mes anterior.`]);
+      else if (d > 10 / 60) tips.push(["watch", `Ritmo típico ${secs(d)} s/km más lento que el mes anterior: puede ser fatiga, calor o más rodajes suaves (lo cual está bien).`]);
+    }
+    return tips;
+  });
+
+  tipSafe("sec-zones", () => {
+    const hrRuns = runsIn(0, 90).filter((a) => a.avgHr != null);
+    if (hrRuns.length < 3) return [["watch", `${hrRuns.length ? "Solo " + plural(hrRuns.length, "carrera", "carreras") : "Ninguna carrera"} con FC en los últimos 3 meses: este análisis se actualiza cuando corras con el 265.`]];
+    const maxObs = Math.max(...runsIn(0, 365).map((a) => a.maxHr || 0));
+    const hard = hrRuns.filter((a) => a.avgHr >= maxObs * 0.85).length / hrRuns.length;
+    return [hard > 0.5
+      ? ["improve", `El ${Math.round(hard * 100)}% de tus carreras recientes fueron intensas (FC media ≥85% de tu máxima): la regla 80/20 sugiere que 4 de cada 5 sean suaves, en Z1–Z2.`]
+      : ["good", `Buen reparto: solo el ${Math.round(hard * 100)}% de tus carreras recientes fueron intensas.`]];
+  });
+
+  // Per-run tips for the ficha (called from showActivityDetail).
+  detailTipsFn = function (summary, detail) {
+    const tips = [];
+    const splits = ((detail && detail.splits) || []).filter((s) => s.distanceM >= 400 && s.paceMinPerKm != null);
+    if (splits.length >= 4) {
+      const h = Math.floor(splits.length / 2);
+      const avgP = (l) => l.reduce((s, x) => s + x.paceMinPerKm, 0) / l.length;
+      const d = avgP(splits.slice(h)) - avgP(splits.slice(0, h));
+      if (d < -2 / 60) tips.push(["good", `Split negativo: la segunda mitad fue ${secs(d)} s/km más rápida. Bien dosificada.`]);
+      else if (d > avgP(splits.slice(0, h)) * 0.03) tips.push(["improve", `Te fuiste apagando: la segunda mitad fue ${secs(d)} s/km más lenta. Probá salir 5–10 s/km más lento.`]);
+      else tips.push(["good", "Ritmo parejo de principio a fin."]);
+      const hrS = splits.filter((s) => s.avgHr != null);
+      if (hrS.length >= 4) {
+        const hh = Math.floor(hrS.length / 2);
+        const avgH = (l) => l.reduce((s, x) => s + x.avgHr, 0) / l.length;
+        const dh = avgH(hrS.slice(hh)) - avgH(hrS.slice(0, hh));
+        if (dh > avgH(hrS.slice(0, hh)) * 0.05 && d >= -2 / 60) tips.push(["watch", `Deriva cardíaca: +${dh.toFixed(0)} bpm en la segunda mitad sin ir más rápido. Es normal con calor; si se repite, falta base aeróbica o hidratación.`]);
+      }
+    }
+    if (summary.avgHr == null) tips.push(["watch", "Esta carrera no tiene FC: con el 265 vas a ver zonas, deriva cardíaca y eficiencia."]);
+    if (summary.avgCadence != null) {
+      if (summary.avgCadence < 160) tips.push(["improve", `Cadencia ${Math.round(summary.avgCadence)} ppm: pasos un poco más cortos y rápidos (≈${Math.round(summary.avgCadence * 1.05)}) reducen el impacto.`]);
+      else if (summary.avgCadence >= 170) tips.push(["good", `Cadencia ${Math.round(summary.avgCadence)} ppm, en rango económico.`]);
+    }
+    if (summary.distanceKm && summary.elevationGainM != null && summary.elevationGainM / summary.distanceKm > 15)
+      tips.push(["watch", `Recorrido con bastante desnivel (${Math.round(summary.elevationGainM / summary.distanceKm)} m/km): compará el ritmo con prudencia.`]);
+    if (summary.distanceKm && typicalKm && summary.distanceKm >= typicalKm * 1.4) tips.push(["good", `Tirada larga: ${kmTxt(summary.distanceKm)}, ${((summary.distanceKm / typicalKm - 1) * 100).toFixed(0)}% más que tu carrera típica.`]);
+    return tips;
+  };
 }
+
+// ---------- Theme toggle (dark by default, choice remembered) ----------
+(function () {
+  const btn = document.getElementById("themeBtn");
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!btn) return;
+  const apply = (t) => {
+    document.documentElement.setAttribute("data-theme", t);
+    btn.textContent = t === "dark" ? "☀ Claro" : "☾ Oscuro";
+    btn.setAttribute("aria-label", t === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+    if (meta) meta.setAttribute("content", t === "dark" ? "#0E1217" : "#EEF0F2");
+  };
+  apply(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+  btn.addEventListener("click", () => {
+    const t = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    apply(t);
+    try { localStorage.setItem("garminTheme", t); } catch (e) {}
+  });
+})();
 
 // ---------- Section nav: highlight the section in view ----------
 (function () {
