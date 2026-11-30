@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T15:32:26.855Z",
+  "generatedAt": "2026-11-30T15:36:26.991Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 580.1,
@@ -2866,7 +2866,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 11.1,
+        "feelsC": 11.1,
+        "dewC": 5,
+        "humidity": 66,
+        "windKmh": 6,
+        "desc": "Mayormente despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 25174808747,
@@ -2908,7 +2917,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 15,
+        "feelsC": 15,
+        "dewC": 10,
+        "humidity": 72,
+        "windKmh": 10,
+        "desc": "Parcialmente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 25133349736,
@@ -2950,7 +2968,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 16.1,
+        "feelsC": 16.1,
+        "dewC": 2.8,
+        "humidity": 42,
+        "windKmh": 14,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 25099380068,
@@ -2992,7 +3019,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 17.2,
+        "feelsC": 17.2,
+        "dewC": 11.1,
+        "humidity": 68,
+        "windKmh": 8,
+        "desc": "Mayormente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 22620250823,
@@ -3034,7 +3070,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 18.9,
+        "feelsC": 18.9,
+        "dewC": 15,
+        "humidity": 78,
+        "windKmh": 14,
+        "desc": "Mayormente nublado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 22669722755,
@@ -3076,7 +3121,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 22669721423,
@@ -3118,7 +3164,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 21912547465,
@@ -3160,7 +3207,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 19163930701,
@@ -3202,7 +3250,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 26.1,
+        "feelsC": 26.1,
+        "dewC": 7.8,
+        "humidity": 32,
+        "windKmh": 14,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 18095570160,
@@ -3244,7 +3301,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 18095568383,
@@ -3286,7 +3344,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 17156475066,
@@ -3328,7 +3387,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 13.9,
+        "feelsC": 13.9,
+        "dewC": 8.9,
+        "humidity": 72,
+        "windKmh": 16,
+        "desc": "Despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 17156471321,
@@ -3370,7 +3438,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 25,
+        "feelsC": 25,
+        "dewC": 7.2,
+        "humidity": 32,
+        "windKmh": 31,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 17038638203,
@@ -3412,7 +3489,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 11.1,
+        "feelsC": 11.1,
+        "dewC": 7.2,
+        "humidity": 76,
+        "windKmh": 5,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 16900048065,
@@ -3454,7 +3540,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 28.9,
+        "feelsC": 30,
+        "dewC": 17.8,
+        "humidity": 52,
+        "windKmh": 5,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 16265826837,
@@ -3496,7 +3591,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 22.2,
+        "feelsC": 22.2,
+        "dewC": 18.9,
+        "humidity": 83,
+        "windKmh": 18,
+        "desc": "Mayormente despejado",
+        "station": "Palma De Mallorca / Son San Juan"
+      }
     },
     {
       "id": 15567416581,
@@ -3538,7 +3642,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 13871627893,
@@ -3580,7 +3685,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 18.9,
+        "feelsC": 18.9,
+        "dewC": 6.1,
+        "humidity": 43,
+        "windKmh": 19,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 13871624645,
@@ -3622,7 +3736,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 17.8,
+        "feelsC": 17.8,
+        "dewC": 3.9,
+        "humidity": 39,
+        "windKmh": 11,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 13827407134,
@@ -3664,7 +3787,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 13827402431,
@@ -3706,7 +3830,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 17.2,
+        "feelsC": 17.2,
+        "dewC": 6.1,
+        "humidity": 48,
+        "windKmh": 14,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 13827398975,
@@ -3748,7 +3881,16 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": {
+        "tempC": 16.1,
+        "feelsC": 16.1,
+        "dewC": 6.1,
+        "humidity": 51,
+        "windKmh": 2,
+        "desc": "Mayormente despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 13827395129,
@@ -3790,7 +3932,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13827393767,
@@ -3832,7 +3975,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13827390893,
@@ -3874,7 +4018,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665485878,
@@ -3916,7 +4061,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665484677,
@@ -3958,7 +4104,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 13665484044,
@@ -4000,7 +4147,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665483573,
@@ -4042,7 +4190,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665457616,
@@ -4084,7 +4233,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665455843,
@@ -4126,7 +4276,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665452686,
@@ -4168,7 +4319,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665449100,
@@ -4210,7 +4362,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13665339063,
@@ -4252,7 +4405,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13434244539,
@@ -4294,7 +4448,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13420979599,
@@ -4336,7 +4491,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413863604,
@@ -4378,7 +4534,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413861028,
@@ -4420,7 +4577,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413858381,
@@ -4462,7 +4620,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413855201,
@@ -4504,7 +4663,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413850672,
@@ -4546,7 +4706,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413847608,
@@ -4588,7 +4749,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13413845172,
@@ -4630,7 +4792,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13161584303,
@@ -4672,7 +4835,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13104606651,
@@ -4714,7 +4878,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13104605353,
@@ -4756,7 +4921,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13102545599,
@@ -4798,7 +4964,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13102544501,
@@ -4840,7 +5007,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13102542533,
@@ -4882,7 +5050,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13102540511,
@@ -4924,7 +5093,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 13102538794,
@@ -4966,7 +5136,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 12983163710,
@@ -5008,7 +5179,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 12843388721,
@@ -5050,7 +5222,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 12843386697,
@@ -5092,7 +5265,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 12843383794,
@@ -5134,7 +5308,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 12665267954,
@@ -5176,7 +5351,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 12525719883,
@@ -5218,7 +5394,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 11740034170,
@@ -5260,7 +5437,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11735388533,
@@ -5302,7 +5480,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11711449401,
@@ -5344,7 +5523,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 11711447658,
@@ -5386,7 +5566,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11711444610,
@@ -5428,7 +5609,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11659537164,
@@ -5470,7 +5652,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11659533073,
@@ -5512,7 +5695,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11654868897,
@@ -5554,7 +5738,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11654864440,
@@ -5596,7 +5781,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11646980488,
@@ -5638,7 +5824,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11645506179,
@@ -5680,7 +5867,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11645314814,
@@ -5722,7 +5910,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11637776680,
@@ -5764,7 +5953,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11637771774,
@@ -5806,7 +5996,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11630459428,
@@ -5848,7 +6039,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11630031822,
@@ -5890,7 +6082,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11630029120,
@@ -5932,7 +6125,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11627413305,
@@ -5974,7 +6168,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11622128349,
@@ -6016,7 +6211,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11616612624,
@@ -6058,7 +6254,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11616610363,
@@ -6100,7 +6297,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11494464696,
@@ -6142,7 +6340,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11486915643,
@@ -6184,7 +6383,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11486907544,
@@ -6226,7 +6426,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11429294856,
@@ -6268,7 +6469,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 11400337169,
@@ -6310,7 +6512,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 11393140153,
@@ -6352,7 +6555,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 11393138736,
@@ -6394,7 +6598,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 11343100801,
@@ -6436,7 +6641,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 10932750151,
@@ -6478,7 +6684,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 10851050411,
@@ -6520,7 +6727,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 10851050133,
@@ -6562,7 +6770,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 10657694267,
@@ -6604,7 +6813,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 10657693329,
@@ -6646,7 +6856,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 10609624389,
@@ -6688,7 +6899,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 10277369486,
@@ -6730,7 +6942,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 10245231183,
@@ -6772,7 +6985,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 10238227383,
@@ -6814,7 +7028,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     },
     {
       "id": 10196511878,
@@ -6856,7 +7071,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 9391832338,
@@ -6898,7 +7114,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 9377432618,
@@ -6940,7 +7157,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 9140409189,
@@ -6982,7 +7200,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8990217973,
@@ -7024,7 +7243,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8990216089,
@@ -7066,7 +7286,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8657116491,
@@ -7108,7 +7329,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8620637405,
@@ -7150,7 +7372,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8466109581,
@@ -7192,7 +7415,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8416055124,
@@ -7234,7 +7458,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8411624068,
@@ -7276,7 +7501,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8403551778,
@@ -7318,7 +7544,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8396187317,
@@ -7360,7 +7587,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8391057077,
@@ -7402,7 +7630,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8382489223,
@@ -7444,7 +7673,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8375901284,
@@ -7486,7 +7716,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8371053230,
@@ -7528,7 +7759,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8367794582,
@@ -7570,7 +7802,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8358713048,
@@ -7612,7 +7845,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8353396202,
@@ -7654,7 +7888,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8348678620,
@@ -7696,7 +7931,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8342138453,
@@ -7738,7 +7974,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8336125856,
@@ -7780,7 +8017,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8328897286,
@@ -7822,7 +8060,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8327083540,
@@ -7864,7 +8103,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8322676634,
@@ -7906,7 +8146,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8251944853,
@@ -7948,7 +8189,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 8247561927,
@@ -7990,7 +8232,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": true
+      "hasDetail": true,
+      "weather": null
     },
     {
       "id": 10196476391,
@@ -8032,7 +8275,8 @@
       "gapPaceMinPerKm": null,
       "avgRespiration": null,
       "staminaEnd": null,
-      "hasDetail": false
+      "hasDetail": false,
+      "weather": null
     }
   ],
   "wellness": {
