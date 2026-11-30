@@ -138,6 +138,7 @@
   .eff-doc ul { padding-left: 18px; margin: 6px 0; }
   .sync-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
   .sync-btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--accent); border-radius: 8px; padding: 7px 14px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .sync-btn.attention { border-color: var(--critical); box-shadow: 0 0 0 3px color-mix(in srgb, var(--critical) 35%, transparent); }
   .sync-btn:disabled { color: var(--ink-faint); cursor: default; }
   .sync-status { font-size: .8rem; color: var(--ink-muted); }
   .sync-status.err { color: var(--critical); }
@@ -1227,7 +1228,7 @@ function render(DATA, GOALS) {
   // toLocaleString renders in the viewer's own device timezone, not the
   // GitHub Actions runner's (UTC) — correct either way, since "last sync"
   // should read in local time wherever you're checking it from.
-  const fmtDateTime = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtDateTime = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const syncedAt = fmtDateTime.format(new Date(DATA.generatedAt));
   document.getElementById("generatedAt").textContent = "último sync " + syncedAt + " hs";
   document.getElementById("footerGenerated").textContent = "snapshot generado " + syncedAt + " hs";
@@ -4008,6 +4009,49 @@ async function sendWorkout(w, btn, orig) {
 }
 
 document.getElementById("syncBtn").addEventListener("click", runSync);
+
+// Stale-data warning. The snapshot's timestamp only moves when Garmin has
+// something new (quiet hours don't commit), so it can't tell "nothing new"
+// from "the sync stopped". Ask GitHub instead when the sync workflow last ran
+// and how it went (public repo: no token needed; the saved one is used if
+// present). Quietly does nothing when offline or rate-limited.
+const STALE_AFTER_H = 3;
+let syncHealthTimer = null;
+async function checkSyncHealth() {
+  const btn = document.getElementById("syncBtn");
+  if (!btn || btn.disabled || !navigator.onLine) return;
+  const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} días`; };
+  let runs;
+  try {
+    const token = getSyncToken();
+    const r = await fetch(`https://api.github.com/repos/${SYNC_REPO}/actions/workflows/sync.yml/runs?per_page=10`, {
+      cache: "no-store",
+      headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!r.ok) return;
+    runs = (await r.json()).workflow_runs || [];
+  } catch { return; }
+  if (btn.disabled) return; // a manual sync started meanwhile: it owns the status line
+  const ok = runs.find((x) => x.status === "completed" && x.conclusion === "success");
+  const last = runs.find((x) => x.status === "completed");
+  const okAge = ok ? Date.now() - Date.parse(ok.updated_at) : Infinity;
+  const gen = document.getElementById("generatedAt");
+  gen.querySelector(".chk")?.remove();
+  let problem = null;
+  if (last && last.conclusion !== "success" && last !== ok && (!ok || Date.parse(last.created_at) > Date.parse(ok.created_at)))
+    problem = `La última sincronización falló (hace ${ago(Date.now() - Date.parse(last.updated_at))}). Probá con el botón.`;
+  else if (okAge > STALE_AFTER_H * 3600e3)
+    problem = ok ? `La sincronización automática no corre hace ${ago(okAge)}: lo que ves puede estar desactualizado.` : "No encuentro sincronizaciones recientes.";
+  if (problem) setSyncStatus(problem, true);
+  else {
+    if (document.getElementById("syncStatus").classList.contains("err") && !/Sin conexión/.test(document.getElementById("syncStatus").textContent)) setSyncStatus("");
+    gen.insertAdjacentHTML("beforeend", `<span class="chk"> · revisado hace ${ago(okAge)}</span>`);
+  }
+  btn.classList.toggle("attention", !!problem);
+}
+setTimeout(checkSyncHealth, 1500);
+syncHealthTimer = setInterval(checkSyncHealth, 15 * 60_000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkSyncHealth(); });
 document.getElementById("syncTokenForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const v = document.getElementById("syncTokenInput").value.trim();
