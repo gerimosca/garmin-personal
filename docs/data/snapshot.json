@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T15:36:26.991Z",
+  "generatedAt": "2026-11-30T15:42:13.636Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 580.1,
@@ -5266,7 +5266,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 17.8,
+        "feelsC": 17.8,
+        "dewC": 8.9,
+        "humidity": 56,
+        "windKmh": 11,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 12843383794,
@@ -5309,7 +5317,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 23.9,
+        "feelsC": 23.9,
+        "dewC": 8.9,
+        "humidity": 39,
+        "windKmh": 21,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 12665267954,
@@ -5438,7 +5454,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 25,
+        "feelsC": 25,
+        "dewC": 17.2,
+        "humidity": 61,
+        "windKmh": 3,
+        "desc": "Mayormente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 11735388533,
@@ -5481,7 +5505,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 27.2,
+        "feelsC": 27.2,
+        "dewC": 15,
+        "humidity": 48,
+        "windKmh": 18,
+        "desc": "Mayormente despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 11711449401,
@@ -5567,7 +5599,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 25,
+        "feelsC": 25,
+        "dewC": 17.2,
+        "humidity": 61,
+        "windKmh": 23,
+        "desc": "Mayormente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 11711444610,
@@ -5610,7 +5650,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 17.8,
+        "feelsC": 17.8,
+        "dewC": 17.8,
+        "humidity": 100,
+        "windKmh": 6,
+        "desc": "Lluvia débil",
+        "station": "Santiago / Labacolla"
+      }
     },
     {
       "id": 11659537164,
@@ -5653,7 +5701,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 17.2,
+        "feelsC": 17.2,
+        "dewC": 16.1,
+        "humidity": 94,
+        "windKmh": 13,
+        "desc": "Nublado",
+        "station": "Santiago / Labacolla"
+      }
     },
     {
       "id": 11659533073,
@@ -5696,7 +5752,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 17.2,
+        "feelsC": 17.2,
+        "dewC": 16.1,
+        "humidity": 94,
+        "windKmh": 11,
+        "desc": "Nublado",
+        "station": "Santiago / Labacolla"
+      }
     },
     {
       "id": 11654868897,
@@ -5739,7 +5803,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 17.2,
+        "feelsC": 17.2,
+        "dewC": 13.9,
+        "humidity": 83,
+        "windKmh": 3,
+        "desc": "Nublado",
+        "station": "Santiago / Labacolla"
+      }
     },
     {
       "id": 11654864440,
@@ -5782,7 +5854,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 16.1,
+        "feelsC": 16.1,
+        "dewC": 15,
+        "humidity": 94,
+        "windKmh": 2,
+        "desc": "Niebla",
+        "station": "Santiago / Labacolla"
+      }
     },
     {
       "id": 11646980488,
@@ -5825,7 +5905,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 23.9,
+        "feelsC": 23.9,
+        "dewC": 16.1,
+        "humidity": 61,
+        "windKmh": 5,
+        "desc": "Mayormente despejado",
+        "station": "Santiago / Labacolla"
+      }
     },
     {
       "id": 11645506179,
@@ -5868,7 +5956,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 14.4,
+        "feelsC": 14.4,
+        "dewC": 12.8,
+        "humidity": 91,
+        "windKmh": 2,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11645314814,
@@ -5911,7 +6007,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 11.1,
+        "feelsC": 11.1,
+        "dewC": 9.4,
+        "humidity": 90,
+        "windKmh": 2,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11637776680,
@@ -5954,7 +6058,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 13.9,
+        "feelsC": 13.9,
+        "dewC": 12.2,
+        "humidity": 89,
+        "windKmh": 2,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11637771774,
@@ -5997,7 +6109,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 12.2,
+        "feelsC": 12.2,
+        "dewC": 10,
+        "humidity": 89,
+        "windKmh": 2,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11630459428,
@@ -6040,7 +6160,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 16.1,
+        "feelsC": 16.1,
+        "dewC": 13.3,
+        "humidity": 84,
+        "windKmh": 8,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11630031822,
@@ -6083,7 +6211,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 14.4,
+        "feelsC": 14.4,
+        "dewC": 13.3,
+        "humidity": 94,
+        "windKmh": 6,
+        "desc": "Neblina",
+        "station": "08008"
+      }
     },
     {
       "id": 11630029120,
@@ -6126,7 +6262,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 14.4,
+        "feelsC": 14.4,
+        "dewC": 13.3,
+        "humidity": 94,
+        "windKmh": 5,
+        "desc": "Neblina",
+        "station": "08008"
+      }
     },
     {
       "id": 11627413305,
@@ -6169,7 +6313,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 15.6,
+        "feelsC": 15.6,
+        "dewC": 12.2,
+        "humidity": 78,
+        "windKmh": 6,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11622128349,
@@ -6212,7 +6364,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 13.3,
+        "feelsC": 13.3,
+        "dewC": 12.8,
+        "humidity": 94,
+        "windKmh": 2,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11616612624,
@@ -6255,7 +6415,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 21.1,
+        "feelsC": 21.1,
+        "dewC": 15,
+        "humidity": 67,
+        "windKmh": 5,
+        "desc": "Unknown",
+        "station": "08008"
+      }
     },
     {
       "id": 11616610363,
@@ -6341,7 +6509,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 25,
+        "feelsC": 25,
+        "dewC": 18.9,
+        "humidity": 69,
+        "windKmh": 10,
+        "desc": "Mayormente despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 11486915643,
@@ -6384,7 +6560,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 27.2,
+        "feelsC": 27.8,
+        "dewC": 17.2,
+        "humidity": 54,
+        "windKmh": 13,
+        "desc": "Parcialmente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 11486907544,
@@ -6427,7 +6611,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 27.2,
+        "feelsC": 28.3,
+        "dewC": 18.9,
+        "humidity": 62,
+        "windKmh": 16,
+        "desc": "Parcialmente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 11429294856,
@@ -6470,7 +6662,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 27.2,
+        "feelsC": 29.4,
+        "dewC": 22.2,
+        "humidity": 74,
+        "windKmh": 14,
+        "desc": "Despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 11400337169,
@@ -6685,7 +6885,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 16.1,
+        "feelsC": 16.1,
+        "dewC": 7.2,
+        "humidity": 55,
+        "windKmh": 10,
+        "desc": "Parcialmente nublado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 10851050411,
@@ -7072,7 +7280,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 27.8,
+        "feelsC": 29.4,
+        "dewC": 18.9,
+        "humidity": 58,
+        "windKmh": 13,
+        "desc": "Mayormente despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 9391832338,
@@ -7115,7 +7331,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 30,
+        "feelsC": 35,
+        "dewC": 23.9,
+        "humidity": 70,
+        "windKmh": 31,
+        "desc": "Mayormente despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 9377432618,
