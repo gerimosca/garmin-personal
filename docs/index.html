@@ -344,7 +344,56 @@
   .sparkline-wrap { display: flex; flex-direction: column; gap: 8px; }
   .sparkline-wrap svg { width: 100%; height: 72px; display: block; overflow: visible; }
 
-  .load-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .load-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .load-tile .lt-sub { font-size: .72rem; color: var(--ink-muted); }
+  .load-tile .lt-sub .semaphore-dot { margin: 0 2px 0 0; width: 8px; height: 8px; vertical-align: 0; }
+  .chart-block { display: flex; flex-direction: column; gap: 6px; }
+  .chart-t { font-size: .78rem; font-weight: 600; color: var(--ink-muted); }
+  .eff-chart .bar-val { fill: var(--ink-muted); font-size: 11px; font-family: var(--font-mono); }
+  .mini-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .74rem; color: var(--ink-muted); }
+  .mini-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  /* Informe de carrera */
+  .rep-picker button { font-size: .76rem; padding: 5px 11px; }
+  .rep-head { display: flex; align-items: center; gap: 16px; }
+  .rep-head .ring { flex: none; }
+  .rep-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .rep-title h3 { font-size: 1.12rem; line-height: 1.3; }
+  .rep-type { align-self: flex-start; font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+  .rep-sub { font-size: .78rem; color: var(--ink-muted); }
+  .rep-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi .delta, .tr-val .delta { font-size: .72rem; font-weight: 600; color: var(--ink-muted); }
+  .delta.good { color: var(--good); } .delta.bad { color: var(--critical); }
+  .ctx-list { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+  .ctx-list div { display: grid; grid-template-columns: 8.5em 1fr; gap: 10px; font-size: .82rem; }
+  .ctx-list dt { color: var(--ink-faint); }
+  .ctx-list dd { margin: 0; color: var(--ink); }
+  .detail-chips .chip .ref { color: var(--ink-faint); font-size: .72rem; }
+  .rep-findings { border-top: 0; padding-top: 0; }
+  .rep-open { align-self: flex-start; background: none; border: 1px solid var(--border); color: var(--tone, var(--accent)); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
+  .rep-open:hover { background: var(--surface-2); }
+
+  /* Tendencias */
+  .trend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .tr-panel { display: flex; flex-direction: column; gap: 3px; padding: 12px 12px 8px; border-radius: 12px; background: color-mix(in srgb, var(--tone) 7%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--border)); min-width: 0; }
+  .tr-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: .8rem; }
+  .tr-h b { color: var(--ink); } .tr-h span { color: var(--ink-faint); font-size: .7rem; text-align: right; }
+  .tr-val { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .tr-val .mono { font-size: 1.3rem; font-weight: 700; }
+  .tr-cmp { font-size: .7rem; color: var(--ink-faint); }
+  .tr-spark svg { width: 100%; height: 60px; display: block; overflow: visible; margin-top: 6px; }
+  .tr-axis { display: flex; justify-content: space-between; font-size: .64rem; color: var(--ink-faint); font-family: var(--font-mono); }
+  .tr-panel.empty { opacity: .75; }
+  @media (max-width: 640px) {
+    .rep-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rep-head { gap: 12px; } .rep-title h3 { font-size: 1rem; }
+    .ctx-list div { grid-template-columns: 1fr; gap: 0; }
+    .trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .tr-panel { padding: 10px 10px 6px; }
+    .tr-val .mono { font-size: 1.05rem; }
+    .tr-h { flex-direction: column; gap: 0; }
+    .tr-h span { text-align: left; }
+  }
   .load-tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
   .load-tile .label { font-size: .72rem; color: var(--ink-muted); }
   .load-tile .value { font-family: var(--font-mono); font-size: 1.15rem; font-weight: 600; }
@@ -904,15 +953,45 @@
     <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
 
+  <section class="card tone-blue" id="sec-report">
+    <div class="card-head">
+      <h2 data-icon="◉">Informe de carrera</h2>
+      <span class="hint" id="repHint"></span>
+    </div>
+    <div class="range-pills rep-picker" id="repPicker"></div>
+    <div class="rep-head" id="repHead"></div>
+    <div class="detail-kpis rep-kpis" id="repKpis"></div>
+    <div class="detail-duo">
+      <div class="d-block tone-blue" id="repPacing"></div>
+      <div class="d-block tone-violet" id="repContext"></div>
+    </div>
+    <div class="d-block tone-teal" id="repDyn"></div>
+    <div class="tips rep-findings" id="repFindings"></div>
+    <button type="button" class="rep-open" id="repOpen">Ver ficha completa: mapa, gráficos y tramos →</button>
+  </section>
+
+  <section class="card tone-violet" id="sec-trends">
+    <div class="card-head">
+      <h2 data-icon="∿">Tendencias</h2>
+      <span class="hint">cada dato de tus carreras, mes a mes · valor = mediana de tus últimas 5</span>
+    </div>
+    <div class="trend-grid" id="trendGrid"></div>
+  </section>
+
   <section class="card half tone-coral" id="sec-load">
     <div class="card-head">
-      <h2 data-icon="≋">Carga de entrenamiento</h2>
-      <span class="hint">estilo PMC · fitness / fatiga / forma</span>
+      <h2 data-icon="≋">Carga y forma</h2>
+      <span class="hint">fitness · fatiga · riesgo</span>
     </div>
     <div class="load-tiles" id="loadTiles"></div>
-    <div class="sparkline-wrap">
-      <span class="hint" style="font-size:.78rem;" id="ctlSparkHint">Fitness (CTL) · últimos 120 días</span>
-      <svg id="ctlSpark" viewBox="0 0 600 72" preserveAspectRatio="none"></svg>
+    <div class="chart-block">
+      <span class="chart-t">Fitness y fatiga · últimos 120 días</span>
+      <div class="eff-chart" id="pmcChart"></div>
+      <div class="mini-legend" id="pmcLegend"></div>
+    </div>
+    <div class="chart-block">
+      <span class="chart-t">Km por semana · últimas 12</span>
+      <div class="eff-chart" id="weeklyChart"></div>
     </div>
     <p class="caption" id="loadCaption"></p>
   </section>
@@ -931,21 +1010,6 @@
       <div class="hr-zone-legend" id="evoZoneLegend"></div>
       <p class="caption" id="evoZoneCoverage"></p>
     </div>
-  </section>
-
-  <section class="card hud-section tone-coral" id="sec-zones">
-    <div class="hud-corner tl"></div><div class="hud-corner tr"></div><div class="hud-corner bl"></div><div class="hud-corner br"></div>
-    <div class="card-head">
-      <h2 data-icon="◔">Zonas cardíacas en el tiempo</h2>
-      <span class="hint">¿suficiente base aeróbica, o demasiada intensidad?</span>
-    </div>
-    <div class="range-pills" id="zonePeriodPills"></div>
-    <div class="zone-stack-wrap">
-      <div class="zone-stack-chart" id="zoneStackChart"></div>
-    </div>
-    <div class="hr-zone-legend" id="zoneStackLegend"></div>
-    <div class="zone-insight" id="zoneInsight"></div>
-    <p class="caption" id="zoneStackCoverage"></p>
   </section>
 
   <footer>
@@ -1894,40 +1958,6 @@ function render(DATA, GOALS) {
     document.getElementById("activityDetailCard").hidden = true;
   });
 
-  // ---------- Training load ----------
-  const pmc = DATA.trainingLoad.current;
-  if (pmc) {
-    document.getElementById("loadTiles").innerHTML = `
-      <div class="load-tile" style="--tone:var(--t-blue)"><span class="label">Fitness <small>(CTL)</small></span><span class="value">${pmc.ctl.toFixed(2)}</span></div>
-      <div class="load-tile" style="--tone:var(--t-coral)"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(2)}</span></div>
-      <div class="load-tile" style="--tone:var(--t-teal)"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb.toFixed(2)}</span></div>
-    `;
-    const fullHist = DATA.trainingLoad.history; // kept at ~400 days for the Evolución range comparisons below
-    const hist = fullHist.slice(-120); // sparkline stays at its original, denser 120-day window
-    if (hist.length > 1) {
-      const ctlVals = hist.map(h => h.ctl);
-      const minC = Math.min(...ctlVals), maxC = Math.max(...ctlVals);
-      const W = 600, H = 72, PAD = 4;
-      const pts = hist.map((h, i) => {
-        const x = (i / (hist.length - 1)) * W;
-        const y = H - PAD - ((h.ctl - minC) / (maxC - minC || 1)) * (H - PAD * 2);
-        return [x, y];
-      });
-      const pathD = pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
-      document.getElementById("ctlSpark").innerHTML = `
-        <defs><linearGradient id="ctlGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--t-blue);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--t-blue);stop-opacity:0"/></linearGradient></defs>
-        <path d="${pathD} L${W},${H} L0,${H} Z" fill="url(#ctlGrad)" stroke="none"/>
-        <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3.5" fill="var(--accent)"/>`;
-      const recentNoHr = activities.slice(0, 5).filter(a => a.avgHr == null).length;
-      const hrNote = recentNoHr > 0
-        ? ` Además, ${recentNoHr} de tus últimas ${Math.min(5, activities.length)} carreras no tienen frecuencia cardíaca registrada, así que no suman a este número.`
-        : "";
-      document.getElementById("loadCaption").textContent =
-        `Tu fitness fue de ${maxC.toFixed(2)} a ${pmc.ctl.toFixed(2)} en estos 120 días.${hrNote}`;
-    }
-  }
-
   // ---------- Today Overview ----------
   // A transparent 0–100 readiness score — a heuristic, not a validated
   // sports-science model. Starts at 100 and subtracts points per factor,
@@ -1955,6 +1985,114 @@ function render(DATA, GOALS) {
   const typicalLoad = med(activities.slice(0, 20).map(runLoad)) || 60;
   const loadOnDay = (n) => activities.filter((a) => daysAgo(a.date) === n).reduce((s, a) => s + runLoad(a), 0);
   const loadInWindow = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; }).reduce((s, a) => s + runLoad(a), 0);
+
+  // ---------- Carga de entrenamiento (recomputed here, so runs without HR count) ----------
+  // Per run: Garmin's load (TSS from HR) when the run has it; otherwise
+  // minutes × your median load-per-minute × (reference pace / pace)², so a
+  // fast 30' weighs more than an easy 30'. Fitness (CTL) = 42-day weighted
+  // average of daily load, Fatiga (ATL) = 7-day, Forma (TSB) = CTL − ATL.
+  const refPaceLoad = med(activities.filter((a) => a.tss != null).map((a) => a.paceMinPerKm)) || med(activities.map((a) => a.paceMinPerKm)) || 6;
+  const estLoad = (a) => a.tss != null ? a.tss
+    : (a.durationMin || 0) * loadPerMin * clamp(Math.pow(refPaceLoad / (a.paceMinPerKm || refPaceLoad), 2), 0.6, 1.6);
+  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const pmcHist = (() => {
+    if (!activities.length) return [];
+    const byDay = new Map();
+    for (const a of activities) { const k = a.date.slice(0, 10); byDay.set(k, (byDay.get(k) || 0) + estLoad(a)); }
+    const first = activities.map((a) => a.date.slice(0, 10)).sort()[0];
+    const out = [];
+    let ctl = 0, atl = 0;
+    const d = new Date(first + "T12:00:00"), end = new Date(todayStr + "T12:00:00");
+    while (d <= end) {
+      const k = isoDay(d), load = byDay.get(k) || 0;
+      ctl += (load - ctl) / 42; atl += (load - atl) / 7;
+      out.push({ date: k, load, ctl, atl, tsb: ctl - atl });
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  })();
+  const pmc = pmcHist.length ? pmcHist[pmcHist.length - 1] : null;
+  const formState = (tsb, ctl) => {
+    if (ctl < 3) return { txt: "sin base reciente", cls: "warning" };
+    if (tsb > 15) return { txt: "muy descansado", cls: "warning" };
+    if (tsb > 5) return { txt: "fresco", cls: "good" };
+    if (tsb >= -10) return { txt: "equilibrado", cls: "good" };
+    if (tsb >= -30) return { txt: "cargado (productivo)", cls: "warning" };
+    return { txt: "sobrecarga", cls: "critical" };
+  };
+  const acwr = (() => {
+    const acute = pmcHist.slice(-7).reduce((s, r) => s + r.load, 0);
+    const chronic = pmcHist.slice(-28).reduce((s, r) => s + r.load, 0) / 4;
+    return chronic > 1 ? { v: acute / chronic, acute, chronic } : { v: null, acute, chronic };
+  })();
+  const acwrState = (v) => v == null ? { txt: "sin datos", cls: "warning" }
+    : v < 0.8 ? { txt: "por debajo de tu base", cls: "warning" }
+    : v <= 1.3 ? { txt: "zona segura", cls: "good" }
+    : v <= 1.5 ? { txt: "subiendo rápido", cls: "warning" }
+    : { txt: "riesgo de lesión", cls: "critical" };
+
+  (function renderLoad() {
+    const $ = (id) => document.getElementById(id);
+    if (!pmc) { $("loadTiles").innerHTML = ""; return; }
+    const fs = formState(pmc.tsb, pmc.ctl), as = acwrState(acwr.v);
+    $("loadTiles").innerHTML = `
+      <div class="load-tile" style="--tone:var(--t-blue)"><span class="label">Fitness <small>(CTL)</small></span><span class="value">${pmc.ctl.toFixed(0)}</span><span class="lt-sub">base de 6 semanas</span></div>
+      <div class="load-tile" style="--tone:var(--t-coral)"><span class="label">Fatiga <small>(ATL)</small></span><span class="value">${pmc.atl.toFixed(0)}</span><span class="lt-sub">última semana</span></div>
+      <div class="load-tile" style="--tone:var(--t-teal)"><span class="label">Forma <small>(TSB)</small></span><span class="value">${pmc.tsb > 0 ? "+" : ""}${pmc.tsb.toFixed(0)}</span><span class="lt-sub"><span class="semaphore-dot ${fs.cls}"></span> ${fs.txt}</span></div>
+      <div class="load-tile" style="--tone:var(--t-amber)"><span class="label">Agudo : crónico</span><span class="value">${acwr.v == null ? "—" : acwr.v.toFixed(2)}</span><span class="lt-sub"><span class="semaphore-dot ${as.cls}"></span> ${as.txt}</span></div>`;
+
+    // Fitness & fatigue, last 120 days — one axis, both in the same load units.
+    const rows = pmcHist.slice(-120);
+    const W = 640, H = 200, M = { l: 34, r: 12, t: 12, b: 34 }, iw = W - M.l - M.r, ih = H - M.t - M.b;
+    const maxY = Math.max(10, ...rows.map((r) => Math.max(r.ctl, r.atl))) * 1.1;
+    const X = (i) => M.l + (i / Math.max(1, rows.length - 1)) * iw, Y = (v) => M.t + ih - (v / maxY) * ih;
+    const line = (k) => rows.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r[k]).toFixed(1)}`).join("");
+    const ticks = [0, maxY / 2, maxY].map((v) => `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
+    const yl = [0, maxY / 2, maxY].map((v) => `<text x="${M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`).join("");
+    const xl = [0, 0.5, 1].map((p) => { const i = Math.round(p * (rows.length - 1)); const [y, m, d] = rows[i].date.split("-"); return `<text x="${X(i)}" y="${H - 18}" text-anchor="${p === 0 ? "start" : p === 1 ? "end" : "middle"}">${+d} ${MONTHS_SHORT[+m - 1]}</text>`; }).join("");
+    const runTicks = rows.map((r, i) => r.load > 0 ? `<rect x="${(X(i) - 1.5).toFixed(1)}" y="${H - 10}" width="3" height="8" rx="1.5" fill="var(--ink-faint)"><title>${r.date}: carga ${r.load.toFixed(0)}</title></rect>` : "").join("");
+    const last = rows.length - 1;
+    $("pmcChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fitness y fatiga, últimos 120 días">
+      <g class="grid">${ticks}</g><g class="axis">${yl}${xl}</g>
+      <path d="${line("ctl")} L${X(last)},${Y(0)} L${X(0)},${Y(0)} Z" fill="var(--t-blue)" fill-opacity=".12"/>
+      <path d="${line("ctl")}" fill="none" stroke="var(--t-blue)" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="${line("atl")}" fill="none" stroke="var(--t-coral)" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="${X(last)}" cy="${Y(rows[last].ctl)}" r="4" fill="var(--t-blue)" stroke="var(--surface)" stroke-width="2"/>
+      <circle cx="${X(last)}" cy="${Y(rows[last].atl)}" r="4" fill="var(--t-coral)" stroke="var(--surface)" stroke-width="2"/>
+      ${runTicks}</svg>`;
+    $("pmcLegend").innerHTML = `<span><i style="background:var(--t-blue)"></i>Fitness</span><span><i style="background:var(--t-coral)"></i>Fatiga</span><span><i style="background:var(--ink-faint)"></i>día con carrera</span>`;
+
+    // Weekly km, last 12 weeks (Monday-based), with the 12-week average.
+    const monday = (dt) => { const d = new Date(dt); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); };
+    const weeks = [];
+    const cur = new Date(monday(new Date(todayStr + "T12:00:00")) + "T12:00:00");
+    for (let i = 11; i >= 0; i--) { const d = new Date(cur); d.setDate(d.getDate() - 7 * i); weeks.push({ key: isoDay(d), km: 0, n: 0 }); }
+    for (const a of activities) {
+      const wk = monday(new Date(a.date.slice(0, 10) + "T12:00:00"));
+      const w = weeks.find((x) => x.key === wk);
+      if (w) { w.km += a.distanceKm || 0; w.n++; }
+    }
+    const maxKm = Math.max(5, ...weeks.map((w) => w.km));
+    const avgKm = weeks.slice(0, 11).reduce((s, w) => s + w.km, 0) / 11;
+    const H2 = 130, M2 = { l: 6, r: 6, t: 16, b: 22 }, ih2 = H2 - M2.t - M2.b, bw = (W - M2.l - M2.r) / 12;
+    const Y2 = (v) => M2.t + ih2 - (v / maxKm) * ih2;
+    const bars = weeks.map((w, i) => {
+      const x = M2.l + i * bw + 4, h = Math.max(w.km > 0 ? 3 : 0, (w.km / maxKm) * ih2), isCur = i === 11;
+      const [, m, d] = w.key.split("-");
+      return `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${(bw - 8).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-amber)" fill-opacity="${isCur ? 0.55 : 1}"><title>Semana del ${+d}/${+m}: ${w.km.toFixed(1)} km · ${w.n} carreras</title></rect>` +
+        (w.km > 0 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${(M2.t + ih2 - h - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${w.km.toFixed(0)}</text>` : "") +
+        (i % 2 === 1 || i === 11 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${isCur ? "esta" : +d + "/" + +m}</text>` : "");
+    }).join("");
+    $("weeklyChart").innerHTML = `<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="Km por semana">
+      <g class="axis">${bars}</g>
+      ${avgKm > 0 ? `<g class="ref"><line x1="${M2.l}" x2="${W - M2.r}" y1="${Y2(avgKm)}" y2="${Y2(avgKm)}"/><text x="${W - M2.r}" y="${Y2(avgKm) - 4}" text-anchor="end">promedio ${avgKm.toFixed(1)} km</text></g>` : ""}</svg>`;
+
+    const recent120 = activities.filter((a) => daysAgo(a.date) <= 120);
+    const est = recent120.filter((a) => a.tss == null).length;
+    $("loadCaption").textContent = recent120.length
+      ? `Carga = esfuerzo de cada carrera. ${est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen FC: su carga se estima por duración y ritmo (más rápido = más carga). ` : ""}Agudo:crónico compara la carga de los últimos 7 días con el promedio semanal de las últimas 4; entre 0,8 y 1,3 es la zona segura para progresar.`
+      : "Sin carreras en los últimos 120 días.";
+  })();
 
   const factors = []; // { label, pts (negative = penalty), note }
   const wT = DATA.wellness.today;
@@ -2164,8 +2302,8 @@ function render(DATA, GOALS) {
     return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media subió ${Math.round(diff)} ppm respecto al período anterior ${n} — podría ser fatiga, calor, u otra condición de ese día, no necesariamente una pérdida de forma.`;
   }
   function ctlAt(dateStr) {
-    const row = DATA.trainingLoad.history.find((h) => h.date === dateStr);
-    return row ? row.ctl : null;
+    const row = pmcHist.find((h) => h.date === dateStr);
+    return row ? (row.ctl < 1 ? 0 : row.ctl) : null; // below 1 is "no base": shown as "desde cero", not +10000%
   }
 
   function evoTile(label, curVal, prevVal, higherIsBetter, fmt) {
@@ -2266,159 +2404,6 @@ function render(DATA, GOALS) {
     }),
   );
   renderEvo();
-
-  // ---------- Zonas cardíacas en el tiempo ----------
-  const ZONE_PERIODS = [
-    { key: "day", label: "Diario" },
-    { key: "week", label: "Semanal" },
-    { key: "month", label: "Mensual" },
-  ];
-  let zonePeriodKey = "week";
-
-  function weekBucketKey(dateStr) {
-    const d = new Date(dateStr.slice(0, 10) + "T00:00:00");
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday of that week
-    return d.toISOString().slice(0, 10);
-  }
-  function weekBucketLabel(key) {
-    const d = new Date(key + "T00:00:00");
-    return fmtDateShort(d.toISOString()).slice(0, 5); // DD/MM, drop the year — bucket order already makes the year clear
-  }
-
-  async function renderZoneStack() {
-    const now2 = new Date();
-    const buckets = []; // { key, label, activities: [] }
-    if (zonePeriodKey === "day") {
-      for (let i = 20; i >= 0; i--) {
-        const d = new Date(now2);
-        d.setDate(d.getDate() - i);
-        const key = d.toISOString().slice(0, 10);
-        buckets.push({ key, label: fmtDateShort(key).slice(0, 5), activities: [] });
-      }
-      for (const a of activities) {
-        const key = a.date.slice(0, 10);
-        const b = buckets.find((x) => x.key === key);
-        if (b) b.activities.push(a);
-      }
-    } else if (zonePeriodKey === "week") {
-      for (let i = 11; i >= 0; i--) {
-        const d = new Date(now2);
-        d.setDate(d.getDate() - i * 7);
-        const key = weekBucketKey(d.toISOString());
-        buckets.push({ key, label: weekBucketLabel(key), activities: [] });
-      }
-      for (const a of activities) {
-        const key = weekBucketKey(a.date);
-        const b = buckets.find((x) => x.key === key);
-        if (b) b.activities.push(a);
-      }
-    } else {
-      for (let i = 11; i >= 0; i--) {
-        const d = new Date(now2.getFullYear(), now2.getMonth() - i, 1);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        buckets.push({ key, label: MONTHS_SHORT[d.getMonth()], activities: [] });
-      }
-      for (const a of activities) {
-        const key = `${a.year}-${a.month}`;
-        const b = buckets.find((x) => x.key === key);
-        if (b) b.activities.push(a);
-      }
-    }
-
-    // Fetch zone detail for every activity in these buckets that has it cached/available.
-    let totalWithDetail = 0, totalActs = 0;
-    for (const b of buckets) {
-      b.zoneSecs = [0, 0, 0, 0, 0];
-      totalActs += b.activities.length;
-      for (const a of b.activities) {
-        if (!a.hasDetail) continue;
-        try {
-          let detail = detailCache.get(a.id);
-          if (!detail) {
-            const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
-            if (!res.ok) continue;
-            detail = await res.json();
-            detailCache.set(a.id, detail);
-          }
-          if (detail.hrZones?.length) {
-            totalWithDetail++;
-            for (const z of detail.hrZones) b.zoneSecs[z.zone - 1] += z.secs;
-          }
-        } catch {
-          /* skip unreadable file, don't break the whole chart */
-        }
-      }
-    }
-
-    const maxTotal = Math.max(1, ...buckets.map((b) => b.zoneSecs.reduce((s, x) => s + x, 0)));
-    const CHART_H = 190;
-    document.getElementById("zoneStackChart").innerHTML = buckets
-      .map((b) => {
-        const total = b.zoneSecs.reduce((s, x) => s + x, 0);
-        const barH = Math.round((total / maxTotal) * CHART_H);
-        const segs = b.zoneSecs
-          .map((secs, i) => {
-            if (secs <= 0) return "";
-            const segH = Math.max(1, Math.round((secs / (total || 1)) * barH));
-            return `<div class="zone-stack-seg" style="height:${segH}px; background:${ZONE_COLORS[i]};"></div>`;
-          })
-          .join("");
-        const mins = Math.round(total / 60);
-        const tip = total > 0 ? `${b.label}: ${mins} min en zonas · ${b.activities.length} carrera${b.activities.length === 1 ? "" : "s"}` : `${b.label}: sin datos de zona`;
-        return `
-          <div class="zone-stack-col" data-tip="${tip}">
-            <div class="zone-stack-bars" style="height:${Math.max(barH, 2)}px;">${segs || `<div class="zone-stack-seg" style="height:2px; background:var(--border);"></div>`}</div>
-            <span class="zone-stack-axis">${b.label}</span>
-          </div>`;
-      })
-      .join("");
-    wireTooltips(document.getElementById("zoneStackChart"));
-
-    const zoneLabels = ["Z1", "Z2", "Z3", "Z4", "Z5"];
-    document.getElementById("zoneStackLegend").innerHTML = zoneLabels
-      .map((z, i) => `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>${z}</span>`)
-      .join("");
-
-    const grandTotals = [0, 0, 0, 0, 0];
-    buckets.forEach((b) => b.zoneSecs.forEach((s, i) => (grandTotals[i] += s)));
-    const easy = grandTotals[0] + grandTotals[1];
-    const hard = grandTotals[2] + grandTotals[3] + grandTotals[4];
-    const totalAll = easy + hard;
-    if (totalAll > 0) {
-      const easyPct = (easy / totalAll) * 100;
-      let verdict, cls, detail;
-      if (easyPct >= 75) {
-        verdict = "Buena base aeróbica";
-        cls = "good";
-        detail = `${easyPct.toFixed(0)}% del tiempo en zonas 1-2 — cerca de la regla 80/20 de resistencia.`;
-      } else if (easyPct >= 55) {
-        verdict = "Mezcla moderada";
-        cls = "warning";
-        detail = `${easyPct.toFixed(0)}% del tiempo en zonas 1-2 — un poco más de trabajo suave no vendría mal.`;
-      } else {
-        verdict = "Mayormente intensidad alta";
-        cls = "critical";
-        detail = `Solo ${easyPct.toFixed(0)}% del tiempo en zonas 1-2 — poca base aeróbica, mucho esfuerzo intenso.`;
-      }
-      document.getElementById("zoneInsight").innerHTML = `<span class="verdict ${cls}">${verdict}</span><span>${detail}</span>`;
-    } else {
-      document.getElementById("zoneInsight").innerHTML = "";
-    }
-    document.getElementById("zoneStackCoverage").textContent =
-      totalActs > 0
-        ? `Basado en ${totalWithDetail} de ${totalActs} carreras del período con zonas de FC descargadas (se completa de a poco en cada sync).`
-        : "Sin carreras en este período.";
-  }
-
-  document.getElementById("zonePeriodPills").innerHTML = ZONE_PERIODS.map((p) => `<button data-period="${p.key}" class="${p.key === zonePeriodKey ? "active" : ""}">${p.label}</button>`).join("");
-  document.querySelectorAll("#zonePeriodPills button").forEach((b) =>
-    b.addEventListener("click", () => {
-      zonePeriodKey = b.dataset.period;
-      document.querySelectorAll("#zonePeriodPills button").forEach((x) => x.classList.toggle("active", x === b));
-      renderZoneStack();
-    }),
-  );
-  renderZoneStack();
 
   // ---------- ¿Estás mejorando como corredor? ----------
   // Full method is documented in the "Cómo se calcula" panel of the card.
@@ -3019,19 +3004,20 @@ function render(DATA, GOALS) {
   tipSafe("sec-load", () => {
     const tips = [];
     if (!pmc) return [["watch", "Todavía no hay datos de carga."]];
-    const histL = DATA.trainingLoad.history;
-    const ago = histL[histL.length - 29];
-    if (pmc.ctl < 5 && noHr10 >= 5) {
-      tips.push(["watch", "La carga está casi en cero porque tus últimas carreras no tienen FC y sin FC no se puede calcular el esfuerzo. Con FC en el 265 vuelve a reflejar tu entrenamiento."]);
-      return tips;
+    const ago = pmcHist[pmcHist.length - 29];
+    if (acwr.v != null) {
+      if (acwr.v > 1.5) tips.push(["watch", `Esta semana cargaste ${acwr.v.toFixed(1)}× tu promedio de las últimas 4: es el salto con más riesgo de lesión. Próximos días, suave.`]);
+      else if (acwr.v > 1.3) tips.push(["watch", `Estás subiendo rápido (agudo:crónico ${acwr.v.toFixed(2)}): sostené esta semana antes de agregar más.`]);
+      else if (acwr.v >= 0.8) tips.push(["good", `Agudo:crónico ${acwr.v.toFixed(2)}: estás progresando dentro de la zona segura.`]);
+      else tips.push(["improve", `Esta semana entrenaste menos que tu promedio (agudo:crónico ${acwr.v.toFixed(2)}): si no es descanso planificado, sumá una salida.`]);
     }
-    if (pmc.tsb < -20) tips.push(["watch", `Forma muy negativa (${pmc.tsb.toFixed(0)}): hay fatiga acumulada, priorizá descanso o rodajes suaves.`]);
-    if (pmc.ctl > 0 && pmc.atl / pmc.ctl > 1.5) tips.push(["watch", `Subiste la carga de golpe (fatiga ${pmc.atl.toFixed(0)} vs fitness ${pmc.ctl.toFixed(0)}): es la situación con más riesgo de lesión.`]);
-    if (ago) {
+    if (pmc.tsb < -30) tips.push(["watch", `Forma ${pmc.tsb.toFixed(0)}: fatiga acumulada alta, priorizá descanso.`]);
+    else if (pmc.tsb > 15 && pmc.ctl > 5) tips.push(["improve", `Forma +${pmc.tsb.toFixed(0)}: estás muy descansado; ideal para competir, pero si dura mucho perdés base.`]);
+    if (ago && ago.ctl > 1) {
       if (pmc.ctl > ago.ctl * 1.05) tips.push(["good", `Tu fitness subió de ${ago.ctl.toFixed(0)} a ${pmc.ctl.toFixed(0)} en 4 semanas.`]);
       else if (pmc.ctl < ago.ctl * 0.9) tips.push(["improve", `Tu fitness bajó de ${ago.ctl.toFixed(0)} a ${pmc.ctl.toFixed(0)} en 4 semanas: subí el volumen de a poco (≈10% por semana).`]);
-      else tips.push(["good", "Fitness estable en las últimas 4 semanas."]);
     }
+    if (pmc.ctl < 10) tips.push(["improve", `Fitness ${pmc.ctl.toFixed(0)}: base todavía baja. Lo que más la sube es la constancia: 3 salidas por semana, aunque sean cortas.`]);
     return tips;
   });
 
@@ -3052,16 +3038,6 @@ function render(DATA, GOALS) {
       else if (d > 10 / 60) tips.push(["watch", `Ritmo típico ${secs(d)} s/km más lento que el mes anterior: puede ser fatiga, calor o más rodajes suaves (lo cual está bien).`]);
     }
     return tips;
-  });
-
-  tipSafe("sec-zones", () => {
-    const hrRuns = runsIn(0, 90).filter((a) => a.avgHr != null);
-    if (hrRuns.length < 3) return [["watch", `${hrRuns.length ? "Solo " + plural(hrRuns.length, "carrera", "carreras") : "Ninguna carrera"} con FC en los últimos 3 meses: este análisis se actualiza cuando corras con el 265.`]];
-    const maxObs = Math.max(...runsIn(0, 365).map((a) => a.maxHr || 0));
-    const hard = hrRuns.filter((a) => a.avgHr >= maxObs * 0.85).length / hrRuns.length;
-    return [hard > 0.5
-      ? ["improve", `El ${Math.round(hard * 100)}% de tus carreras recientes fueron intensas (FC media ≥85% de tu máxima): la regla 80/20 sugiere que 4 de cada 5 sean suaves, en Z1–Z2.`]
-      : ["good", `Buen reparto: solo el ${Math.round(hard * 100)}% de tus carreras recientes fueron intensas.`]];
   });
 
   // Per-run tips for the ficha (called from showActivityDetail).
@@ -3093,6 +3069,366 @@ function render(DATA, GOALS) {
     if (summary.distanceKm && typicalKm && summary.distanceKm >= typicalKm * 1.4) tips.push(["good", `Tirada larga: ${kmTxt(summary.distanceKm)}, ${((summary.distanceKm / typicalKm - 1) * 100).toFixed(0)}% más que tu carrera típica.`]);
     return tips;
   };
+
+  // ---------- Informe de carrera: every input of one run, read against your own history ----------
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const card = $("sec-report");
+    if (!card) return;
+    const runs = activities.filter((a) => a.distanceKm >= 1 && a.paceMinPerKm > 2.5 && a.paceMinPerKm < 12);
+    if (!runs.length) { card.hidden = true; return; }
+    const dayMs = 864e5;
+    const dDiff = (a, b) => Math.round((Date.parse(a.slice(0, 10) + "T12:00:00") - Date.parse(b.slice(0, 10) + "T12:00:00")) / dayMs);
+    const paceOf = (a) => a.gapPaceMinPerKm ?? a.paceMinPerKm;
+    const sTxt = (dMin) => `${Math.round(Math.abs(dMin) * 60)} s/km`;
+    const pTxt = (p) => fmtPace(p).replace("/km", "");
+    const maxHrRef = (() => { const v = activities.map((a) => a.maxHr).filter((x) => x > 120).sort((a, b) => b - a); return v.length > 1 ? v[1] : v[0] || null; })();
+    const TE_LABEL = { RECOVERY: "Recuperación", BASE: "Base aeróbica", TEMPO: "Tempo", THRESHOLD: "Umbral", VO2MAX: "VO2max", ANAEROBIC_CAPACITY: "Anaeróbico", SPRINT: "Sprint", LACTATE_THRESHOLD: "Umbral" };
+
+    function analyze(a, detail) {
+      const prev = runs.filter((b) => b.date < a.date);
+      const near2y = prev.filter((b) => dDiff(a.date, b.date) <= 730);
+      const pool = near2y.length >= 8 ? near2y : prev;
+      let sim = pool.filter((b) => Math.abs(b.distanceKm - a.distanceKm) <= a.distanceKm * 0.35);
+      const simIsDistance = sim.length >= 4;
+      if (!simIsDistance) sim = pool;
+      const p = paceOf(a);
+      const simPace = med(sim.map(paceOf));
+      const faster = sim.filter((b) => paceOf(b) > p).length;
+      const pctRank = sim.length ? faster / sim.length : null;
+      const nearPace = pool.filter((b) => Math.abs(paceOf(b) - p) <= 0.25);
+      const typDist = med(pool.slice(0, 20).map((b) => b.distanceKm));
+      const m = { a, p, sim, simIsDistance, simPace, pctRank, pool, typDist, findings: [] };
+      const F = (k, t) => m.findings.push([k, t]);
+
+      // Session type: Garmin's training-effect label when the watch gives one,
+      // else heart rate vs your max, else pace vs your habitual pace.
+      if (a.trainingEffectLabel && TE_LABEL[a.trainingEffectLabel]) m.type = TE_LABEL[a.trainingEffectLabel];
+      else if (a.avgHr && maxHrRef) {
+        const r = a.avgHr / maxHrRef;
+        m.type = r < 0.75 ? "Rodaje suave" : r < 0.82 ? "Rodaje aeróbico" : r < 0.88 ? "Tempo" : "Intensa";
+        m.hrPct = r;
+      } else if (simPace != null) {
+        const d = p - simPace;
+        m.type = d < -0.25 ? "Ritmo fuerte" : d > 0.33 ? "Rodaje suave" : "Rodaje habitual";
+      } else m.type = "Carrera";
+      if (typDist && a.distanceKm >= Math.max(8, typDist * 1.4)) m.type = "Tirada larga";
+
+      // Pace vs habitual
+      if (simPace != null && sim.length >= 3) {
+        const d = p - simPace;
+        m.paceDelta = d;
+        const what = simIsDistance ? `tus carreras de distancia parecida (${sim.length})` : `tus carreras anteriores (${sim.length})`;
+        if (d <= -5 / 60) F("good", `Ritmo ${pTxt(p)}: <b>${sTxt(d)} más rápido</b> que la mediana de ${what}; más rápida que el ${Math.round(pctRank * 100)}% de ellas.`);
+        else if (d >= 10 / 60) F(m.type === "Rodaje suave" || m.type === "Tirada larga" ? "good" : "improve", `Ritmo ${pTxt(p)}: ${sTxt(d)} más lento que la mediana de ${what}${m.type === "Rodaje suave" || m.type === "Tirada larga" ? " — bien para un día suave, así se construye base" : ""}.`);
+        else F("good", `Ritmo ${pTxt(p)}, en línea con ${what} (mediana ${pTxt(simPace)}).`);
+      }
+
+      // Same route
+      if (a.locationKey && a.locationKey !== "unknown") {
+        const route = prev.filter((b) => b.locationKey === a.locationKey && Math.abs(b.distanceKm - a.distanceKm) <= a.distanceKm * 0.2);
+        if (route.length >= 2) {
+          const all = [...route, a].sort((x, y) => paceOf(x) - paceOf(y));
+          const rank = all.indexOf(a) + 1, bestR = all[0];
+          m.route = { rank, n: all.length, best: bestR, name: a.locationName || "ese recorrido" };
+          if (rank === 1) F("good", `<b>Tu mejor marca</b> en ${m.route.name} sobre esta distancia (${all.length} veces corrida).`);
+          else if (rank <= Math.ceil(all.length / 3)) F("good", `${rank}ª más rápida de ${all.length} en ${m.route.name} (mejor: ${pTxt(paceOf(bestR))} el ${fmtDate(bestR.date)}).`);
+          else F("improve", `En ${m.route.name}: ${rank}ª de ${all.length}; tu mejor ahí fue ${pTxt(paceOf(bestR))} (${fmtDate(bestR.date)}).`);
+        }
+      }
+
+      // Cadence & stride vs runs at a similar pace (both rise with speed).
+      const cadRef = med(nearPace.map((b) => b.avgCadence));
+      if (a.avgCadence != null && cadRef != null && nearPace.length >= 3) {
+        m.cadDelta = a.avgCadence - cadRef;
+        if (m.cadDelta >= 2) F("good", `Cadencia ${Math.round(a.avgCadence)} ppm: +${m.cadDelta.toFixed(0)} sobre lo que solés dar a este ritmo. Zancada más ágil.`);
+        else if (m.cadDelta <= -3) F("improve", `Cadencia ${Math.round(a.avgCadence)} ppm, ${Math.abs(m.cadDelta).toFixed(0)} menos de lo habitual a este ritmo: puede ser cansancio de piernas.`);
+      }
+      if (a.avgCadence != null && a.avgCadence < 165 && !(m.cadDelta <= -3)) F("improve", `Cadencia ${Math.round(a.avgCadence)} ppm: apuntá a ≈${Math.round(Math.min(175, a.avgCadence * 1.05))} con pasos más cortos; reduce el impacto por pisada.`);
+      const strRef = med(nearPace.map((b) => b.avgStrideM));
+      if (a.avgStrideM != null && strRef != null) m.strDelta = a.avgStrideM - strRef;
+
+      // Terrain
+      if (a.elevationGainM != null && a.distanceKm) {
+        m.mPerKm = a.elevationGainM / a.distanceKm;
+        const typM = med(pool.map((b) => b.elevationGainM != null && b.distanceKm ? b.elevationGainM / b.distanceKm : null));
+        if (m.mPerKm >= 15) F("watch", `Recorrido exigente: ${Math.round(m.mPerKm)} m de subida por km${typM != null ? ` (lo tuyo suele ser ${Math.round(typM)})` : ""}. El ritmo no es comparable 1 a 1.`);
+      }
+
+      // Heart rate
+      if (a.avgHr) {
+        const hrNear = nearPace.filter((b) => b.avgHr);
+        const hrRef = med(hrNear.map((b) => b.avgHr));
+        if (hrRef != null && hrNear.length >= 3) {
+          m.hrDelta = a.avgHr - hrRef;
+          if (m.hrDelta <= -3) F("good", `FC ${a.avgHr} ppm: <b>${Math.abs(m.hrDelta).toFixed(0)} ppm menos</b> de lo que te cuesta este ritmo habitualmente. Más eficiencia aeróbica.`);
+          else if (m.hrDelta >= 4) F("watch", `FC ${a.avgHr} ppm: ${m.hrDelta.toFixed(0)} ppm más de lo habitual a este ritmo. Puede ser calor, poco descanso o fatiga acumulada.`);
+          else F("good", `FC ${a.avgHr} ppm, la de siempre a este ritmo.`);
+        }
+        if (m.hrPct && m.hrPct >= 0.88 && a.distanceKm >= 5) F("watch", `Fue intensa (FC media al ${Math.round(m.hrPct * 100)}% de tu máxima): dale 48 h antes de otra sesión dura.`);
+      } else F("watch", "Sin frecuencia cardíaca: no se puede medir el esfuerzo interno ni la deriva. Con el 265 (sensor de muñeca activo) este informe suma FC, zonas y eficiencia.");
+
+      // Pacing, from km splits
+      const splits = ((detail && detail.splits) || []).filter((s) => s.distanceM >= 900 && s.paceMinPerKm > 2.5 && s.paceMinPerKm < 15);
+      if (splits.length >= 3) {
+        const ps = splits.map((s) => s.paceMinPerKm);
+        const mean = ps.reduce((s, x) => s + x, 0) / ps.length;
+        const cv = Math.sqrt(ps.reduce((s, x) => s + (x - mean) ** 2, 0) / ps.length) / mean;
+        const h = Math.floor(ps.length / 2);
+        const avg = (l) => l.reduce((s, x) => s + x, 0) / l.length;
+        const half = avg(ps.slice(ps.length - h)) - avg(ps.slice(0, h));
+        const fi = ps.indexOf(Math.min(...ps));
+        m.pacing = { splits, cv, half, fastest: fi + 1, fastestPace: ps[fi] };
+        if (half <= -3 / 60) F("good", `<b>Split negativo</b>: cerraste ${sTxt(half)} más rápido que el arranque. Así se corre una carrera.`);
+        else if (half >= 10 / 60) F("improve", `Te apagaste: la segunda mitad fue ${sTxt(half)} más lenta. Arrancá 5–10 s/km más tranquilo.`);
+        if (cv <= 0.03) F("good", `Ritmo muy parejo: los km variaron solo ${(cv * 100).toFixed(1)}%.`);
+        else if (cv >= 0.08 && !(m.mPerKm >= 15)) F("improve", `Ritmo irregular (variación ${(cv * 100).toFixed(0)}% entre km): en rodajes, buscá un ritmo constante.`);
+      }
+
+      // Streams: cadence fade and aerobic decoupling (pace:HR) in the second half.
+      const st = (detail && detail.streams) || [];
+      if (st.length > 40) {
+        const third = Math.floor(st.length / 3);
+        const cA = med(st.slice(0, third).map((x) => x.cadence)), cB = med(st.slice(-third).map((x) => x.cadence));
+        if (cA && cB && cA - cB >= 4) F("watch", `La cadencia cayó ${Math.round(cA - cB)} ppm en el último tercio: señal de fatiga muscular. Fuerza de piernas y core ayudan a sostenerla.`);
+        const withHr = st.filter((x) => x.hr && x.pace > 2.5 && x.pace < 15);
+        if (withHr.length > 40) {
+          const hh = Math.floor(withHr.length / 2);
+          const eff = (l) => med(l.map((x) => (1000 / x.pace) / x.hr));
+          const e1 = eff(withHr.slice(0, hh)), e2 = eff(withHr.slice(hh));
+          if (e1 && e2) {
+            m.decoupling = (e1 - e2) / e1;
+            if (m.decoupling > 0.05) F("watch", `Desacople aeróbico de ${(m.decoupling * 100).toFixed(0)}%: en la segunda mitad tu corazón trabajó más para el mismo ritmo. Por debajo de 5% indica buena base.`);
+            else F("good", `Desacople aeróbico ${(Math.max(0, m.decoupling) * 100).toFixed(1)}%: corazón estable de principio a fin, buena base aeróbica.`);
+          }
+        }
+      }
+
+      // Context: rest, previous week, night before.
+      const before = prev[0];
+      m.restDays = before ? dDiff(a.date, before.date) : null;
+      const wk = runs.filter((b) => b.date < a.date && dDiff(a.date, b.date) <= 7);
+      const base4 = runs.filter((b) => b.date < a.date && dDiff(a.date, b.date) > 7 && dDiff(a.date, b.date) <= 35);
+      m.weekKm = wk.reduce((s, b) => s + b.distanceKm, 0);
+      m.base4Km = base4.reduce((s, b) => s + b.distanceKm, 0) / 4;
+      if (m.restDays != null && m.restDays >= 14) F("watch", `Volviste tras ${m.restDays} días sin correr: las primeras 2 semanas, volumen bajo y ritmo cómodo.`);
+      else if (m.restDays === 1 && m.type !== "Rodaje suave") F("watch", "Corriste dos días seguidos: alterná días fuertes con suaves para asimilar la carga.");
+      if (m.base4Km > 3 && m.weekKm + a.distanceKm > m.base4Km * 1.5) F("watch", `Con esta carrera la semana suma ${kmR(m.weekKm + a.distanceKm)} km, bastante más que tu promedio (${kmR(m.base4Km)} km/semana). Ojo con el salto.`);
+      const night = (DATA.wellness.history || []).find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr } : null);
+      m.night = night && (night.sleep_duration_s || night.hrv || night.resting_hr) ? night : null;
+      if (m.night && m.night.sleep_duration_s && m.night.sleep_duration_s < 6 * 3600) F("watch", `La noche anterior dormiste ${fmtHm(m.night.sleep_duration_s)}: con poco sueño el mismo ritmo cuesta más, tenelo en cuenta al leer esta carrera.`);
+
+      // Watch-measured dynamics (Forerunner 265): shown when present, vs your own median.
+      const DYN = [
+        { k: "avgPower", label: "Potencia", unit: "W", better: 0 },
+        { k: "gctMs", label: "Contacto con el suelo", unit: "ms", better: -1 },
+        { k: "verticalOscCm", label: "Oscilación vertical", unit: "cm", better: -1, dec: 1 },
+        { k: "verticalRatio", label: "Ratio vertical", unit: "%", better: -1, dec: 1 },
+        { k: "gctBalanceLeft", label: "Balance (izq.)", unit: "%", better: 0, dec: 1 },
+        { k: "aerobicEffect", label: "Efecto aeróbico", unit: "/5", better: 0, dec: 1 },
+        { k: "anaerobicEffect", label: "Efecto anaeróbico", unit: "/5", better: 0, dec: 1 },
+        { k: "staminaEnd", label: "Stamina al final", unit: "%", better: 0 },
+        { k: "avgRespiration", label: "Respiración", unit: "rpm", better: 0 },
+        { k: "vo2max", label: "VO2max", unit: "", better: 1 },
+      ];
+      m.dyn = DYN.filter((d) => a[d.k] != null).map((d) => {
+        const ref = med(prev.slice(0, 30).map((b) => b[d.k]));
+        return { ...d, v: a[d.k], ref };
+      });
+      const gct = m.dyn.find((d) => d.k === "gctMs");
+      if (gct && gct.v > 280) F("improve", `Contacto con el suelo ${Math.round(gct.v)} ms: por encima de 250–260 suele indicar zancada pesada; trabajá cadencia y técnica.`);
+      const vo = m.dyn.find((d) => d.k === "vo2max");
+      if (vo && vo.ref != null && vo.v - vo.ref >= 1) F("good", `VO2max ${vo.v}: sube respecto de tu valor habitual (${vo.ref}).`);
+      if (a.aerobicEffect != null && a.aerobicEffect >= 4 && a.distanceKm < 8) F("watch", `Efecto aeróbico ${a.aerobicEffect.toFixed(1)}: sesión de alto impacto, pedí recuperación.`);
+
+      // Headline
+      const pr = pctRank != null && sim.length >= 3 ? Math.round(pctRank * 100) : null;
+      m.score = pr;
+      m.headline = pr == null ? `${m.type} de ${kmR(a.distanceKm)} km`
+        : pr >= 80 ? `${m.type}: de tus mejores ${simIsDistance ? "a esta distancia" : "carreras"}`
+        : pr >= 55 ? `${m.type}: por encima de tu nivel habitual`
+        : pr >= 30 ? `${m.type}: en tu nivel habitual`
+        : `${m.type}: más lenta que lo habitual`;
+      return m;
+    }
+
+    function splitsSvg(pc) {
+      const ps = pc.splits.map((s) => s.paceMinPerKm);
+      const W = 640, H = 150, M = { l: 6, r: 6, t: 20, b: 22 }, ih = H - M.t - M.b, bw = (W - M.l - M.r) / ps.length;
+      const slow = Math.max(...ps), fast = Math.min(...ps), span = Math.max(0.15, slow - fast);
+      const hOf = (p) => 0.3 * ih + 0.7 * ih * ((slow - p) / span);
+      const mean = ps.reduce((s, x) => s + x, 0) / ps.length;
+      const bars = ps.map((p, i) => {
+        const h = hOf(p), x = M.l + i * bw + 3, w = Math.max(4, bw - 6), best = i === pc.fastest - 1;
+        return `<rect x="${x.toFixed(1)}" y="${(M.t + ih - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-blue)" fill-opacity="${best ? 1 : 0.55}"><title>km ${i + 1}: ${pTxt(p)}/km</title></rect>` +
+          (ps.length <= 14 ? `<text x="${(x + w / 2).toFixed(1)}" y="${(M.t + ih - h - 5).toFixed(1)}" text-anchor="middle" class="bar-val">${pTxt(p)}</text>` : "") +
+          `<text x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`;
+      }).join("");
+      const yM = M.t + ih - hOf(mean);
+      return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ritmo por kilómetro"><g class="axis">${bars}</g><g class="ref"><line x1="${M.l}" x2="${W - M.r}" y1="${yM}" y2="${yM}"/></g></svg>`;
+    }
+
+    const deltaHtml = (v, good, txt) => v == null ? "" : `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${txt}</span>`;
+    function render(m) {
+      const a = m.a;
+      const tone = /fuerte|Tempo|Umbral|VO2|Intensa|Anaer|Sprint/.test(m.type) ? "coral" : /larga/.test(m.type) ? "violet" : /suave|Recup/.test(m.type) ? "teal" : "blue";
+      $("repHead").innerHTML = `
+        ${m.score != null ? `<span class="ring" style="--p:${m.score};--rc:var(--t-${tone})"><b class="mono">${m.score}</b></span>` : ""}
+        <div class="rep-title">
+          <span class="rep-type" style="--tone:var(--t-${tone})">${m.type}</span>
+          <h3>${m.headline}</h3>
+          <span class="rep-sub">${fmtDate(a.date)} · ${a.date.slice(11, 16)} h · ${a.locationName || a.name || ""}${m.score != null ? ` · más rápida que el ${m.score}% de ${m.simIsDistance ? "tus carreras de distancia parecida" : "tus carreras anteriores"}` : ""}</span>
+        </div>`;
+      const k = [];
+      k.push({ tone: "sky", label: "Distancia", value: `${a.distanceKm.toFixed(2)} <small>km</small>`, sub: m.typDist ? deltaHtml(1, null, `tu típica: ${kmR(m.typDist)} km`) : "" });
+      k.push({ tone: "blue", label: "Ritmo", value: pTxt(m.p) + " <small>/km</small>", sub: m.paceDelta != null ? deltaHtml(1, m.paceDelta <= 0, `${m.paceDelta <= 0 ? "▲" : "▼"} ${sTxt(m.paceDelta)} ${m.paceDelta <= 0 ? "más rápido" : "más lento"}`) : "" });
+      k.push({ tone: "pink", label: "FC media", value: a.avgHr ? `${a.avgHr} <small>ppm</small>` : "—", sub: m.hrDelta != null ? deltaHtml(1, m.hrDelta <= 0, `${m.hrDelta > 0 ? "+" : ""}${m.hrDelta.toFixed(0)} vs habitual a este ritmo`) : a.avgHr ? "" : `<span class="delta">sin sensor</span>` });
+      k.push({ tone: "teal", label: "Cadencia", value: a.avgCadence ? `${Math.round(a.avgCadence)} <small>ppm</small>` : "—", sub: m.cadDelta != null ? deltaHtml(1, m.cadDelta >= 0, `${m.cadDelta >= 0 ? "+" : ""}${m.cadDelta.toFixed(0)} vs habitual a este ritmo`) : "" });
+      k.push({ tone: "violet", label: "Zancada", value: a.avgStrideM ? `${(a.avgStrideM / 100).toFixed(2)} <small>m</small>` : "—", sub: m.strDelta != null ? deltaHtml(1, null, `${m.strDelta >= 0 ? "+" : ""}${m.strDelta.toFixed(0)} cm vs habitual a este ritmo`) : "" });
+      k.push({ tone: "amber", label: "Desnivel", value: a.elevationGainM != null ? `+${Math.round(a.elevationGainM)} <small>m</small>` : "—", sub: m.mPerKm != null ? deltaHtml(1, null, `${m.mPerKm.toFixed(0)} m por km`) : "" });
+      $("repKpis").innerHTML = k.map((x) => `<div class="kpi" style="--tone:var(--t-${x.tone})"><span class="label">${x.label}</span><span class="value">${x.value}</span><span class="sub">${x.sub || "&nbsp;"}</span></div>`).join("");
+
+      // Pacing block
+      if (m.pacing) {
+        const pc = m.pacing;
+        $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste <span class="hint">ritmo por km · línea = promedio</span></h3>
+          <div class="eff-chart rep-splits">${splitsSvg(pc)}</div>
+          <div class="detail-chips">
+            <span class="chip">Km más rápido <b>${pc.fastest} · ${pTxt(pc.fastestPace)}</b></span>
+            <span class="chip">2ª mitad <b>${pc.half <= 0 ? "−" : "+"}${Math.round(Math.abs(pc.half) * 60)} s/km</b></span>
+            <span class="chip">Variación entre km <b>${(pc.cv * 100).toFixed(1)}%</b></span>
+            ${m.decoupling != null ? `<span class="chip">Desacople FC <b>${(Math.max(0, m.decoupling) * 100).toFixed(1)}%</b></span>` : ""}
+          </div>`;
+      } else {
+        $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste</h3><p class="caption">${a.hasDetail === false ? "Los tramos de esta carrera todavía no se descargaron: el sync los completa de a poco." : "Cargando tramos…"}</p>`;
+      }
+
+      // Context block
+      const ctx = [];
+      ctx.push(["Descanso previo", m.restDays == null ? "primera carrera registrada" : m.restDays === 0 ? "segunda carrera del día" : `${m.restDays} ${m.restDays === 1 ? "día" : "días"} desde la anterior`]);
+      ctx.push(["Semana previa", `${kmR(m.weekKm)} km en los 7 días anteriores${m.base4Km > 0 ? ` (tu promedio: ${kmR(m.base4Km)} km/sem)` : ""}`]);
+      if (m.route) ctx.push(["En este recorrido", `${m.route.rank}ª de ${m.route.n} en ${m.route.name}`]);
+      ctx.push(["Noche anterior", m.night ? [m.night.sleep_duration_s ? `${fmtHm(m.night.sleep_duration_s)} de sueño` : null, m.night.sleep_score ? `puntaje ${m.night.sleep_score}` : null, m.night.hrv ? `HRV ${m.night.hrv} ms` : null, m.night.resting_hr ? `FC reposo ${m.night.resting_hr}` : null].filter(Boolean).join(" · ") : "sin datos (el 265 los registra si dormís con el reloj)"]);
+      ctx.push(["Carga de la sesión", `${estLoad(a).toFixed(0)}${a.tss == null ? " (estimada por ritmo)" : ""} · ${a.calories ? a.calories + " kcal" : ""}`]);
+      $("repContext").innerHTML = `<h3 class="d-h">Contexto</h3><dl class="ctx-list">${ctx.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+
+      // Watch dynamics
+      $("repDyn").innerHTML = m.dyn.length
+        ? `<h3 class="d-h">Datos del reloj <span class="hint">vs tu mediana</span></h3><div class="detail-chips">${m.dyn.map((d) => `<span class="chip">${d.label} <b>${d.dec ? d.v.toFixed(d.dec) : Math.round(d.v)}${d.unit ? " " + d.unit : ""}</b>${d.ref != null ? ` <span class="ref">(${d.dec ? d.ref.toFixed(d.dec) : Math.round(d.ref)})</span>` : ""}</span>`).join("")}</div>`
+        : `<h3 class="d-h">Datos del reloj</h3><p class="caption">Esta carrera es del ${a.device || "reloj anterior"}. Con el Forerunner 265 este bloque suma automáticamente potencia, contacto con el suelo, oscilación y ratio vertical, efecto de entrenamiento aeróbico/anaeróbico, stamina, respiración y VO2max.</p>`;
+
+      // Findings
+      const order = { watch: 0, improve: 1, good: 2 };
+      const list = [...m.findings].sort((x, y) => order[x[0]] - order[y[0]]);
+      $("repFindings").innerHTML = `<div class="tips-h">Lo que dice esta carrera</div>` +
+        list.map(([kk, t]) => `<div class="tip ${kk}"><span class="tag">${TIP_LABEL[kk]}</span><span>${t}</span></div>`).join("");
+    }
+
+    const cache = new Map();
+    let current = null;
+    async function select(a) {
+      current = a.id;
+      document.querySelectorAll("#repPicker button").forEach((b) => b.classList.toggle("active", Number(b.dataset.id) === a.id));
+      render(analyze(a, cache.get(a.id) || null));
+      if (a.hasDetail === false || cache.has(a.id)) return;
+      try {
+        const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+        if (!res.ok) throw new Error(res.status);
+        cache.set(a.id, await res.json());
+      } catch (e) { cache.set(a.id, null); }
+      if (current === a.id) render(analyze(a, cache.get(a.id)));
+    }
+    const recent = runs.slice(0, 6);
+    $("repPicker").innerHTML = recent.map((a, i) => `<button data-id="${a.id}">${i === 0 ? "Última · " : ""}${fmtDateShort(a.date).slice(0, 5)} · ${kmR(a.distanceKm)} km</button>`).join("");
+    $("repPicker").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-id]");
+      if (b) select(runs.find((a) => a.id === Number(b.dataset.id)));
+    });
+    $("repOpen").addEventListener("click", () => {
+      const tb = document.querySelector('#tabbar button[data-tab="carreras"]');
+      if (tb) tb.click();
+      showActivityDetail(current);
+    });
+    $("repHint").textContent = "se actualiza con cada carrera nueva";
+    select(runs[0]);
+  })();
+
+  // ---------- Tendencias: each input over time, small multiples ----------
+  const trendModel = (() => {
+    const flat = (a) => a.distanceKm >= 2 && (a.elevationGainM == null || a.elevationGainM / a.distanceKm < 12);
+    const M = [
+      { k: "pace", label: "Ritmo", sub: "carreras planas", tone: "blue", get: (a) => (flat(a) ? a.gapPaceMinPerKm ?? a.paceMinPerKm : null), fmt: (v) => fmtPace(v), better: -1, invert: true, eps: 3 / 60 },
+      { k: "eff", label: "Eficiencia", sub: "metros por latido", tone: "teal", get: (a) => (a.avgHr && a.paceMinPerKm ? 1000 / a.paceMinPerKm / a.avgHr : null), fmt: (v) => v.toFixed(2) + " m", better: 1, eps: 0.02 },
+      { k: "vo2", label: "VO2max", sub: "estimado por Garmin", tone: "violet", get: (a) => a.vo2max, fmt: (v) => v.toFixed(0), better: 1, eps: 0.5 },
+      { k: "cad", label: "Cadencia", sub: "pasos por minuto", tone: "sky", get: (a) => a.avgCadence, fmt: (v) => Math.round(v) + " ppm", better: 1, eps: 1 },
+      { k: "stride", label: "Zancada", sub: "metros por paso", tone: "pink", get: (a) => a.avgStrideM, fmt: (v) => (v / 100).toFixed(2) + " m", better: 0, eps: 2 },
+      { k: "hr", label: "FC media", sub: "en carrera", tone: "coral", get: (a) => a.avgHr, fmt: (v) => Math.round(v) + " ppm", better: 0, eps: 2 },
+      { k: "dist", label: "Distancia", sub: "por carrera", tone: "amber", get: (a) => a.distanceKm, fmt: (v) => kmR(v) + " km", better: 1, eps: 0.3 },
+      { k: "pow", label: "Potencia", sub: "vatios", tone: "violet", get: (a) => a.avgPower, fmt: (v) => Math.round(v) + " W", better: 0, eps: 3 },
+      { k: "gct", label: "Contacto con el suelo", sub: "ms", tone: "teal", get: (a) => a.gctMs, fmt: (v) => Math.round(v) + " ms", better: -1, eps: 3 },
+      { k: "vosc", label: "Oscilación vertical", sub: "cm", tone: "sky", get: (a) => a.verticalOscCm, fmt: (v) => v.toFixed(1) + " cm", better: -1, eps: 0.2 },
+    ];
+    return M.map((m) => {
+      const pts = activities.map((a) => ({ a, v: m.get(a) })).filter((x) => x.v != null && isFinite(x.v)); // newest first
+      if (pts.length < 3) return { ...m, empty: true, n: pts.length };
+      const recentV = med(pts.slice(0, 5).map((x) => x.v)), prevV = med(pts.slice(5, 15).map((x) => x.v));
+      const byMonth = new Map();
+      for (const x of pts) { const key = x.a.date.slice(0, 7); (byMonth.get(key) || byMonth.set(key, []).get(key)).push(x.v); }
+      const months = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, vs]) => ({ key, v: med(vs), n: vs.length }));
+      const delta = prevV != null && pts.length >= 8 ? recentV - prevV : null;
+      const dir = delta == null || Math.abs(delta) < m.eps ? 0 : Math.sign(delta);
+      return { ...m, pts, recentV, prevV, delta, dir, months, since: pts[Math.min(4, pts.length - 1)].a.date };
+    });
+  })();
+  (function renderTrends() {
+    const host = document.getElementById("trendGrid");
+    if (!host) return;
+    const ym = (key) => { const [y, m] = key.split("-"); return +y * 12 + (+m - 1); };
+    const spark = (t) => {
+      const W = 300, H = 74, P = 6;
+      const ms = t.months, x0 = ym(ms[0].key), x1 = ym(ms[ms.length - 1].key);
+      const vs = ms.map((m) => m.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+      const X = (k) => P + (x1 === x0 ? (W - 2 * P) / 2 : ((ym(k) - x0) / (x1 - x0)) * (W - 2 * P));
+      const Y = (v) => { const r = (v - lo) / span; return P + (t.invert ? r : 1 - r) * (H - 2 * P); };
+      let d = "";
+      ms.forEach((m, i) => { const gap = i && ym(m.key) - ym(ms[i - 1].key) > 3; d += `${!i || gap ? "M" : "L"}${X(m.key).toFixed(1)},${Y(m.v).toFixed(1)}`; });
+      const dots = ms.map((m, i) => `<circle cx="${X(m.key).toFixed(1)}" cy="${Y(m.v).toFixed(1)}" r="${i === ms.length - 1 ? 4 : 2.2}" fill="var(--tone)" ${i === ms.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${m.key}: ${t.fmt(m.v)} (${m.n})</title></circle>`).join("");
+      const yRec = Y(t.recentV);
+      return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t.label} por mes"><path d="${d}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+        <div class="tr-axis"><span>${MONTHS_SHORT[+ms[0].key.slice(5) - 1]} ${ms[0].key.slice(2, 4)}</span><span>${t.invert ? "↑ más rápido" : ""}</span><span>${MONTHS_SHORT[+ms[ms.length - 1].key.slice(5) - 1]} ${ms[ms.length - 1].key.slice(2, 4)}</span></div>`;
+    };
+    const shown = trendModel.filter((t) => !t.empty || ["eff", "vo2", "hr"].includes(t.k));
+    host.innerHTML = shown.map((t) => {
+      if (t.empty) return `<div class="tr-panel empty" style="--tone:var(--t-${t.tone})"><div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div><p class="caption">Sin datos recientes: aparece solo cuando corras con FC en el 265.</p></div>`;
+      const good = t.better === 0 || t.dir === 0 ? null : t.dir === t.better;
+      const arrow = t.dir === 0 ? "≈ estable" : `${t.dir > 0 ? "▲" : "▼"} ${t.k === "pace" ? Math.round(Math.abs(t.delta) * 60) + " s/km" : t.fmt(Math.abs(t.delta)).replace(/^0\.(\d)/, "0.$1")}`;
+      const word = t.k === "pace" && t.dir !== 0 ? (t.delta < 0 ? " más rápido" : " más lento") : "";
+      return `<div class="tr-panel" style="--tone:var(--t-${t.tone})">
+        <div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div>
+        <div class="tr-val"><span class="mono">${t.fmt(t.recentV)}</span>${t.delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}${word}</span>` : ""}</div>
+        <div class="tr-cmp">últimas 5, desde ${MONTHS_SHORT[+t.since.slice(5, 7) - 1]} ${t.since.slice(2, 4)}${t.prevV != null ? ` · antes ${t.fmt(t.prevV)}` : ""}</div>
+        <div class="tr-spark">${spark(t)}</div>
+      </div>`;
+    }).join("");
+  })();
+
+  tipSafe("sec-trends", () => {
+    const tips = [];
+    const by = Object.fromEntries(trendModel.map((t) => [t.k, t]));
+    const say = (t, goodTxt, badTxt) => {
+      if (!t || t.empty || t.delta == null || t.dir === 0 || t.better === 0) return;
+      tips.push(t.dir === t.better ? ["good", goodTxt] : ["improve", badTxt]);
+    };
+    const p = by.pace;
+    if (p && !p.empty && p.delta != null) say(p, `Tu ritmo en llano mejoró ${Math.round(Math.abs(p.delta) * 60)} s/km respecto de tus 10 carreras anteriores.`, `Tu ritmo en llano está ${Math.round(Math.abs(p.delta) * 60)} s/km más lento que en tus 10 carreras anteriores: normal al volver, se recupera con constancia.`);
+    say(by.cad, "Tu cadencia viene subiendo: zancada más eficiente.", "Tu cadencia bajó respecto de tus carreras anteriores: hacé foco en pasos cortos y rápidos.");
+    say(by.vo2, "Tu VO2max está subiendo.", "Tu VO2max bajó: suele recuperarse sumando 1 sesión de calidad por semana.");
+    say(by.eff, "Recorrés más metros por latido: mejora aeróbica real.", "Recorrés menos metros por latido que antes: más rodajes suaves en Z2 lo mejoran.");
+    const d = by.dist;
+    if (d && !d.empty && d.recentV < 6) tips.push(["improve", `Tus últimas carreras rondan los ${kmR(d.recentV)} km: una salida larga por semana (+20–30% de lo habitual) es lo que más desarrolla la base aeróbica.`]);
+    if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de FC, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
+    return tips;
+  });
 }
 
 // ---------- Theme toggle (dark by default, choice remembered) ----------
@@ -3120,7 +3456,7 @@ function render(DATA, GOALS) {
     hoy: ["sec-hoy", "sec-bienestar"],
     progreso: ["sec-summary", "sec-goals", "sec-records", "improveCard", "sec-predict"],
     carreras: ["sec-history", "activityDetailCard"],
-    analisis: ["sec-load", "sec-evo", "sec-zones"],
+    analisis: ["sec-report", "sec-trends", "sec-load", "sec-evo"],
   };
   const bar = document.getElementById("tabbar");
   if (!bar) return;
