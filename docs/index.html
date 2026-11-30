@@ -151,9 +151,16 @@
   .breadcrumb .sep { color: var(--ink-faint); }
 
   .chart-bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding-top: 22px; }
-  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; cursor: pointer; background: none; border: none; font: inherit; color: inherit; padding: 0; }
+  .bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; cursor: pointer; background: none; border: none; font: inherit; color: inherit; padding: 0; }
   .bar-col:disabled { cursor: default; }
   .bar-col .bar-label { font-family: var(--font-mono); font-size: .72rem; color: var(--ink-faint); white-space: nowrap; }
+  /* Phones: 12 month bars must fit the card — tighter gap, smaller labels,
+     and the "km" unit dropped from each bar (the tooltip still has it). */
+  @media (max-width: 640px) {
+    .chart-bars { gap: 3px; }
+    .bar-col .bar-label, .bar-col .bar-axis { font-size: .62rem; }
+    .bar-col .bar-label .u { display: none; }
+  }
   .bar-col .bar-rect { width: 100%; max-width: 38px; border-radius: 4px 4px 2px 2px; background: var(--surface-2); border: 1px solid var(--border); transition: filter .15s, transform .1s; min-height: 3px; }
   .bar-col:not(:disabled):hover .bar-rect { filter: brightness(1.08); transform: scaleY(1.01); }
   .bar-col .bar-axis { font-size: .72rem; color: var(--ink-muted); }
@@ -1111,7 +1118,7 @@ function render(DATA, GOALS) {
     const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
     return `
       <button class="bar-col ${isCurrent ? "current" : ""}" data-key="${r.key}" data-tip="${r.label}: ${r.distanceKm} km en ${r.count} carrera${r.count === 1 ? "" : "s"}">
-        <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) + " km" : ""}</span>
+        <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) + `<span class="u"> km</span>` : ""}</span>
         <div class="bar-rect" style="height:${h}%; ${isCurrent ? "background:var(--accent);border-color:var(--accent);" : ""}"></div>
         <span class="bar-axis">${r.label}</span>
       </button>`;
