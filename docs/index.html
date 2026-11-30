@@ -501,6 +501,57 @@
   /* Load */
   .load-tile { border-radius: 12px; border-top: 3px solid var(--tone, var(--accent)); background: color-mix(in srgb, var(--tone, var(--accent)) 8%, var(--surface-2)); }
 
+  /* ---------- Ficha de carrera (dashboard skin) ---------- */
+  #activityDetailCard { border-color: color-mix(in srgb, var(--t-blue) 40%, var(--border)); gap: 16px; }
+  #activityDetailCard .detail-head {
+    margin: -18px -20px 0; padding: 20px 20px 16px; align-items: center;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--t-blue) 22%, var(--surface)), color-mix(in srgb, var(--t-violet) 14%, var(--surface)) 60%, var(--surface));
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-head .titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .d-eyebrow { font-family: var(--font-mono); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--t-blue); font-weight: 600; }
+  .detail-head .titles h2 { font-size: 1.35rem; }
+  .detail-close { border-radius: 999px; background: var(--surface); }
+  .detail-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .kpi {
+    --tone: var(--accent); position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+    background: color-mix(in srgb, var(--tone) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--border));
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .kpi::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--tone); }
+  .kpi .label { font-size: .72rem; font-weight: 600; color: color-mix(in srgb, var(--tone) 60%, var(--ink-muted)); }
+  .kpi .value { font-family: var(--font-mono); font-size: 1.45rem; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .kpi .value small { font-size: .72rem; color: var(--ink-muted); font-weight: 500; }
+  .kpi .sub { font-size: .72rem; color: var(--ink-faint); }
+  .detail-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .detail-chips .chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; font-size: .78rem; color: var(--ink-muted); }
+  .detail-chips .chip b { color: var(--ink); font-family: var(--font-mono); font-weight: 600; margin-left: 4px; }
+  .d-block { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; min-width: 0; }
+  .d-h { font-size: .88rem; display: flex; align-items: center; gap: 8px; }
+  .d-h::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--tone, var(--accent)); flex: none; }
+  .d-h .hint { margin-left: auto; font-family: var(--font-body); font-weight: 400; font-size: .74rem; color: var(--ink-faint); }
+  .detail-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  #activityMap { height: 300px; border-radius: 12px; border: 1px solid var(--border); }
+  .stream-chart { --tone: var(--accent); background: color-mix(in srgb, var(--tone) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--border)); border-radius: 12px; padding: 10px 12px 8px; gap: 6px; }
+  .stream-chart .s-label { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .74rem; }
+  .stream-chart .s-label b { color: var(--tone); font-weight: 700; }
+  .stream-chart .s-label .rng { font-family: var(--font-mono); color: var(--ink-faint); font-size: .7rem; white-space: nowrap; }
+  .stream-chart svg { height: 64px; }
+  .stream-chart .avg { font-size: .7rem; color: var(--ink-muted); }
+  .stream-chart .avg b { font-family: var(--font-mono); color: var(--ink); font-weight: 600; }
+  .pace-cell { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .pbar { width: 70px; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--t-blue) 14%, transparent); overflow: hidden; flex: none; }
+  .pbar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--t-blue), var(--t-violet)); }
+  tr.best-split td { background: color-mix(in srgb, var(--t-teal) 10%, transparent); }
+  tr.best-split .pbar i { background: var(--t-teal); }
+  .ztag { display: inline-flex; align-items: center; gap: 4px; font-size: .68rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-left: 6px;
+    background: color-mix(in srgb, var(--zc) 18%, transparent); color: var(--zc); font-family: var(--font-body); }
+  #detailSplitsWrap table { min-width: 520px; }
+  #detailSplitsWrap tbody td { padding: 7px 10px; }
+  #detailCompareText { max-width: none; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6); } }
+  :root[data-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6); }
+
   /* Generic tiles & pills */
   .evo-tile, .eff-var, .detail-stats .d-stat { border-radius: 12px; border: 1px solid var(--border); }
   .range-pills button.active { background: var(--tone, var(--accent)); color: var(--surface); }
@@ -524,6 +575,18 @@
     .load-tiles { gap: 6px; }
     .load-tile { padding: 8px 8px; }
     .load-tile .value { font-size: .95rem; }
+    #activityDetailCard .detail-head { margin: -16px -14px 0; padding: 16px 14px 14px; }
+    .detail-head .titles h2 { font-size: 1.15rem; }
+    .detail-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kpi { padding: 10px 11px; }
+    .kpi .value { font-size: 1.15rem; }
+    .d-block { padding: 12px 10px; }
+    #activityMap { height: 240px; }
+    #detailStreams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    #detailStreams .stream-chart { padding: 8px 9px 7px; }
+    #detailStreams .stream-chart .s-label { flex-direction: column; gap: 0; }
+    #detailStreams .stream-chart svg { height: 48px; }
+    .pbar { width: 40px; }
   }
 
   .state-msg { padding: 40px 20px; text-align: center; color: var(--ink-muted); }
@@ -741,34 +804,42 @@
   <section class="card tone-blue" id="activityDetailCard" hidden>
     <div class="detail-head">
       <div class="titles">
+        <span class="d-eyebrow">Ficha de carrera</span>
         <h2 id="detailName"></h2>
         <div class="sub" id="detailSub"></div>
       </div>
       <button class="detail-close" id="detailClose">Cerrar ✕</button>
     </div>
-    <div class="detail-stats" id="detailStats"></div>
-    <div id="detailMapWrap">
+    <div class="detail-kpis" id="detailKpis"></div>
+    <div class="detail-chips" id="detailStats"></div>
+    <div class="d-block tone-blue" id="detailMapWrap">
+      <h3 class="d-h">Recorrido</h3>
       <div id="activityMap"></div>
       <p class="no-detail-note" id="noGpsNote" hidden>Sin datos GPS para esta carrera.</p>
     </div>
-    <div class="streams-grid" id="detailStreams"></div>
-    <div id="detailZonesWrap">
-      <h3 style="font-size:.9rem;">Zonas de frecuencia cardíaca</h3>
-      <div class="hr-zone-radial" id="detailZoneBar"></div>
-      <div class="hr-zone-legend" id="detailZoneLegend"></div>
+    <div class="d-block tone-violet" id="detailStreamsWrap">
+      <h3 class="d-h">Durante la carrera</h3>
+      <div class="streams-grid" id="detailStreams"></div>
     </div>
-    <div id="detailSplitsWrap">
-      <h3 style="font-size:.9rem;">Tramos automáticos</h3>
+    <div class="detail-duo">
+      <div class="d-block tone-coral" id="detailZonesWrap">
+        <h3 class="d-h">Zonas de frecuencia cardíaca</h3>
+        <div class="hr-zone-radial" id="detailZoneBar"></div>
+        <div class="hr-zone-legend" id="detailZoneLegend"></div>
+      </div>
+      <div class="d-block tone-teal" id="detailCompareWrap">
+        <h3 class="d-h">Comparación en el mismo lugar</h3>
+        <p class="eff-insight" id="detailCompareText"></p>
+      </div>
+    </div>
+    <div class="d-block tone-blue" id="detailSplitsWrap">
+      <h3 class="d-h">Tramos automáticos <span class="hint">barra = velocidad del tramo</span></h3>
       <div class="table-scroll">
         <table>
           <thead><tr><th>#</th><th class="num">Dist.</th><th class="num">Ritmo</th><th class="num">FC</th><th class="num">Cadencia</th><th class="num">Desnivel</th></tr></thead>
           <tbody id="detailSplitsBody"></tbody>
         </table>
       </div>
-    </div>
-    <div id="detailCompareWrap">
-      <h3 style="font-size:.9rem;">Comparación en el mismo lugar</h3>
-      <p class="caption" id="detailCompareText"></p>
     </div>
     <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
@@ -1422,36 +1493,56 @@ function render(DATA, GOALS) {
   let activityMapLayer = null;
   const detailCache = new Map();
 
-  function sparkPath(values, w, h, pad) {
+  function sparkPath(values, w, h, pad, invert = false) {
     const valid = values.map((v, i) => ({ v, i })).filter((o) => o.v != null);
     if (valid.length < 2) return null;
     const vs = valid.map((o) => o.v);
     const min = Math.min(...vs), max = Math.max(...vs);
+    const avg = vs.reduce((a, b) => a + b, 0) / vs.length;
     const n = values.length;
-    const pts = valid.map((o) => {
-      const x = (o.i / (n - 1)) * w;
-      const y = h - pad - ((o.v - min) / (max - min || 1)) * (h - pad * 2);
-      return [x, y];
-    });
-    return { d: pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "), min, max };
+    const yOf = (v) => {
+      const norm = (v - min) / (max - min || 1);
+      return invert ? pad + norm * (h - pad * 2) : h - pad - norm * (h - pad * 2);
+    };
+    const pts = valid.map((o) => [(o.i / (n - 1)) * w, yOf(o.v)]);
+    return {
+      d: pts.map((p, i) => (i === 0 ? "M" : "L") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
+      x0: pts[0][0], x1: pts[pts.length - 1][0], min, max, avg, avgY: yOf(avg),
+    };
   }
 
   function renderStreams(streams) {
-    const w = 300, h = 56, pad = 4;
+    const w = 300, h = 64, pad = 4;
+    const paceTxt = (p) => fmtPace(p).replace("/km", "");
+    const paceMed = (() => {
+      const v = streams.map((x) => x.pace).filter((p) => p != null && p > 2.5 && p < 15).sort((a, b) => a - b);
+      return v.length ? v[Math.floor(v.length / 2)] : null;
+    })();
+    const num = (v) => v.toFixed(0);
+    // Pace is drawn inverted (faster = higher), like Garmin Connect. Walking
+    // breaks and paused-sensor zeros are dropped so they don't flatten the line.
     const channels = [
-      { key: "hr", label: "Frecuencia cardíaca", unit: "bpm", color: "var(--accent-2)" },
-      { key: "pace", label: "Ritmo", unit: "min/km", color: "var(--accent)" },
-      { key: "elevation", label: "Elevación", unit: "m", color: "var(--good)" },
+      { key: "hr", label: "Frecuencia cardíaca", unit: "bpm", tone: "coral", fmt: num },
+      { key: "pace", label: "Ritmo", unit: "/km", tone: "blue", fmt: paceTxt, invert: true, clean: (v) => (v != null && v > 2.5 && v < 15 && (paceMed == null || v <= paceMed * 1.5) ? v : null), note: "↑ más rápido" },
+      { key: "elevation", label: "Elevación", unit: "m", tone: "teal", fmt: num },
+      { key: "cadence", label: "Cadencia", unit: "spm", tone: "violet", fmt: num, clean: (v) => (v != null && v > 60 ? v : null) },
+      { key: "power", label: "Potencia", unit: "W", tone: "amber", fmt: num, clean: (v) => (v != null && v > 0 ? v : null) },
     ];
     const html = channels
       .map((c) => {
-        const sp = sparkPath(streams.map((s) => s[c.key]), w, h, pad);
+        const vals = streams.map((s) => (c.clean ? c.clean(s[c.key]) : s[c.key]));
+        const sp = sparkPath(vals, w, h, pad, c.invert);
         if (!sp) return "";
-        return `<div class="stream-chart">
-          <span class="s-label">${c.label} (${sp.min.toFixed(0)}–${sp.max.toFixed(0)} ${c.unit})</span>
-          <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-            <path d="${sp.d}" fill="none" stroke="${c.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        const lo = c.invert ? sp.max : sp.min, hi = c.invert ? sp.min : sp.max;
+        return `<div class="stream-chart" style="--tone:var(--t-${c.tone})">
+          <span class="s-label"><b>${c.label}</b><span class="rng">${c.fmt(lo)}–${c.fmt(hi)} ${c.unit}</span></span>
+          <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${c.label}">
+            <defs><linearGradient id="sg-${c.key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--t-${c.tone});stop-opacity:.32"/><stop offset="1" style="stop-color:var(--t-${c.tone});stop-opacity:0"/></linearGradient></defs>
+            <path d="${sp.d} L${sp.x1.toFixed(1)},${h} L${sp.x0.toFixed(1)},${h} Z" fill="url(#sg-${c.key})" stroke="none"/>
+            <line x1="0" x2="${w}" y1="${sp.avgY.toFixed(1)}" y2="${sp.avgY.toFixed(1)}" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+            <path d="${sp.d}" fill="none" stroke="var(--t-${c.tone})" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
           </svg>
+          <span class="avg">promedio <b>${c.fmt(sp.avg)} ${c.unit}</b>${c.note ? ` · ${c.note}` : ""}</span>
         </div>`;
       })
       .join("");
@@ -1498,24 +1589,36 @@ function render(DATA, GOALS) {
       .join("");
   }
 
-  function renderSplits(splits) {
+  function renderSplits(splits, zones = []) {
     const wrap = document.getElementById("detailSplitsWrap");
     if (!splits || splits.length === 0) {
       wrap.hidden = true;
       return;
     }
     wrap.hidden = false;
+    // Bar length = speed relative to the slowest/fastest full lap (a short
+    // final remainder lap doesn't set the scale or win "fastest").
+    const full = splits.filter((s) => s.paceMinPerKm != null && s.distanceM >= 400);
+    const paces = full.map((s) => s.paceMinPerKm);
+    const fast = paces.length ? Math.min(...paces) : null, slow = paces.length ? Math.max(...paces) : null;
+    const barW = (p) => (p == null || fast == null ? 0 : slow === fast ? 100 : Math.min(100, Math.max(8, 30 + 70 * ((slow - Math.min(p, slow)) / (slow - fast)))));
+    const zs = [...zones].sort((a, b) => a.zone - b.zone);
+    const zoneOf = (hr) => { let z = null; for (const x of zs) if (hr >= x.lowBpm) z = x.zone; return z; };
     document.getElementById("detailSplitsBody").innerHTML = splits
       .map(
-        (s) => `
-      <tr>
+        (s) => {
+          const best = full.length > 1 && s.paceMinPerKm === fast && s.distanceM >= 400;
+          const z = s.avgHr != null ? zoneOf(s.avgHr) : null;
+          return `
+      <tr class="${best ? "best-split" : ""}" ${best ? 'title="Tramo más rápido"' : ""}>
         <td class="num">${s.index}</td>
         <td class="num">${(s.distanceM / 1000).toFixed(2)} km</td>
-        <td class="num">${fmtPace(s.paceMinPerKm)}</td>
-        <td class="num ${s.avgHr == null ? "dim" : ""}">${s.avgHr != null ? s.avgHr + " bpm" : "—"}</td>
+        <td class="num"><span class="pace-cell">${s.distanceM >= 400 ? `<span class="pbar"><i style="width:${barW(s.paceMinPerKm).toFixed(0)}%"></i></span>` : ""}<span class="${s.distanceM < 400 ? "dim" : ""}">${fmtPace(s.paceMinPerKm)}</span></span></td>
+        <td class="num ${s.avgHr == null ? "dim" : ""}">${s.avgHr != null ? s.avgHr + " bpm" : "—"}${z ? `<span class="ztag" style="--zc:${ZONE_COLORS[z - 1]}">Z${z}</span>` : ""}</td>
         <td class="num">${s.avgCadence != null ? s.avgCadence + " spm" : "—"}</td>
         <td class="num">${s.elevationGain != null ? "+" + Math.round(s.elevationGain) + "/-" + Math.round(s.elevationLoss || 0) + "m" : "—"}</td>
-      </tr>`,
+      </tr>`;
+        },
       )
       .join("");
   }
@@ -1539,8 +1642,14 @@ function render(DATA, GOALS) {
     }
     if (activityMapLayer) activityMap.removeLayer(activityMapLayer);
     const latlngs = polyline.map((p) => [p.lat, p.lon]);
-    const accentColor = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-    activityMapLayer = L.polyline(latlngs, { color: accentColor || "#3153D6", weight: 4 }).addTo(activityMap);
+    const css = getComputedStyle(document.documentElement);
+    const lineColor = css.getPropertyValue("--t-blue").trim() || "#3153D6";
+    activityMapLayer = L.featureGroup([
+      L.polyline(latlngs, { color: lineColor, weight: 8, opacity: .25 }),
+      L.polyline(latlngs, { color: lineColor, weight: 4 }),
+      L.circleMarker(latlngs[0], { radius: 6, color: "#fff", weight: 2, fillColor: css.getPropertyValue("--good").trim() || "#1E8E6B", fillOpacity: 1 }).bindTooltip("Salida"),
+      L.circleMarker(latlngs[latlngs.length - 1], { radius: 6, color: "#fff", weight: 2, fillColor: css.getPropertyValue("--t-coral").trim() || "#D4503F", fillOpacity: 1 }).bindTooltip("Llegada"),
+    ]).addTo(activityMap);
     setTimeout(() => {
       activityMap.invalidateSize();
       activityMap.fitBounds(activityMapLayer.getBounds(), { padding: [16, 16] });
@@ -1588,17 +1697,31 @@ function render(DATA, GOALS) {
     document.getElementById("detailName").textContent = summary.locationName ?? summary.name ?? "Carrera";
     document.getElementById("detailSub").textContent = fmtDate(summary.date.slice(0, 10));
 
+    const hms = (min) => {
+      if (min == null) return "—";
+      const tot = Math.round(min * 60), hh = Math.floor(tot / 3600), mm = Math.floor((tot % 3600) / 60), ss = tot % 60;
+      return (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0");
+    };
+    const kpis = [
+      { tone: "blue", label: "Distancia", value: summary.distanceKm != null ? `${summary.distanceKm.toFixed(2)} <small>km</small>` : "—",
+        sub: summary.steps ? `${Number(summary.steps).toLocaleString("es-AR")} pasos` : "" },
+      { tone: "violet", label: "Duración", value: hms(summary.durationMin), sub: summary.calories ? `${summary.calories} kcal` : "" },
+      { tone: "teal", label: "Ritmo medio", value: summary.paceMinPerKm != null ? `${fmtPace(summary.paceMinPerKm).replace("/km", "")} <small>/km</small>` : "—",
+        sub: summary.gapPaceMinPerKm != null ? `ajustado a pendiente ${fmtPace(summary.gapPaceMinPerKm)}` : "" },
+      { tone: "coral", label: "FC media", value: summary.avgHr != null ? `${summary.avgHr} <small>bpm</small>` : "—",
+        sub: summary.avgHr != null ? (summary.maxHr != null ? `máx ${summary.maxHr} bpm` : "") : "sin sensor de FC" },
+    ];
+    document.getElementById("detailKpis").innerHTML = kpis
+      .map((k) => `<div class="kpi" style="--tone:var(--t-${k.tone})"><span class="label">${k.label}</span><span class="value">${k.value}</span>${k.sub ? `<span class="sub">${k.sub}</span>` : ""}</div>`)
+      .join("");
     const stats = [
-      { label: "Distancia", value: summary.distanceKm != null ? summary.distanceKm.toFixed(2) + " km" : "—" },
-      { label: "Duración", value: fmtDuration(summary.durationMin) },
-      { label: "Ritmo medio", value: fmtPace(summary.paceMinPerKm) },
-      { label: "FC prom / máx", value: summary.avgHr != null ? `${summary.avgHr} / ${summary.maxHr ?? "—"} bpm` : "—" },
-      { label: "Cadencia", value: summary.avgCadence != null ? summary.avgCadence + " spm" : "—" },
+      { label: "Cadencia", value: summary.avgCadence != null ? Math.round(summary.avgCadence) + " spm" : "—" },
+      { label: "Potencia", value: summary.avgPower != null ? Math.round(summary.avgPower) + " W" : "—" },
+      { label: "Zancada", value: summary.avgStrideM != null ? (summary.avgStrideM > 10 ? Math.round(summary.avgStrideM) + " cm" : summary.avgStrideM.toFixed(2) + " m") : "—" },
       {
         label: "Desnivel",
         value: summary.elevationGainM != null ? `+${Math.round(summary.elevationGainM)} / -${Math.round(summary.elevationLossM || 0)} m` : "—",
       },
-      { label: "Calorías", value: summary.calories ?? "—" },
       { label: "Reloj", value: summary.device ?? "—" },
       { label: "VO2max", value: summary.vo2max ?? "—" },
       {
@@ -1606,8 +1729,10 @@ function render(DATA, GOALS) {
         value: summary.aerobicEffect != null ? summary.aerobicEffect.toFixed(1) + (summary.trainingEffectLabel ? ` · ${summary.trainingEffectLabel}` : "") : "—",
       },
     ];
+    // Secondary data as compact chips; metrics this watch didn't record are left out.
     document.getElementById("detailStats").innerHTML = stats
-      .map((s) => `<div class="d-stat"><div class="label">${s.label}</div><div class="value">${s.value}</div></div>`)
+      .filter((s) => s.value != null && s.value !== "—")
+      .map((s) => `<span class="chip">${s.label}<b>${s.value}</b></span>`)
       .join("");
 
     renderPlaceComparison(summary);
@@ -1615,6 +1740,7 @@ function render(DATA, GOALS) {
     if (!summary.hasDetail) {
       document.getElementById("detailMapWrap").hidden = true;
       document.getElementById("detailStreams").innerHTML = "";
+      document.getElementById("detailStreamsWrap").hidden = true;
       document.getElementById("detailZonesWrap").hidden = true;
       document.getElementById("detailSplitsWrap").hidden = true;
       const note = document.getElementById("detailMissingNote");
@@ -1625,6 +1751,7 @@ function render(DATA, GOALS) {
 
     document.getElementById("detailMissingNote").hidden = true;
     document.getElementById("detailMapWrap").hidden = false;
+    document.getElementById("detailStreamsWrap").hidden = false;
 
     try {
       let detail = detailCache.get(id);
@@ -1637,7 +1764,7 @@ function render(DATA, GOALS) {
       renderActivityMap(detail.polyline);
       renderStreams(detail.streams || []);
       renderHrZones(detail.hrZones || []);
-      renderSplits(detail.splits || []);
+      renderSplits(detail.splits || [], detail.hrZones || []);
     } catch {
       document.getElementById("detailMapWrap").hidden = true;
       document.getElementById("detailZonesWrap").hidden = true;
