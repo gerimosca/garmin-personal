@@ -25,6 +25,12 @@ interface LapDTO {
   averageHR?: number;
   maxHR?: number;
   averageRunCadence?: number;
+  averagePower?: number;
+  groundContactTime?: number;
+  verticalOscillation?: number;
+  verticalRatio?: number;
+  strideLength?: number; // cm
+  avgGradeAdjustedSpeed?: number; // m/s
   startLatitude?: number;
   startLongitude?: number;
 }
@@ -67,6 +73,11 @@ function extractStreams(details: ActivityDetailsResponse) {
       cadence: get(r.metrics, "directDoubleCadence"), // steps/min, both feet (matches Garmin's own "avg cadence")
       elevation: get(r.metrics, "directCorrectedElevation") ?? get(r.metrics, "directElevation"),
       pace: pace != null ? Math.round(pace * 100) / 100 : null,
+      // Newer devices only (Forerunner 265+); absent keys come back null.
+      power: get(r.metrics, "directPower"),
+      gct: get(r.metrics, "directGroundContactTime"),
+      vo: get(r.metrics, "directVerticalOscillation"),
+      vr: get(r.metrics, "directVerticalRatio"),
     };
   });
 
@@ -126,6 +137,13 @@ export async function enrichActivityDetails(limit = 5): Promise<{ enriched: numb
         avgCadence: l.averageRunCadence != null ? Math.round(l.averageRunCadence) : null, // already full (both-feet) cadence, same convention as the activity summary
         elevationGain: l.elevationGain ?? null,
         elevationLoss: l.elevationLoss ?? null,
+        // Per-lap power / running dynamics (Forerunner 265+, dynamics need a strap or pod).
+        avgPower: l.averagePower ?? null,
+        gctMs: l.groundContactTime ?? null,
+        verticalOscCm: l.verticalOscillation ?? null,
+        verticalRatio: l.verticalRatio ?? null,
+        strideM: l.strideLength != null ? Math.round(l.strideLength) / 100 : null,
+        gapPaceMinPerKm: l.avgGradeAdjustedSpeed ? Math.round((1000 / (l.avgGradeAdjustedSpeed * 60)) * 100) / 100 : null,
       }));
 
       const zones = (Array.isArray(hrZones) ? hrZones : []).map((z) => ({

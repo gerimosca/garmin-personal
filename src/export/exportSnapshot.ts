@@ -148,10 +148,46 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
       `SELECT id, start_time, type, name, duration_s, distance_m, calories, avg_hr, min_hr, max_hr, tss,
               start_lat, start_lon, location_name, elevation_gain_m, elevation_loss_m,
               avg_cadence, max_cadence, avg_stride_m, steps, vo2max, aerobic_effect,
-              anaerobic_effect, training_effect_label, device_id
+              anaerobic_effect, training_effect_label, device_id, avg_power, raw_json
        FROM activities ORDER BY start_time DESC`,
     )
-    .all() as unknown as ActivityRow[];
+    .all() as unknown as (ActivityRow & { avg_power: number | null; raw_json: string })[];
+
+  // Running power and running dynamics only exist on newer devices
+  // (Forerunner 265: wrist power natively; ground contact time / vertical
+  // oscillation / vertical ratio / GCT balance only with a chest strap or
+  // Running Dynamics Pod). They're read straight from Garmin's activity
+  // summary in raw_json — with a few candidate key names, since Garmin's
+  // undocumented API has used slightly different spellings over time. A
+  // missing key stays null and the efficiency module simply skips it.
+  const pick = (raw: Record<string, unknown>, ...keys: string[]): number | null => {
+    for (const k of keys) {
+      const v = raw[k];
+      if (typeof v === "number" && Number.isFinite(v) && v !== 0) return v;
+    }
+    return null;
+  };
+  const extra = (a: { raw_json: string; avg_power: number | null }) => {
+    let raw: Record<string, unknown> = {};
+    try {
+      raw = JSON.parse(a.raw_json);
+    } catch {
+      /* keep empty */
+    }
+    const gapSpeed = pick(raw, "avgGradeAdjustedSpeed", "averageGradeAdjustedSpeed"); // m/s
+    return {
+      avgPower: a.avg_power ?? pick(raw, "avgPower", "averagePower"),
+      normPower: pick(raw, "normPower", "normalizedPower"),
+      gctMs: pick(raw, "avgGroundContactTime", "groundContactTime"),
+      gctBalanceLeft: pick(raw, "avgGroundContactBalanceLeft", "avgGroundContactBalance", "groundContactBalanceLeft"),
+      verticalOscCm: pick(raw, "avgVerticalOscillation", "verticalOscillation"),
+      verticalRatio: pick(raw, "avgVerticalRatio", "verticalRatio"),
+      gapPaceMinPerKm: gapSpeed ? 1000 / (gapSpeed * 60) : null,
+      avgRespiration: pick(raw, "avgRespirationRate", "averageRespirationRate"),
+      staminaEnd: pick(raw, "endPotentialStamina", "endingPotentialStamina"),
+      lactateThresholdHr: pick(raw, "lactateThresholdBpm"),
+    };
+  };
 
   const round = (v: number | null, decimals = 1) =>
     v == null ? null : Math.round(v * 10 ** decimals) / 10 ** decimals;
@@ -193,6 +229,20 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
       aerobicEffect: round(a.aerobic_effect, 2),
       anaerobicEffect: round(a.anaerobic_effect, 2),
       trainingEffectLabel: a.training_effect_label,
+      ...(() => {
+        const x = extra(a);
+        return {
+          avgPower: round(x.avgPower),
+          normPower: round(x.normPower),
+          gctMs: round(x.gctMs),
+          gctBalanceLeft: round(x.gctBalanceLeft, 1),
+          verticalOscCm: round(x.verticalOscCm, 1),
+          verticalRatio: round(x.verticalRatio, 1),
+          gapPaceMinPerKm: round(x.gapPaceMinPerKm, 2),
+          avgRespiration: round(x.avgRespiration, 1),
+          staminaEnd: round(x.staminaEnd),
+        };
+      })(),
       hasDetail: existsSync(join(DETAILS_DIR, `${a.id}.json`)),
     };
   });
