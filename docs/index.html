@@ -403,22 +403,40 @@
   header.top .sync-token input { background: rgba(0,0,0,.2); border-color: rgba(255,255,255,.3); color: #fff; }
   header.top .sync-token .hint { color: rgba(255,255,255,.7); }
 
-  /* Section nav */
-  .secnav {
-    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; display: flex; gap: 6px; overflow-x: auto;
-    padding: 7px; border-radius: 14px; scrollbar-width: none;
-    background: var(--surface);
-    border: 1px solid var(--border); box-shadow: var(--shadow);
+  /* Tab bar: sticky pills on top (desktop), app-style bar at the bottom (phone) */
+  .tabbar {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
   }
-  .secnav::-webkit-scrollbar { display: none; }
-  .secnav a {
-    flex: none; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-    font-size: .8rem; font-weight: 600; color: var(--ink-muted); padding: 6px 12px; border-radius: 999px;
+  .tabbar button {
+    display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: .88rem; font-weight: 600; color: var(--ink-muted); padding: 9px 10px; border-radius: 10px;
     transition: background .15s, color .15s;
   }
-  .secnav a::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
-  .secnav a:hover { color: var(--ink); background: var(--surface-2); }
-  .secnav a.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 20%, var(--surface)); }
+  .tabbar .ti { font-size: 1rem; line-height: 1; color: var(--tone); }
+  .tabbar button:hover { color: var(--ink); background: var(--surface-2); }
+  .tabbar button.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 22%, var(--surface)); }
+  .tab-off { display: none !important; }
+
+  /* Folded deep-dive inside a card */
+  .more-block { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .more-block > summary {
+    cursor: pointer; list-style: none; padding: 11px 14px; font-weight: 600; font-size: .88rem; color: var(--tone, var(--accent));
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .more-block > summary::-webkit-details-marker { display: none; }
+  .more-block > summary::before { content: "▸ "; display: inline; }
+  .more-block[open] > summary::before { content: "▾ "; }
+  .more-block > summary span { font-weight: 400; font-size: .76rem; color: var(--ink-faint); }
+  .more-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 14px 16px; }
+
+  /* Tips: the top one shows, the rest fold */
+  .tips-more > summary { cursor: pointer; list-style: none; font-size: .8rem; font-weight: 600; color: var(--ink-muted); padding: 4px 2px; }
+  .tips-more > summary::-webkit-details-marker { display: none; }
+  .tips-more > summary::before { content: "▸ "; }
+  .tips-more[open] > summary::before { content: "▾ "; }
+  .tips-more[open] > summary { margin-bottom: 6px; }
+  .tips-more > div { display: flex; flex-direction: column; gap: 6px; }
 
   /* Tones */
   .tone-blue { --tone: var(--t-blue); } .tone-violet { --tone: var(--t-violet); } .tone-teal { --tone: var(--t-teal); }
@@ -594,7 +612,14 @@
   .eff-num { color: var(--tone, var(--ink)); }
 
   @media (max-width: 640px) {
-    body { padding-inline: 14px; padding-block: 14px 48px; }
+    body { padding-inline: 14px; padding-block: 14px calc(92px + env(safe-area-inset-bottom, 0px)); }
+    .tabbar {
+      position: fixed; top: auto; left: 0; right: 0; bottom: 0; border-radius: 18px 18px 0 0; border-bottom: 0;
+      padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 2px;
+      box-shadow: 0 -10px 30px -12px rgba(0,0,0,.45);
+    }
+    .tabbar button { flex-direction: column; gap: 3px; font-size: .7rem; padding: 7px 2px; }
+    .tabbar .ti { font-size: 1.15rem; }
     .page { gap: 16px; }
     header.top { padding: 18px 18px 16px; border-radius: 18px; }
     header.top h1 { font-size: 1.6rem; }
@@ -646,18 +671,11 @@
     </div>
   </header>
 
-  <nav class="secnav" id="secnav" aria-label="Secciones">
-    <a href="#sec-hoy" class="tone-blue">Hoy</a>
-    <a href="#sec-bienestar" class="tone-violet">Bienestar</a>
-    <a href="#improveCard" class="tone-teal">Progreso</a>
-    <a href="#sec-summary" class="tone-sky">Resumen</a>
-    <a href="#sec-goals" class="tone-pink">Objetivos</a>
-    <a href="#sec-records" class="tone-amber">Récords</a>
-    <a href="#sec-predict" class="tone-violet">Predicción</a>
-    <a href="#sec-history" class="tone-blue">Historial</a>
-    <a href="#sec-load" class="tone-coral">Carga</a>
-    <a href="#sec-evo" class="tone-teal">Evolución</a>
-    <a href="#sec-zones" class="tone-coral">Zonas</a>
+  <nav class="tabbar" id="tabbar" aria-label="Secciones">
+    <button type="button" data-tab="hoy" class="tone-blue"><span class="ti">☀</span><span class="tl">Hoy</span></button>
+    <button type="button" data-tab="progreso" class="tone-teal"><span class="ti">↗</span><span class="tl">Progreso</span></button>
+    <button type="button" data-tab="carreras" class="tone-sky"><span class="ti">▦</span><span class="tl">Carreras</span></button>
+    <button type="button" data-tab="analisis" class="tone-coral"><span class="ti">◈</span><span class="tl">Análisis</span></button>
   </nav>
 
   <section class="card today-card tone-blue" id="sec-hoy">
@@ -682,7 +700,7 @@
         <span class="t-sub" id="todaySuggestion" style="font-size:.92rem; color:var(--ink);"></span>
       </div>
     </div>
-    <div class="wellness-grid" id="todayWellnessGrid"></div>
+    <div class="wellness-grid" id="todayWellnessGrid" hidden></div>
   </section>
 
   <section class="card tone-violet" id="sec-bienestar">
@@ -693,60 +711,6 @@
     <div class="wellness-grid" id="wellnessGrid"></div>
     <div class="sleep-stages" id="sleepStages" hidden></div>
     <p class="caption" id="wellnessCaption"></p>
-  </section>
-
-  <section class="card tone-teal" id="improveCard">
-    <div class="card-head">
-      <h2 data-icon="↗">¿Estás mejorando como corredor?</h2>
-      <span class="hint">eficiencia, no volumen</span>
-    </div>
-
-    <h3 style="font-size:.95rem;">Running Efficiency Score</h3>
-    <div class="eff-head">
-      <div class="eff-score">
-        <span class="eff-num mono" id="effScoreNum">—</span>
-        <span class="eff-of">/100</span>
-      </div>
-      <div class="eff-meta">
-        <span id="effScoreLabel"></span>
-        <span class="t-sub" id="effScoreSub"></span>
-      </div>
-    </div>
-    <div class="evo-grid" id="effWindows"></div>
-    <div class="eff-chart" id="effChart"></div>
-    <p class="caption" id="effExplain"></p>
-    <h3 style="font-size:.9rem;">Qué mejoró, qué se mantiene y qué necesita atención</h3>
-    <div class="eff-vars" id="effVars"></div>
-    <p class="caption" id="effMissing"></p>
-
-    <h3 style="font-size:.95rem; margin-top:8px;">Ritmo vs frecuencia cardíaca</h3>
-    <p class="eff-insight" id="phInsight"></p>
-    <div class="range-pills" id="phModePills"></div>
-    <div class="eff-chart" id="phScatter"></div>
-    <div class="eff-legend" id="phLegend"></div>
-    <h3 style="font-size:.9rem;">Ritmo a frecuencia cardíaca fija, en el tiempo</h3>
-    <div class="eff-chart" id="phTrend"></div>
-    <p class="caption" id="phTrendNote"></p>
-    <h3 style="font-size:.9rem;">Entrenamientos de intensidad similar</h3>
-    <div class="eff-table-wrap"><table class="eff-table" id="phBands"></table></div>
-    <p class="caption" id="phBandsNote"></p>
-
-    <details class="eff-doc">
-      <summary>Cómo se calcula (y qué es medido vs calculado)</summary>
-      <p><b>No es una métrica oficial de Garmin.</b> Es un indicador propio de esta app, calculado solo contra tu propio historial.</p>
-      <p><b>Datos medidos</b> (vienen del reloj, tal como los registra Garmin Connect): ritmo, frecuencia cardíaca, cadencia, longitud de zancada, potencia de carrera, tiempo de contacto con el suelo, oscilación vertical, ratio vertical, desnivel. El <b>ritmo ajustado a pendiente (GAP)</b> lo calcula Garmin; cuando existe se usa en lugar del ritmo crudo.</p>
-      <p><b>Indicadores calculados</b> (por esta app):</p>
-      <ul>
-        <li><b>Ritmo vs FC</b> (35%): qué tan rápido corriste comparado con lo que suele darte esa misma FC, según una recta ritmo↔FC ajustada a tus carreras anteriores.</li>
-        <li><b>Ritmo vs potencia</b> (20%): igual, pero velocidad a igual potencia.</li>
-        <li><b>Recorrido comparable</b> (15%): mismo lugar y distancia parecida (±20%) — velocidad por latido (o ritmo, si no hay FC) contra la mediana de tus veces anteriores ahí.</li>
-        <li><b>Cadencia</b> (8%) y <b>tiempo de contacto</b> (8%): a igual ritmo, más cadencia y menos contacto suelen indicar una zancada más económica.</li>
-        <li><b>Oscilación vertical</b> (5%) y <b>ratio vertical</b> (5%): a igual ritmo, menos rebote es mejor.</li>
-        <li><b>Longitud de zancada</b> (4%): a igual FC, más metros por paso es mejor.</li>
-      </ul>
-      <p>Cada componente compara la carrera con las hasta 60 anteriores (últimos 2 años) y se convierte a 0–100, donde <b>50 = tu nivel habitual</b>. El puntaje es el promedio ponderado <b>solo de los componentes que tu reloj registró en esa carrera</b>: si una métrica no existe, su peso se reparte entre las demás, así que no te penaliza. Se excluyen carreras de menos de 2 km o 10 min y, salvo que haya GAP, las de mucho desnivel (&gt;10 m/km) para lo que depende del ritmo.</p>
-      <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con FC y potencia, bastante más.</p>
-    </details>
   </section>
 
   <section class="card tone-sky" id="sec-summary">
@@ -783,6 +747,65 @@
     </div>
     <div class="pr-grid" id="prGrid"></div>
     <div class="badges-grid" id="badgesGrid"></div>
+  </section>
+
+  <section class="card tone-teal" id="improveCard">
+    <div class="card-head">
+      <h2 data-icon="↗">¿Estás mejorando como corredor?</h2>
+      <span class="hint">eficiencia, no volumen</span>
+    </div>
+
+    <h3 style="font-size:.95rem;">Running Efficiency Score</h3>
+    <div class="eff-head">
+      <div class="eff-score">
+        <span class="eff-num mono" id="effScoreNum">—</span>
+        <span class="eff-of">/100</span>
+      </div>
+      <div class="eff-meta">
+        <span id="effScoreLabel"></span>
+        <span class="t-sub" id="effScoreSub"></span>
+      </div>
+    </div>
+    <div class="evo-grid" id="effWindows"></div>
+    <div class="eff-chart" id="effChart"></div>
+    <p class="caption" id="effExplain"></p>
+    <h3 style="font-size:.9rem;">Qué mejoró, qué se mantiene y qué necesita atención</h3>
+    <div class="eff-vars" id="effVars"></div>
+
+    <h3 style="font-size:.95rem; margin-top:8px;">Ritmo vs frecuencia cardíaca</h3>
+    <p class="eff-insight" id="phInsight"></p>
+    <details class="more-block">
+    <summary>Ver análisis detallado <span>gráficos, ritmo a FC fija y tabla por intensidad</span></summary>
+    <div class="more-body">
+    <div class="range-pills" id="phModePills"></div>
+    <div class="eff-chart" id="phScatter"></div>
+    <div class="eff-legend" id="phLegend"></div>
+    <h3 style="font-size:.9rem;">Ritmo a frecuencia cardíaca fija, en el tiempo</h3>
+    <div class="eff-chart" id="phTrend"></div>
+    <p class="caption" id="phTrendNote"></p>
+    <h3 style="font-size:.9rem;">Entrenamientos de intensidad similar</h3>
+    <div class="eff-table-wrap"><table class="eff-table" id="phBands"></table></div>
+    <p class="caption" id="phBandsNote"></p>
+    <p class="caption" id="effMissing"></p>
+    </div>
+    </details>
+
+    <details class="eff-doc">
+      <summary>Cómo se calcula (y qué es medido vs calculado)</summary>
+      <p><b>No es una métrica oficial de Garmin.</b> Es un indicador propio de esta app, calculado solo contra tu propio historial.</p>
+      <p><b>Datos medidos</b> (vienen del reloj, tal como los registra Garmin Connect): ritmo, frecuencia cardíaca, cadencia, longitud de zancada, potencia de carrera, tiempo de contacto con el suelo, oscilación vertical, ratio vertical, desnivel. El <b>ritmo ajustado a pendiente (GAP)</b> lo calcula Garmin; cuando existe se usa en lugar del ritmo crudo.</p>
+      <p><b>Indicadores calculados</b> (por esta app):</p>
+      <ul>
+        <li><b>Ritmo vs FC</b> (35%): qué tan rápido corriste comparado con lo que suele darte esa misma FC, según una recta ritmo↔FC ajustada a tus carreras anteriores.</li>
+        <li><b>Ritmo vs potencia</b> (20%): igual, pero velocidad a igual potencia.</li>
+        <li><b>Recorrido comparable</b> (15%): mismo lugar y distancia parecida (±20%) — velocidad por latido (o ritmo, si no hay FC) contra la mediana de tus veces anteriores ahí.</li>
+        <li><b>Cadencia</b> (8%) y <b>tiempo de contacto</b> (8%): a igual ritmo, más cadencia y menos contacto suelen indicar una zancada más económica.</li>
+        <li><b>Oscilación vertical</b> (5%) y <b>ratio vertical</b> (5%): a igual ritmo, menos rebote es mejor.</li>
+        <li><b>Longitud de zancada</b> (4%): a igual FC, más metros por paso es mejor.</li>
+      </ul>
+      <p>Cada componente compara la carrera con las hasta 60 anteriores (últimos 2 años) y se convierte a 0–100, donde <b>50 = tu nivel habitual</b>. El puntaje es el promedio ponderado <b>solo de los componentes que tu reloj registró en esa carrera</b>: si una métrica no existe, su peso se reparte entre las demás, así que no te penaliza. Se excluyen carreras de menos de 2 km o 10 min y, salvo que haya GAP, las de mucho desnivel (&gt;10 m/km) para lo que depende del ritmo.</p>
+      <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con FC y potencia, bastante más.</p>
+    </details>
   </section>
 
   <section class="card predict-section tone-violet" id="sec-predict">
@@ -2819,8 +2842,10 @@ function render(DATA, GOALS) {
     const order = { watch: 0, improve: 1, good: 2 };
     const list = items.filter(Boolean).sort((a, b) => order[a[0]] - order[b[0]]).slice(0, opts.max || 4);
     box.hidden = !list.length;
-    box.innerHTML = `<div class="tips-h">Para mejorar y tener en cuenta</div>` +
-      list.map(([k, txt]) => `<div class="tip ${k}"><span class="tag">${TIP_LABEL[k]}</span><span>${txt}</span></div>`).join("");
+    const tipHtml = ([k, txt]) => `<div class="tip ${k}"><span class="tag">${TIP_LABEL[k]}</span><span>${txt}</span></div>`;
+    const rest = list.slice(1);
+    box.innerHTML = `<div class="tips-h">Para mejorar y tener en cuenta</div>` + (list[0] ? tipHtml(list[0]) : "") +
+      (rest.length ? `<details class="tips-more"><summary>Ver ${rest.length === 1 ? "1 consejo más" : rest.length + " consejos más"}</summary><div>${rest.map(tipHtml).join("")}</div></details>` : "");
   }
   const tipSafe = (id, fn, opts) => { try { renderTips(document.getElementById(id), fn(), opts); } catch (e) { console.warn("tips " + id, e); } };
   const kmTxt = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(1).replace(".0", "")) + " km";
@@ -3089,23 +3114,27 @@ function render(DATA, GOALS) {
   });
 })();
 
-// ---------- Section nav: highlight the section in view ----------
+// ---------- Tabs: one topic on screen at a time ----------
 (function () {
-  const nav = document.getElementById("secnav");
-  if (!nav || !("IntersectionObserver" in window)) return;
-  const links = [...nav.querySelectorAll("a")];
-  const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
-  const visible = new Map();
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null);
-    let best = null, bestTop = Infinity;
-    for (const [id, top] of visible) if (top != null && Math.abs(top) < bestTop) { best = id; bestTop = Math.abs(top); }
-    if (!best) return;
-    const on = byId.get(best);
-    links.forEach((a) => a.classList.toggle("on", a === on));
-    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2, behavior: "smooth" });
-  }, { rootMargin: "-80px 0px -55% 0px" });
-  for (const id of byId.keys()) { const el = document.getElementById(id); if (el) io.observe(el); }
+  const TABS = {
+    hoy: ["sec-hoy", "sec-bienestar"],
+    progreso: ["sec-summary", "sec-goals", "sec-records", "improveCard", "sec-predict"],
+    carreras: ["sec-history", "activityDetailCard"],
+    analisis: ["sec-load", "sec-evo", "sec-zones"],
+  };
+  const bar = document.getElementById("tabbar");
+  if (!bar) return;
+  const btns = [...bar.querySelectorAll("button")];
+  const show = (tab, scroll) => {
+    if (!TABS[tab]) tab = "hoy";
+    for (const [t, ids] of Object.entries(TABS))
+      for (const id of ids) { const el = document.getElementById(id); if (el) el.classList.toggle("tab-off", t !== tab); }
+    btns.forEach((b) => { b.classList.toggle("on", b.dataset.tab === tab); b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"); });
+    try { history.replaceState(null, "", tab === "hoy" ? location.pathname + location.search : "#" + tab); } catch (e) {}
+    if (scroll) window.scrollTo(0, 0);
+  };
+  btns.forEach((b) => b.addEventListener("click", () => show(b.dataset.tab, true)));
+  show(location.hash.slice(1), false);
 })();
 
 // ---------- "Sincronizar ahora" ----------
