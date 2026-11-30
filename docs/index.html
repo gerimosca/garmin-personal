@@ -1740,8 +1740,27 @@ function render(DATA, GOALS) {
   // ---------- Wellness ----------
   const w = DATA.wellness.today;
   document.getElementById("wellnessHint").textContent = w ? "hoy, " + fmtDate(w.date) : "sin datos de hoy";
+  // Garmin's own sleep-score bands: 90+ excelente, 80–89 bueno, 60–79 regular, <60 malo.
+  const sleepLabel = (s) => s == null ? "" : s >= 90 ? "excelente" : s >= 80 ? "bueno" : s >= 60 ? "regular" : "malo";
+  const sleepSemaphore = (s) => s == null ? null : s >= 80 ? "good" : s >= 60 ? "warning" : "critical";
+  const fmtHm = (sec) => sec == null ? "—" : `${Math.floor(sec / 3600)}h ${String(Math.round((sec % 3600) / 60)).padStart(2, "0")}m`;
+  const fmtMin = (sec) => sec == null ? "—" : Math.round(sec / 60) + " min";
+  const hasSleep = w && w.sleep_duration_s != null;
   if (w) {
+    const sleepTiles = hasSleep ? [
+      { label: "Sueño anoche", value: fmtHm(w.sleep_duration_s) },
+      {
+        label: "Puntaje de sueño",
+        value: w.sleep_score != null ? `${w.sleep_score} <small style="font-weight:400;font-size:.75rem;color:var(--ink-muted)">${sleepLabel(w.sleep_score)}</small>${semaphoreDot(sleepSemaphore(w.sleep_score))}` : "—",
+      },
+      { label: "Profundo", value: fmtMin(w.sleep_deep_s) },
+      { label: "REM", value: fmtMin(w.sleep_rem_s) },
+      { label: "Ligero", value: fmtMin(w.sleep_light_s) },
+      { label: "Despierto", value: fmtMin(w.sleep_awake_s) },
+      { label: "HRV nocturna", value: w.hrv_last_night_avg != null ? w.hrv_last_night_avg + " ms" : "—" },
+    ] : [];
     const tiles = [
+      ...sleepTiles,
       { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " bpm" : "—" },
       { label: "Estrés", value: w.stress_avg != null ? `${w.stress_avg}${semaphoreDot(stressSemaphore(w.stress_avg))}` : "—" },
       {
@@ -1753,9 +1772,12 @@ function render(DATA, GOALS) {
     ];
     document.getElementById("wellnessGrid").innerHTML = tiles.map(x => `<div class="w-tile"><div class="label">${x.label}</div><div class="value">${x.value}</div></div>`).join("");
   }
-  document.getElementById("wellnessCaption").textContent = DATA.wellness.hasMeaningfulHistory
-    ? "Tendencia calculada sobre tu historial reciente."
-    : "Solo hay señal de bienestar de hoy — el reloj no viene registrando sueño, HRV ni SpO2 el resto de los días.";
+  const hrvPending = hasSleep && (!w.hrv_status || w.hrv_status === "NONE");
+  document.getElementById("wellnessCaption").textContent = !hasSleep
+    ? "Garmin todavía no tiene el sueño de anoche — sincronizá el reloj con la app de Garmin Connect y después tocá “Sincronizar ahora”."
+    : hrvPending
+      ? "Sueño de anoche y datos de hoy. Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de HRV."
+      : "Sueño de anoche y datos de hoy.";
 }
 
 // ---------- "Sincronizar ahora" ----------

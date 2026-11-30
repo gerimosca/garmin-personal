@@ -156,15 +156,19 @@ export function buildSnapshot() {
     };
   });
 
-  // Wellness: in practice this account only has same-day intraday data (watch
-  // isn't worn for daily/overnight tracking), so we surface "today" as a
-  // snapshot rather than faking a historical trend with mostly-null rows.
+  // Wellness: "today" as a snapshot. Garmin files last night's sleep (and
+  // overnight HRV) under the date you woke up, so today's row carries it.
+  // The watch was only worn overnight from late Nov 2026 on, so there is no
+  // real trend yet — just today's numbers.
   const wellnessToday = db
     .prepare(
-      `SELECT date, steps, resting_hr, stress_avg, body_battery_high, body_battery_low, respiration_avg
+      `SELECT date, steps, resting_hr, stress_avg, body_battery_high, body_battery_low, respiration_avg,
+              sleep_score, sleep_duration_s, sleep_deep_s, sleep_light_s, sleep_rem_s, sleep_awake_s,
+              hrv_last_night_avg, hrv_status
        FROM daily_wellness WHERE date = ?`,
     )
     .get(today) as Record<string, unknown> | undefined;
+
 
   const wellnessDaysWithData = db
     .prepare(
@@ -187,7 +191,6 @@ export function buildSnapshot() {
     wellness: {
       today: wellnessToday ?? null,
       hasMeaningfulHistory: wellnessDaysWithData.n > 5,
-      daysWithAnyWellnessSignal: wellnessDaysWithData.n,
-    },
+      daysWithAnyWellnessSignal: wellnessDaysWithData.n,    },
   };
 }
