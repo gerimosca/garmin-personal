@@ -69,6 +69,8 @@ jobs:
           npx tsx src/cli.ts export-pages
 
       - name: Commit updated snapshot (only if something real changed)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           git config user.name "garmin-sync-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -88,7 +90,11 @@ jobs:
           git add docs/data/details/
           NEW_DETAIL_FILES=$(git diff --cached --name-only -- docs/data/details/ | wc -l)
 
-          if [ "$OLD" = "$NEW" ] && [ "$NEW_DETAIL_FILES" -eq 0 ]; then
+          # A manual run (Actions tab, or the PWA's "Sincronizar ahora"
+          # button) always commits: whoever pressed it wants to see the
+          # current body battery / stress / steps right now, which are
+          # exactly the fields the hourly rule above ignores.
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] && [ "$OLD" = "$NEW" ] && [ "$NEW_DETAIL_FILES" -eq 0 ]; then
             echo "No meaningful change (only the sync timestamp moved) — skipping commit."
           else
             git add docs/data/snapshot.json

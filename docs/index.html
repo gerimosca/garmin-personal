@@ -89,6 +89,14 @@
   header.top h1 { font-size: 1.9rem; }
   header.top .sub { color: var(--ink-muted); font-size: .92rem; }
   header.top .sub .mono { color: var(--ink-faint); }
+  .sync-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
+  .sync-btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--accent); border-radius: 8px; padding: 7px 14px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .sync-btn:disabled { color: var(--ink-faint); cursor: default; }
+  .sync-status { font-size: .8rem; color: var(--ink-muted); }
+  .sync-status.err { color: var(--critical); }
+  .sync-token { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .sync-token input { flex: 1 1 220px; min-width: 0; background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 7px 10px; font-family: var(--font-mono); font-size: .8rem; }
+  .sync-token .hint { width: 100%; font-size: .75rem; color: var(--ink-faint); }
 
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); }
@@ -297,6 +305,15 @@
     <div class="eyebrow">Bitácora personal</div>
     <h1 id="athleteName">Gerardo Mosca</h1>
     <div class="sub">Sincronizado desde Garmin Connect · <span class="mono" id="generatedAt"></span></div>
+    <div class="sync-row">
+      <button type="button" class="sync-btn" id="syncBtn">↻ Sincronizar ahora</button>
+      <span class="sync-status" id="syncStatus"></span>
+      <form class="sync-token" id="syncTokenForm" hidden>
+        <input type="password" id="syncTokenInput" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+        <button type="submit" class="sync-btn">Guardar</button>
+        <span class="hint">Token fine-grained de GitHub, solo para este repo, con permiso Actions: Read and write. Se guarda únicamente en este navegador.</span>
+      </form>
+    </div>
   </header>
 
   <section class="card today-card">
@@ -1740,6 +1757,100 @@ function render(DATA, GOALS) {
     ? "Tendencia calculada sobre tu historial reciente."
     : "Solo hay señal de bienestar de hoy — el reloj no viene registrando sueño, HRV ni SpO2 el resto de los días.";
 }
+
+// ---------- "Sincronizar ahora" ----------
+// Triggers the sync workflow via workflow_dispatch (manual runs always
+// commit, see sync.yml), waits for it to finish, waits for GitHub Pages to
+// serve the new snapshot, then reloads. The token lives only in this
+// browser's localStorage — never in the repo, which is public.
+const SYNC_REPO = "gerimosca/garmin-personal";
+const SYNC_TOKEN_KEY = "garminSyncToken";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function getSyncToken() { try { return localStorage.getItem(SYNC_TOKEN_KEY); } catch { return null; } }
+function setSyncToken(v) { try { v ? localStorage.setItem(SYNC_TOKEN_KEY, v) : localStorage.removeItem(SYNC_TOKEN_KEY); } catch {} }
+
+function setSyncStatus(msg, isErr = false) {
+  const el = document.getElementById("syncStatus");
+  el.textContent = msg;
+  el.classList.toggle("err", isErr);
+}
+
+async function gh(path, token, opts = {}) {
+  return fetch(`https://api.github.com/repos/${SYNC_REPO}${path}`, {
+    ...opts,
+    cache: "no-store",
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, ...(opts.headers || {}) },
+  });
+}
+
+async function currentGeneratedAt() {
+  try {
+    const r = await fetch("./data/snapshot.json", { cache: "no-store" });
+    return r.ok ? (await r.json()).generatedAt : null;
+  } catch { return null; }
+}
+
+async function runSync() {
+  const token = getSyncToken();
+  if (!token) { document.getElementById("syncTokenForm").hidden = false; return; }
+  const btn = document.getElementById("syncBtn");
+  btn.disabled = true;
+  try {
+    const before = await currentGeneratedAt();
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    setSyncStatus("Iniciando sync…");
+    const d = await gh("/actions/workflows/sync.yml/dispatches", token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "master" }),
+    });
+    if (d.status === 401 || d.status === 403 || d.status === 404) {
+      setSyncToken(null);
+      document.getElementById("syncTokenForm").hidden = false;
+      throw new Error("El token no es válido o no tiene permiso. Pegá uno nuevo.");
+    }
+    if (!d.ok) throw new Error(`GitHub respondió ${d.status}`);
+
+    // Find the run we just dispatched and wait for it to complete.
+    const deadline = Date.now() + 6 * 60_000;
+    let run = null;
+    while (Date.now() < deadline) {
+      await sleep(5000);
+      const r = await gh(`/actions/workflows/sync.yml/runs?event=workflow_dispatch&per_page=1&created=${encodeURIComponent(">=" + startedAt)}`, token);
+      if (r.ok) run = (await r.json()).workflow_runs?.[0] || null;
+      if (!run) { setSyncStatus("Esperando a GitHub…"); continue; }
+      if (run.status === "completed") break;
+      setSyncStatus("Descargando datos de Garmin…");
+    }
+    if (!run || run.status !== "completed") throw new Error("El sync está tardando más de lo normal. Probá recargar en unos minutos.");
+    if (run.conclusion !== "success") throw new Error("El sync falló en GitHub Actions (mirá la pestaña Actions).");
+
+    // Wait for GitHub Pages to publish the new snapshot.
+    setSyncStatus("Publicando…");
+    while (Date.now() < deadline) {
+      const now = await currentGeneratedAt();
+      if (now && now !== before) { setSyncStatus("Listo, recargando…"); location.reload(); return; }
+      await sleep(5000);
+    }
+    throw new Error("El sync terminó pero Pages todavía no publicó. Recargá en un minuto.");
+  } catch (err) {
+    setSyncStatus(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("syncBtn").addEventListener("click", runSync);
+document.getElementById("syncTokenForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = document.getElementById("syncTokenInput").value.trim();
+  if (!v) return;
+  setSyncToken(v);
+  document.getElementById("syncTokenInput").value = "";
+  document.getElementById("syncTokenForm").hidden = true;
+  runSync();
+});
 
 main();
 </script>
