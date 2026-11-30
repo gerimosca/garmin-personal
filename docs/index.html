@@ -393,7 +393,7 @@
   .secnav {
     position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; display: flex; gap: 6px; overflow-x: auto;
     padding: 7px; border-radius: 14px; scrollbar-width: none;
-    background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    background: var(--surface);
     border: 1px solid var(--border); box-shadow: var(--shadow);
   }
   .secnav::-webkit-scrollbar { display: none; }
@@ -902,6 +902,23 @@
 
 <div class="tooltip" id="tooltip"></div>
 
+<script>
+// Safety net: if anything in the main script fails (including a syntax error
+// on an older browser), show the error on screen instead of a blank page.
+(function () {
+  function showFatal(msg) {
+    var el = document.getElementById("errorMsg");
+    if (!el) return;
+    el.hidden = false;
+    el.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#B3261E;color:#fff;border-radius:12px;padding:14px 16px;text-align:left;font:14px/1.4 system-ui,sans-serif;";
+    el.textContent = "La app falló al cargar: " + msg + " — " + navigator.userAgent;
+    var l = document.getElementById("loadingMsg");
+    if (l) l.hidden = true;
+  }
+  window.addEventListener("error", function (e) { showFatal((e && e.message) || "error desconocido"); });
+  window.addEventListener("unhandledrejection", function (e) { showFatal((e && e.reason && e.reason.message) || String(e && e.reason)); });
+})();
+</script>
 <script>
 async function main() {
   let data, goals;
@@ -2387,7 +2404,7 @@ function render(DATA, GOALS) {
     const fmtD = (t) => fmtEs.format(new Date(t));
 
     // --- Headline score ---
-    const last = scored.at(-1);
+    const last = scored[scored.length - 1];
     if (!last) {
       $("effScoreSub").textContent = "Todavía no hay suficientes carreras comparables (hacen falta al menos 6 previas con el mismo dato).";
     } else {
@@ -2586,8 +2603,8 @@ function render(DATA, GOALS) {
         tip: (i) => `<b>${new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(new Date(trend[i].t))}</b><br>${sPace(trend[i].p)}/km a ${refHr} ppm<br>${trend[i].n} carreras en la ventana de 120 días`,
       });
       const histMed = median(trend.slice(0, -1).map((x) => x.p));
-      const d = (histMed - trend.at(-1).p) * 60;
-      $("phTrendNote").textContent = `Ritmo estimado a ${refHr} ppm (tu FC media típica), ajustando una recta ritmo↔FC a las carreras de los 120 días previos a cada mes. Más arriba = más rápido a igual esfuerzo. Último valor (${new Intl.DateTimeFormat("es-AR", { month: "short", year: "numeric" }).format(new Date(trend.at(-1).t))}): ${sPace(trend.at(-1).p)}/km, ${Math.abs(d) < 4 ? "en línea con" : `${Math.abs(d).toFixed(0)} s/km ${d >= 0 ? "más rápido que" : "más lento que"}`} tu mediana histórica (${sPace(histMed)}/km) a la misma FC.`;
+      const d = (histMed - trend[trend.length - 1].p) * 60;
+      $("phTrendNote").textContent = `Ritmo estimado a ${refHr} ppm (tu FC media típica), ajustando una recta ritmo↔FC a las carreras de los 120 días previos a cada mes. Más arriba = más rápido a igual esfuerzo. Último valor (${new Intl.DateTimeFormat("es-AR", { month: "short", year: "numeric" }).format(new Date(trend[trend.length - 1].t))}): ${sPace(trend[trend.length - 1].p)}/km, ${Math.abs(d) < 4 ? "en línea con" : `${Math.abs(d).toFixed(0)} s/km ${d >= 0 ? "más rápido que" : "más lento que"}`} tu mediana histórica (${sPace(histMed)}/km) a la misma FC.`;
     } else {
       $("phTrend").innerHTML = "";
       $("phTrendNote").textContent = "Todavía no hay suficientes meses con carreras con FC para trazar la evolución.";
