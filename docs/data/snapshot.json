@@ -1,18 +1,18 @@
 {
-  "generatedAt": "2026-11-30T15:42:13.636Z",
+  "generatedAt": "2026-11-30T16:52:28.780Z",
   "totals": {
-    "activityCount": 96,
-    "totalDistanceKm": 580.1,
+    "activityCount": 97,
+    "totalDistanceKm": 585.2,
     "firstActivityDate": "2022-02-05",
-    "lastActivityDate": "2026-11-26",
-    "daysSinceLastActivity": 4
+    "lastActivityDate": "2026-11-30",
+    "daysSinceLastActivity": 0
   },
   "trainingLoad": {
     "current": {
       "date": "2026-11-30",
-      "dailyTss": 0,
-      "ctl": 0.01433527300906164,
-      "atl": 2.0471046529635094e-14,
+      "dailyTss": 162.60205078125,
+      "ctl": 3.885812672562633,
+      "atl": 23.22886439732145,
       "tsb": 0.01468491381413682
     },
     "history": [
@@ -2818,14 +2818,65 @@
       },
       {
         "date": "2026-11-30",
-        "dailyTss": 0,
-        "ctl": 0.01433527300906164,
-        "atl": 2.0471046529635094e-14,
+        "dailyTss": 162.60205078125,
+        "ctl": 3.885812672562633,
+        "atl": 23.22886439732145,
         "tsb": 0.01468491381413682
       }
     ]
   },
   "activities": [
+    {
+      "id": 25246769361,
+      "date": "2026-11-30 16:49:08",
+      "year": "2026",
+      "month": "11",
+      "day": "30",
+      "type": "running",
+      "name": "Terrassa - Suave 5km",
+      "distanceKm": 5.07,
+      "durationMin": 29.1,
+      "paceMinPerKm": 5.74,
+      "calories": 474,
+      "avgHr": 167,
+      "minHr": null,
+      "maxHr": 184,
+      "device": "Forerunner 265",
+      "tss": 162.6,
+      "lat": 41.56926775351167,
+      "lon": 2.0208160020411015,
+      "locationName": "Terrassa",
+      "locationKey": "name:terrassa",
+      "elevationGainM": 71,
+      "elevationLossM": 79,
+      "avgCadence": 162.6,
+      "maxCadence": 188,
+      "avgStrideM": 106.75,
+      "steps": 4754,
+      "vo2max": 47,
+      "aerobicEffect": 4.1,
+      "anaerobicEffect": 1.5,
+      "trainingEffectLabel": "VO2MAX",
+      "avgPower": 385,
+      "normPower": 393,
+      "gctMs": 273.1,
+      "gctBalanceLeft": null,
+      "verticalOscCm": 8.8,
+      "verticalRatio": 8.4,
+      "gapPaceMinPerKm": 5.66,
+      "avgRespiration": null,
+      "staminaEnd": null,
+      "hasDetail": true,
+      "weather": {
+        "tempC": 13.9,
+        "feelsC": 13.9,
+        "dewC": 7.8,
+        "humidity": 67,
+        "windKmh": 10,
+        "desc": "Mayormente nublado",
+        "station": "Sabadell"
+      }
+    },
     {
       "id": 25207530464,
       "date": "2026-11-26 17:11:08",
@@ -7382,7 +7433,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 30,
+        "feelsC": 33.9,
+        "dewC": 22.8,
+        "humidity": 66,
+        "windKmh": 18,
+        "desc": "Despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 9140409189,
@@ -7425,7 +7484,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 27.8,
+        "feelsC": 29.4,
+        "dewC": 18.9,
+        "humidity": 58,
+        "windKmh": 11,
+        "desc": "Despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 8990217973,
@@ -7468,7 +7535,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 25,
+        "feelsC": 25,
+        "dewC": 20,
+        "humidity": 74,
+        "windKmh": 24,
+        "desc": "Mayormente despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 8990216089,
@@ -7511,7 +7586,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 25,
+        "feelsC": 25,
+        "dewC": 17.8,
+        "humidity": 65,
+        "windKmh": 19,
+        "desc": "Despejado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 8657116491,
@@ -7554,7 +7637,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 17.2,
+        "feelsC": 17.2,
+        "dewC": 10,
+        "humidity": 63,
+        "windKmh": 13,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 8620637405,
@@ -7597,7 +7688,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 15,
+        "feelsC": 15,
+        "dewC": 7.2,
+        "humidity": 59,
+        "windKmh": 13,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 8466109581,
@@ -7640,7 +7739,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 12.8,
+        "feelsC": 12.8,
+        "dewC": 12.2,
+        "humidity": 94,
+        "windKmh": 32,
+        "desc": "Mayormente nublado",
+        "station": "Barcelona / Aeropuerto"
+      }
     },
     {
       "id": 8416055124,
@@ -8414,7 +8521,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 3.9,
+        "feelsC": 3.9,
+        "dewC": 0,
+        "humidity": 75,
+        "windKmh": 5,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 8247561927,
@@ -8457,7 +8572,15 @@
       "avgRespiration": null,
       "staminaEnd": null,
       "hasDetail": true,
-      "weather": null
+      "weather": {
+        "tempC": 12.2,
+        "feelsC": 12.2,
+        "dewC": 0,
+        "humidity": 44,
+        "windKmh": 13,
+        "desc": "Despejado",
+        "station": "Sabadell"
+      }
     },
     {
       "id": 10196476391,
