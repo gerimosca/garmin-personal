@@ -6,6 +6,7 @@ import { getAllTrends } from "./analytics/trends.js";
 import { getDb, closeDb } from "./db/db.js";
 import { inspectWorkout, pushRunningWorkout, listCalendarWorkouts } from "./workouts/push.js";
 import { addDays, toDateStr } from "./util/date.js";
+import { parseSteps, type StepSpec } from "./workouts/structured.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 
@@ -127,6 +128,12 @@ async function main() {
         if (days < -2 || days > 21) problems.push("date must be within the next 3 weeks");
       }
       if (description.length > 1000) problems.push("description too long");
+      // Optional step-by-step structure (JSON), validated field by field.
+      let steps: StepSpec[] | undefined;
+      const rawSteps = (process.env.WK_STEPS ?? "").trim();
+      if (rawSteps) {
+        try { steps = parseSteps(rawSteps); } catch (err) { problems.push((err as Error).message); }
+      }
       if (problems.length) {
         console.error("Invalid workout: " + problems.join("; "));
         process.exit(1);
@@ -141,8 +148,8 @@ async function main() {
       } catch (err) {
         console.warn("Could not check existing schedule, pushing anyway:", (err as Error).message);
       }
-      const res = await pushRunningWorkout({ name, distanceMeters, description, date });
-      console.log(`Scheduled "${name}" (${distanceMeters} m) on ${res.scheduledDate} — workout ${res.workoutId}.`);
+      const res = await pushRunningWorkout({ name, distanceMeters, description, date, steps });
+      console.log(`Scheduled "${name}" (${steps ? steps.length + " steps" : distanceMeters + " m"}) on ${res.scheduledDate} — workout ${res.workoutId}.`);
       break;
     }
 

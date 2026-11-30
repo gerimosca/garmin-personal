@@ -24,6 +24,11 @@ on:
         required: false
         type: string
         default: ""
+      steps:
+        description: "Optional step-by-step structure (JSON, see src/workouts/structured.ts)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read # never commits; only talks to Garmin
@@ -64,4 +69,5 @@ jobs:
           WK_DISTANCE_M: ${{ inputs.distance_m }}
           WK_DATE: ${{ inputs.date }}
           WK_DESC: ${{ inputs.description }}
+          WK_STEPS: ${{ inputs.steps }}
         run: npx tsx src/cli.ts push-workout

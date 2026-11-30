@@ -1,60 +1,37 @@
 import { getGarminClient, rawGet, rawPost, rawDelete, RAW_ENDPOINTS } from "../garmin/client.js";
 import { getDb } from "../db/db.js";
+import { toGarminSteps, type StepSpec } from "./structured.js";
 
 /**
- * Creates a simple distance-based running workout and schedules it on a
- * given date, so it syncs to the watch on its next Garmin Connect sync.
- *
- * Only plain distance-goal running workouts are generated here — the
- * `garmin-connect` library's addRunningWorkout() is a known-good, tested
- * path. Structured interval workouts (warmup/intervals/cooldown with HR or
- * pace targets) use undocumented step/zone/condition type IDs that differ
- * per account config; use `inspectWorkout()` below to read a workout you
- * built by hand in the Garmin Connect app/web and copy its exact step
- * structure before attempting to generate one of those programmatically.
+ * Builds a running workout for Garmin Connect. With `steps`, a step-by-step
+ * workout (warm-up, pace-targeted blocks, repeats, cool-down — see
+ * structured.ts); without, one distance step. Either way the instructions go
+ * in the step note too: the watch shows the step (and its note) during the
+ * run, while the workout description only lives in Garmin Connect.
  */
+export function buildRunningWorkout(opts: { name: string; distanceMeters: number; description?: string; steps?: StepSpec[] }) {
+  const note = (opts.description ?? "").replace(/\s*\(Plan Bitácora\)\s*$/, "").trim();
+  const workoutSteps = opts.steps?.length
+    ? toGarminSteps(opts.steps)
+    : toGarminSteps([{ kind: "run", end: { type: "distance", m: opts.distanceMeters }, note: note ? note.slice(0, 200) : undefined }]);
+  return {
+    workoutName: opts.name,
+    description: opts.description || opts.name,
+    sportType: { sportTypeId: 1, sportTypeKey: "running" },
+    workoutSegments: [{ segmentOrder: 1, sportType: { sportTypeId: 1, sportTypeKey: "running" }, workoutSteps }],
+  };
+}
+
+/** Creates the workout and schedules it on a date, so it syncs to the watch on its next Garmin Connect sync. */
 export async function pushRunningWorkout(opts: {
   name: string;
   distanceMeters: number;
   description?: string;
   date: string; // YYYY-MM-DD
+  steps?: StepSpec[];
 }): Promise<{ workoutId: string; scheduledDate: string }> {
   const gc = await getGarminClient();
-  // Same shape the library's addRunningWorkout() posts, plus the instructions
-  // as the step's note: the watch shows the step (and its note) during the
-  // run, while the workout description only lives in Garmin Connect.
-  const note = (opts.description ?? "").replace(/\s*\(Plan Bitácora\)\s*$/, "").trim();
-  const workout = {
-    workoutName: opts.name,
-    description: opts.description || opts.name,
-    sportType: { sportTypeId: 1, sportTypeKey: "running" },
-    workoutSegments: [
-      {
-        segmentOrder: 1,
-        sportType: { sportTypeId: 1, sportTypeKey: "running" },
-        workoutSteps: [
-          {
-            type: "ExecutableStepDTO",
-            stepId: null,
-            stepOrder: 1,
-            childStepId: null,
-            description: note ? note.slice(0, 200) : null,
-            stepType: { stepTypeId: 3, stepTypeKey: "interval" },
-            endCondition: { conditionTypeKey: "distance", conditionTypeId: 3 },
-            preferredEndConditionUnit: { unitKey: "kilometer" },
-            endConditionValue: Math.round(opts.distanceMeters),
-            endConditionCompare: null,
-            endConditionZone: null,
-            targetType: { workoutTargetTypeId: 1, workoutTargetTypeKey: "no.target" },
-            targetValueOne: null,
-            targetValueTwo: null,
-            zoneNumber: null,
-          },
-        ],
-      },
-    ],
-  };
-  const created = (await gc.addWorkout(workout as never)) as unknown as { workoutId: number | string };
+  const created = (await gc.addWorkout(buildRunningWorkout(opts) as never)) as unknown as { workoutId: number | string };
   const workoutId = String(created.workoutId);
 
   await rawPost(gc, RAW_ENDPOINTS.scheduleWorkout(workoutId), { date: opts.date });

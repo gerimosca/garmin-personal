@@ -514,6 +514,10 @@
   .wk-f textarea { resize: vertical; line-height: 1.4; }
   .wk-f input:focus, .wk-f textarea:focus { outline: 2px solid color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent); outline-offset: 1px; }
   .wk-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wk-check { display: flex; gap: 8px; align-items: flex-start; font-size: .8rem; color: var(--ink); cursor: pointer; }
+  .wk-check input { margin-top: 3px; accent-color: var(--tone, var(--accent)); }
+  .wk-check small { display: block; color: var(--ink-faint); font-size: .72rem; margin-top: 2px; }
+  .plan-body .plan-steps { font-size: .72rem; color: var(--ink-faint); margin-top: 4px; }
   .wk-cancel { background: none; border: 0; color: var(--ink-muted); font: inherit; font-size: .8rem; cursor: pointer; padding: 6px 8px; }
   .send-ok small { display: block; font-weight: 400; color: var(--ink-muted); white-space: normal; }
   @media (max-width: 640px) { .wk-f input, .wk-f textarea { font-size: 16px; } } /* iOS zooms into smaller inputs */
@@ -2298,6 +2302,29 @@ function render(DATA, GOALS) {
   const easyKm = half(Math.max(3, restKm - qualKm));
   const habit = easyPace || 6;
   const pc = (p) => fmtPace(p).replace("/km", "");
+  // Step-by-step structure sent to the watch (see src/workouts/structured.ts).
+  // Pace ranges in min/km from your usual pace: the watch alerts outside them.
+  const pr = (slow, fast) => ({ slow: Math.round(Math.min(15, slow) * 100) / 100, fast: Math.round(Math.max(2.5, fast) * 100) / 100 });
+  const EASY_PACE = pr(habit + 1.5, habit + 0.35);
+  const easySteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, pace: EASY_PACE, note }];
+  const cool = { kind: "cooldown", end: { type: "lap" }, note: "Trote suave. Apretá LAP para terminar." };
+  const warm = { kind: "warmup", end: { type: "time", s: 600 }, note: "Trote suave para entrar en calor" };
+  const QSTEPS = {
+    Fartlek: () => [warm, { kind: "repeat", times: 6, steps: [
+      { kind: "run", end: { type: "time", s: 60 }, pace: pr(habit - 0.35, habit - 0.75), note: "Rápido pero controlado" },
+      { kind: "recovery", end: { type: "time", s: 120 }, note: "Trote suave" } ] }, cool],
+    Progresivo: (km) => [
+      { kind: "run", end: { type: "distance", m: Math.round(km * 667) }, pace: EASY_PACE, note: "Arrancá suave" },
+      { kind: "run", end: { type: "distance", m: Math.round(km * 333) }, pace: pr(habit - 0.1, habit - 0.45), note: "Ritmo firme, sin llegar al máximo" }],
+    Cuestas: () => [warm, { kind: "repeat", times: 6, steps: [
+      { kind: "run", end: { type: "time", s: 45 }, note: "Subida a buen ritmo, pasos cortos" },
+      { kind: "recovery", end: { type: "time", s: 90 }, note: "Bajá al trote" } ] }, cool],
+    Rectas: (km) => [
+      { kind: "run", end: { type: "distance", m: Math.max(1000, Math.round(km * 1000 - 800)) }, pace: EASY_PACE, note: "Suave" },
+      { kind: "repeat", times: 6, steps: [
+        { kind: "run", end: { type: "time", s: 20 }, note: "Rápido y relajado" },
+        { kind: "recovery", end: { type: "time", s: 60 }, note: "Caminá" } ] }, cool],
+  };
   const QUALITY = [
     { kind: "Fartlek", short: "Fartlek 6x1'", how: `10' suaves + 6 × 1' rápido (≈${pc(habit - 0.5)}/km) con 2' de trote entre cada uno + el resto suave.` },
     { kind: "Progresivo", short: "Progresivo", how: `Arrancá suave y en el último tercio subí a ritmo firme (≈${pc(habit - 0.25)}/km), sin llegar al máximo.` },
@@ -2309,10 +2336,10 @@ function render(DATA, GOALS) {
   const longDay = weekendCount(5) > weekendCount(6) ? 5 : 6;
   const easyHow = `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
   const plan = [
-    { key: "easy", day: 1, kind: "Suave", tone: "teal", km: easyKm, name: `Suave ${fmtKm(easyKm)} km`, how: easyHow },
-    { key: "qual", day: 3, kind: q.kind, tone: "coral", km: qualKm, name: `${q.short} · ${fmtKm(qualKm)} km`, how: q.how },
+    { key: "easy", day: 1, kind: "Suave", tone: "teal", km: easyKm, name: `Suave ${fmtKm(easyKm)} km`, how: easyHow, steps: easySteps(easyKm, "Suave: tenés que poder hablar") },
+    { key: "qual", day: 3, kind: q.kind, tone: "coral", km: qualKm, name: `${q.short} · ${fmtKm(qualKm)} km`, how: q.how, steps: QSTEPS[q.kind](qualKm) },
     { key: "long", day: longDay, kind: "Larga", tone: "violet", km: longKm, name: `Larga ${fmtKm(longKm)} km`,
-      how: `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.` },
+      how: `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga suave. Si cuesta, caminá 1' cada 10'") },
   ];
   const planTotal = plan.reduce((s, x) => s + x.km, 0);
 
@@ -2355,7 +2382,7 @@ function render(DATA, GOALS) {
     // Several days without running: offer moving the next session up to today.
     if (next && daysSince >= 3 && next.day - tIdx >= 1) {
       suggestion += ` Si hoy tenés ganas, podés adelantarla${next.key === "qual" ? " (en versión suave)" : ""}.`;
-      sendable = next.key === "qual" ? { name: `Suave ${fmtKm(next.km)} km`, km: next.km, how: easyHow, date: todayStr } : { name: next.name, km: next.km, how: next.how, date: todayStr };
+      sendable = next.key === "qual" ? { name: `Suave ${fmtKm(next.km)} km`, km: next.km, how: easyHow, steps: easySteps(next.km, "Suave: tenés que poder hablar"), date: todayStr } : { name: next.name, km: next.km, how: next.how, steps: next.steps, date: todayStr };
     }
   } else {
     const s = todaySession;
@@ -2363,14 +2390,14 @@ function render(DATA, GOALS) {
     if (s.key === "qual" && (tired || daysSince >= 5)) {
       const why = daysSince >= 5 ? `Hace ${daysSince} días que no corrés` : shortSleep ? "Dormiste poco" : hardYesterday ? "Ayer fue exigente" : "Tu recuperación no está al 100%";
       suggestion = `${why}: hoy hacé la sesión suave (${fmtKm(s.km)} km). ${easyHow} La calidad la dejamos para la próxima.`;
-      sendable = { name: `Suave ${fmtKm(s.km)} km`, km: s.km, how: easyHow };
+      sendable = { name: `Suave ${fmtKm(s.km)} km`, km: s.km, how: easyHow, steps: easySteps(s.km, "Suave: tenés que poder hablar") };
     } else if (s.key === "long" && (tired || daysSince >= 5)) {
       const km = half(Math.max(3, s.km * 0.75));
       suggestion = `Larga recortada: ${fmtKm(km)} km suaves (tu recuperación no está al 100%). ${easyHow}`;
-      sendable = { name: `Larga suave ${fmtKm(km)} km`, km, how: easyHow };
+      sendable = { name: `Larga suave ${fmtKm(km)} km`, km, how: easyHow, steps: easySteps(km, "Larga recortada, todo suave") };
     } else {
       suggestion = `${s.kind}: ${fmtKm(s.km)} km. ${s.how}`;
-      sendable = { name: s.name, km: s.km, how: s.how };
+      sendable = { name: s.name, km: s.km, how: s.how, steps: s.steps };
     }
     if (shortSleep && s.key !== "qual") suggestion = "Dormiste poco: sin intensidad. " + suggestion;
     sendable.date = todayStr;
@@ -2397,11 +2424,11 @@ function render(DATA, GOALS) {
       const date = s.day < tIdx ? todayStr : dateOfDay(s.day);
       const right = s.done
         ? `<span class="plan-ok">✓ ${fmtKm(s.done.distanceKm)} km · ${DOW_SHORT[dayIdxOf(s.done.date)].toLowerCase()}</span>`
-        : sendButtonHtml({ name: s.name, km: s.km, how: s.how, date }, s.key);
+        : sendButtonHtml({ name: s.name, km: s.km, how: s.how, steps: s.steps, date }, s.key);
       const tag = state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
       return `<div class="plan-row ${state}" style="--tone:var(--t-${s.tone})">
         <div class="plan-day"><b>${DOW_SHORT[s.day]}</b><small>${fmtD(dateOfDay(s.day))}</small></div>
-        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p></div>
+        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p><p class="plan-steps">⌚ ${stepsText(s.steps)}</p></div>
         <div class="plan-act">${right}</div>
       </div>`;
     }).join("");
@@ -3794,6 +3821,25 @@ function sendButtonHtml(w) {
   if (sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
   return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Enviar al reloj</button>`;
 }
+// Human summary of a step list, e.g. "10' calentamiento · 6 × (1' a 5:15–4:55 + 2' trote) · final con LAP".
+function stepsText(steps) {
+  if (!steps || !steps.length) return "";
+  const p = (m) => { const mm = Math.floor(m), ss = Math.round((m - mm) * 60); return ss === 60 ? `${mm + 1}:00` : `${mm}:${String(ss).padStart(2, "0")}`; };
+  const dur = (e) => e.type === "time" ? (e.s % 60 ? `${e.s}"` : `${e.s / 60}'`) : e.type === "distance" ? `${String(Math.round(e.m / 100) / 10).replace(".", ",")} km` : "hasta LAP";
+  const one = (x) => {
+    const base = x.kind === "warmup" ? `${dur(x.end)} calentamiento` : x.kind === "cooldown" ? (x.end.type === "lap" ? "vuelta a la calma (LAP)" : `${dur(x.end)} vuelta a la calma`)
+      : x.kind === "recovery" ? `${dur(x.end)} trote` : dur(x.end);
+    return x.pace ? `${base} a ${p(x.pace.slow)}–${p(x.pace.fast)}` : base;
+  };
+  return "Guiado: " + steps.map((x) => x.kind === "repeat" ? `${x.times} × (${x.steps.map(one).join(" + ")})` : one(x)).join(" · ");
+}
+// When the distance is edited, scale a plain distance-only structure to match.
+function rescaleSteps(steps, km) {
+  if (!steps || !steps.every((x) => x.kind !== "repeat" && x.end.type === "distance")) return steps;
+  const total = steps.reduce((t, x) => t + x.end.m, 0);
+  return steps.map((x) => ({ ...x, end: { type: "distance", m: Math.max(100, Math.round((x.end.m / total) * km * 1000)) } }));
+}
+
 // Editor: everything the watch gets can be changed before sending.
 const escAttr = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -3811,6 +3857,7 @@ function openWorkoutEditor(btn) {
       <label class="wk-f">Fecha<input name="date" type="date" min="${isoLocal(today)}" max="${isoLocal(max)}" required value="${w.date < isoLocal(today) ? isoLocal(today) : w.date}"></label>
     </div>
     <label class="wk-f">Indicaciones<textarea name="how" rows="3" maxlength="900">${escAttr(w.how || "")}</textarea></label>
+    ${w.steps && w.steps.length ? `<label class="wk-check"><input type="checkbox" name="guided" checked> <span>Guiado paso a paso: el reloj te avisa cada cambio y si vas fuera de ritmo<small>${escAttr(stepsText(w.steps))}</small></span></label>` : ""}
     <div class="wk-actions"><button type="submit" class="send-btn">⌚ Enviar al reloj</button><button type="button" class="wk-cancel">Cancelar</button></div>`;
   btn.closest(".plan-row")?.classList.add("editing");
   btn.replaceWith(form);
@@ -3825,12 +3872,19 @@ function submitWorkoutEditor(form) {
   const f = new FormData(form);
   const today = isoLocal(new Date()), max = new Date();
   max.setDate(max.getDate() + 21);
+  const orig = JSON.parse(decodeURIComponent(form.dataset.orig));
   const w = {
     name: String(f.get("name") || "").trim(),
     km: Math.round(Number(String(f.get("km") || "").replace(",", ".")) * 10) / 10,
     date: String(f.get("date") || ""),
     how: String(f.get("how") || "").trim(),
   };
+  if (orig.steps && f.get("guided")) w.steps = w.km === orig.km ? orig.steps : rescaleSteps(orig.steps, w.km);
+  // Distance changed but the name was left as proposed ("Larga 5 km"): keep them in sync.
+  if (w.km !== orig.km && w.name === orig.name) {
+    const k = (x) => String(x).replace(".", ",");
+    w.name = w.name.replace(new RegExp(k(orig.km).replace(",", "[,.]") + "\\s?km"), k(w.km) + " km");
+  }
   const problems = [];
   if (!w.name) problems.push("poné un nombre");
   if (!(w.km >= 0.5 && w.km <= 50)) problems.push("la distancia va de 0,5 a 50 km");
@@ -3840,7 +3894,7 @@ function submitWorkoutEditor(form) {
     form.querySelector(".wk-actions").insertAdjacentHTML("afterend", `<span class="send-err">Revisá: ${problems.join(", ")}.</span>`);
     return;
   }
-  sendWorkout(w, form.querySelector("button[type=submit]"), JSON.parse(decodeURIComponent(form.dataset.orig)));
+  sendWorkout(w, form.querySelector("button[type=submit]"), orig);
 }
 
 async function sendWorkout(w, btn, orig) {
@@ -3862,7 +3916,7 @@ async function sendWorkout(w, btn, orig) {
     const d = await gh("/actions/workflows/push-workout.yml/dispatches", token, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round(w.km * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora" } }),
+      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round(w.km * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora", steps: w.steps && w.steps.length ? JSON.stringify(w.steps) : "" } }),
     });
     if (d.status === 401) { setSyncToken(null); throw new Error("El token venció o no es válido: pegá uno nuevo arriba."); }
     if (d.status === 403 || d.status === 404) throw new Error("GitHub no dejó lanzar el envío (¿el token tiene permiso de Actions?).");
