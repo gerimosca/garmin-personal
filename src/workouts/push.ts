@@ -54,6 +54,9 @@ export interface CalendarWorkout {
 export async function listCalendarWorkouts(start: string, end: string): Promise<CalendarWorkout[]> {
   const gc = await getGarminClient();
   const out: CalendarWorkout[] = [];
+  // Each month view also carries the edge days of the neighbouring months,
+  // so the same scheduled entry can come back twice: keep one per schedule id.
+  const seen = new Set<string>();
   const d = new Date(start.slice(0, 7) + "-01T12:00:00Z");
   const last = new Date(end.slice(0, 7) + "-01T12:00:00Z");
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -65,6 +68,9 @@ export async function listCalendarWorkouts(start: string, end: string): Promise<
     for (const it of res.calendarItems ?? []) {
       const date = typeof it.date === "string" ? it.date : "";
       if (it.itemType !== "workout" || date < start || date > end) continue;
+      const key = String(it.id ?? `${date}|${String(it.title)}`);
+      if (seen.has(key)) continue;
+      seen.add(key);
       out.push({
         date,
         title: typeof it.title === "string" && it.title ? it.title : "Entrenamiento",
