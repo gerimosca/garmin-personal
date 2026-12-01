@@ -574,7 +574,35 @@
   .run-chev { color: var(--ink-faint); font-size: 1.1rem; }
 
   /* Progreso: advanced analysis folded behind one row */
-  .card.adv-toggle { padding: 0; }
+  .card.fold-toggle { padding: 0; }
+
+  /* Hoy: verdict + 4 numbers */
+  .hoy-verdict { display: flex; flex-direction: column; gap: 8px; }
+  .hoy-verdict .t-value { display: flex; align-items: center; gap: 14px; font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
+  .hoy-reason { margin: 0; font-size: .9rem; color: var(--ink); line-height: 1.4; }
+  .hoy-reason span { color: var(--ink-muted); }
+  .hoy-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .hm { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); min-width: 0; }
+  .hm-l { font-size: .72rem; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hm-v { font-size: 1.15rem; font-weight: 700; }
+  .hm-v small { font-size: .7rem; font-weight: 400; color: var(--ink-muted); }
+  .hm-s { font-size: .72rem; color: var(--ink-muted); }
+  .hm-st { display: inline-flex; align-items: center; gap: 5px; }
+  .hm-st i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-faint); }
+  .hm-st.good i { background: var(--good); } .hm-st.warning i { background: var(--warning); } .hm-st.critical i { background: var(--critical); }
+  @media (max-width: 560px) { .hoy-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .fold-more > summary { cursor: pointer; list-style: none; font-size: .84rem; font-weight: 600; color: var(--ink-muted); padding: 2px 0; }
+  .fold-more > summary::-webkit-details-marker { display: none; }
+  .fold-more > summary::before { content: "▸ "; }
+  .fold-more[open] > summary::before { content: "▾ "; }
+  .fold-more[open] > summary { margin-bottom: 8px; }
+  .fold-more .factors span { display: block; }
+
+  /* Plan: compact rows, unfold on tap */
+  .plan-row { cursor: pointer; }
+  .plan-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .plan-row:not(.open) .plan-more { display: none; }
+  .plan-row:not(.open):not(.done):not(.editing) .plan-act { display: none; }
   .adv-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 16px 20px;
     background: none; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .adv-btn span:first-child { display: flex; flex-direction: column; gap: 2px; }
@@ -774,10 +802,10 @@
     .card-head h2[data-icon]::before { width: 26px; height: 26px; font-size: .9rem; border-radius: 8px; }
     .wellness-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     /* Three-item rows stay as one row so nothing is left orphaned. */
-    #todayWellnessGrid, #effWindows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    #todayWellnessGrid .w-tile, #effWindows .evo-tile { padding: 8px 9px; }
-    #todayWellnessGrid .w-tile .value, #effWindows .evo-tile .value { font-size: .92rem; }
-    #todayWellnessGrid .w-tile .label, #effWindows .evo-tile .label, #effWindows .evo-tile .delta { font-size: .64rem; }
+    #effWindows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    #effWindows .evo-tile { padding: 8px 9px; }
+    #effWindows .evo-tile .value { font-size: .92rem; }
+    #effWindows .evo-tile .label, #effWindows .evo-tile .delta { font-size: .64rem; }
     .load-tiles { gap: 6px; }
     .load-tile { padding: 8px 8px; }
     .load-tile .value { font-size: .95rem; }
@@ -828,25 +856,22 @@
       <h2 data-icon="☀">Hoy</h2>
       <span class="hint" id="todayDate"></span>
     </div>
-    <div class="today-grid">
-      <div class="today-block tone-blue">
-        <span class="t-label">¿Estás recuperado?</span>
-        <span class="t-value" id="todayReadinessValue"></span>
-        <span class="t-sub" id="todayReadinessSub"></span>
-      </div>
-      <div class="today-block tone-blue">
-        <span class="t-label">Esta semana</span>
-        <span class="t-value" id="todayWeekValue"></span>
-        <div class="weekdots" id="todayWeekDots"></div>
-        <span class="t-sub" id="todayWeekSub"></span>
-      </div>
-      <div class="today-block suggest">
-        <span class="t-label">¿Qué entrenar hoy?</span>
-        <span class="t-sub" id="todaySuggestion" style="font-size:.92rem; color:var(--ink);"></span>
-        <div class="send-host" id="todaySendHost" hidden></div>
-      </div>
+    <!-- One decision first: how you are + what to do, then 4 numbers. -->
+    <div class="hoy-verdict">
+      <span class="t-value" id="todayReadinessValue"></span>
+      <p class="hoy-reason" id="todayReason"></p>
     </div>
-    <div class="wellness-grid" id="todayWellnessGrid" hidden></div>
+    <div class="today-block suggest">
+      <span class="t-label">¿Qué entrenar hoy?</span>
+      <span class="t-sub" id="todaySuggestion" style="font-size:.95rem; color:var(--ink);"></span>
+      <div class="send-host" id="todaySendHost" hidden></div>
+    </div>
+    <div class="hoy-metrics" id="todayWellnessGrid"></div>
+    <details class="fold-more">
+      <summary>¿Por qué este puntaje?</summary>
+      <div class="t-sub factors" id="todayReadinessSub"></div>
+      <p class="caption">Empieza en 100 y resta por sueño corto, entrenamiento de los últimos días, una semana muy cargada, Body Battery bajo y, desde la 7ª noche con el reloj, HRV y FC en reposo por debajo de tu base. Es una estimación, no un diagnóstico.</p>
+    </details>
     <div class="tips" id="todayTip" hidden></div>
   </section>
 
@@ -857,8 +882,18 @@
     </div>
     <div class="plan-sum" id="planSum"></div>
     <div class="plan-list" id="planList"></div>
-    <div class="garmin-cal" id="garminCal" hidden></div>
-    <p class="caption" id="planCaption"></p>
+    <details class="fold-more">
+      <summary>Cómo funciona el plan</summary>
+      <p class="caption" id="planCaption"></p>
+      <div class="garmin-cal" id="garminCal" hidden></div>
+    </details>
+  </section>
+
+  <section class="card fold-toggle" id="sec-well">
+    <button type="button" class="adv-btn" data-fold="sec-bienestar" aria-expanded="false">
+      <span><b>Bienestar completo</b><small id="wellFoldSub">sueño por fases, HRV, estrés y respiración</small></span>
+      <span class="adv-chev" aria-hidden="true">▸</span>
+    </button>
   </section>
 
   <section class="card tone-violet" id="sec-bienestar">
@@ -1079,8 +1114,8 @@
     </div>
     <div class="stats" id="statsRow"></div>
   </section>
-  <section class="card adv-toggle" id="sec-adv">
-    <button type="button" class="adv-btn" id="advBtn" aria-expanded="false">
+  <section class="card fold-toggle" id="sec-adv">
+    <button type="button" class="adv-btn" id="advBtn" data-fold="sec-trends,sec-load,sec-evo" aria-expanded="false">
       <span><b>Análisis detallado</b><small>tendencias de cada métrica, carga y forma, evolución por período</small></span>
       <span class="adv-chev" aria-hidden="true">▸</span>
     </button>
@@ -2290,7 +2325,14 @@ function render(DATA, GOALS) {
     `<span class="ring" style="--p:${score};--rc:var(--${readinessPill})"><b class="mono">${score}</b></span>` +
     `<span class="ring-meta"><span class="pill ${readinessPill}">${readinessLabel}</span><small>puntaje de 100</small>` +
     (calibNights < MIN_NIGHTS ? `<small class="calib">calibrando · ${calibNights}/${MIN_NIGHTS} noches con el reloj</small>` : "") + `</span>`;
-  document.getElementById("todayReadinessSub").classList.add("factors");
+  // One line: the factor that weighs most today. The full breakdown sits
+  // behind "¿Por qué este puntaje?".
+  {
+    const worstF = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
+    document.getElementById("todayReason").innerHTML = worstF
+      ? `Lo que más pesa: <b>${worstF.label.toLowerCase()}</b> <span>(${worstF.note})</span>`
+      : "Nada te resta puntos hoy.";
+  }
   document.getElementById("todayReadinessSub").innerHTML = factors
     .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts === 0 ? "0" : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
     .join("");
@@ -2304,17 +2346,6 @@ function render(DATA, GOALS) {
   const weekStart = mondayOfWeek(now);
   const thisWeekActs = activities.filter((a) => new Date(a.date.slice(0, 10) + "T00:00:00") >= weekStart);
   const kmThisWeek = thisWeekActs.reduce((s, a) => s + (a.distanceKm || 0), 0);
-  document.getElementById("todayWeekValue").textContent = `${kmThisWeek.toFixed(1)} km`;
-  {
-    const DOW = ["L", "M", "X", "J", "V", "S", "D"];
-    const todayIdx = (now.getDay() + 6) % 7;
-    const ranDays = new Set(thisWeekActs.map((a) => (new Date(a.date.slice(0, 10) + "T00:00:00").getDay() + 6) % 7));
-    document.getElementById("todayWeekDots").innerHTML = DOW
-      .map((d, i) => `<span class="wd ${ranDays.has(i) ? "on" : ""} ${i === todayIdx ? "today" : ""} ${i > todayIdx ? "future" : ""}" title="${ranDays.has(i) ? "corriste" : "sin carrera"}">${d}</span>`)
-      .join("");
-  }
-  document.getElementById("todayWeekSub").textContent =
-    `${thisWeekActs.length} carrera${thisWeekActs.length === 1 ? "" : "s"} · racha actual: ${currentStreak} semana${currentStreak === 1 ? "" : "s"}`;
 
   const daysSince = t.daysSinceLastActivity;
   // Suggestion: driven by the readiness score, sized from your own recent
@@ -2481,7 +2512,13 @@ function render(DATA, GOALS) {
     // session is shown as moved to tomorrow, and "Enviar al reloj" schedules it there.
     const restToday = !ranToday && daysSince != null && score < 50;
     const tomorrow = tIdx < 6 ? dateOfDay(tIdx + 1) : null;
-    document.getElementById("planList").innerHTML = plan.slice().sort((a, b) => a.day - b.day).map((s) => {
+    // Compact rows: day · session · km · state. Only the next pending session
+    // starts unfolded (with its instructions and "Enviar al reloj"); tap any
+    // other row to unfold it.
+    const sortedPlan = plan.slice().sort((a, b) => a.day - b.day);
+    const firstOpen = sortedPlan.find((s) => !s.done);
+    document.getElementById("planList").innerHTML = sortedPlan.map((s) => {
+      const open = s === firstOpen;
       const moved = restToday && !s.done && s === todaySession;
       const state = s.done ? "done" : moved ? "next" : s === todaySession ? "today" : s.day < tIdx ? "missed" : "next";
       const date = moved && tomorrow ? tomorrow : s.day < tIdx ? todayStr : dateOfDay(s.day);
@@ -2490,12 +2527,24 @@ function render(DATA, GOALS) {
         : sendButtonHtml({ name: s.name, km: s.km, how: s.how, steps: s.steps, date }, s.key);
       const tag = moved ? `<span class="plan-flag rest">hoy descanso · ${tomorrow ? "pasa a mañana" : "pendiente"}</span>`
         : state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
-      return `<div class="plan-row ${state}" style="--tone:var(--t-${s.tone})">
+      return `<div class="plan-row ${state}${open ? " open" : ""}" style="--tone:var(--t-${s.tone})" tabindex="0" aria-expanded="${open}">
         <div class="plan-day"><b>${DOW_SHORT[s.day]}</b><small>${fmtD(dateOfDay(s.day))}</small></div>
-        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p>${s.done ? planCheckHtml(planCheck(s, s.done, null), s.done.id) : `<p class="plan-steps">⌚ ${stepsText(s.steps)}</p>`}</div>
+        <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><div class="plan-more"><p>${s.how}</p>${s.done ? planCheckHtml(planCheck(s, s.done, null), s.done.id) : `<p class="plan-steps">⌚ ${stepsText(s.steps)}</p>`}</div></div>
         <div class="plan-act">${right}</div>
       </div>`;
     }).join("");
+    {
+      const list = document.getElementById("planList");
+      const toggle = (row) => { const o = !row.classList.contains("open"); row.classList.toggle("open", o); row.setAttribute("aria-expanded", String(o)); };
+      list.addEventListener("click", (e) => {
+        if (e.target.closest("button, a, form, input, select, textarea")) return;
+        const row = e.target.closest(".plan-row");
+        if (row && !row.classList.contains("editing")) toggle(row);
+      });
+      list.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("plan-row")) { e.preventDefault(); toggle(e.target); }
+      });
+    }
     // Refine the verdicts with each done run's splits (first km, halves).
     for (const s of plan.filter((x) => x.done && x.done.hasDetail !== false)) {
       fetch(`./data/details/${s.done.id}.json`, { cache: "force-cache" })
@@ -2533,15 +2582,26 @@ function render(DATA, GOALS) {
   });
 
   const wToday = DATA.wellness.today;
-  const todayTiles = [
-    { label: "FC en reposo", value: wToday?.resting_hr != null ? wToday.resting_hr + " bpm" : "—", tone: "coral" },
-    {
-      label: "Body Battery", tone: "teal", meter: wToday?.body_battery_high,
-      value: wToday?.body_battery_high != null ? `${wToday.body_battery_low}–${wToday.body_battery_high}${semaphoreDot(batterySemaphore(wToday.body_battery_high))}` : "—",
-    },
-    { label: "Estrés", tone: "amber", meter: wToday?.stress_avg, value: wToday?.stress_avg != null ? `${wToday.stress_avg}${semaphoreDot(stressSemaphore(wToday.stress_avg))}` : "—" },
-  ];
-  document.getElementById("todayWellnessGrid").innerHTML = todayTiles.map(wTile).join("");
+  // The 4 numbers worth a daily glance; the rest lives in "Bienestar completo".
+  // Status is always a word plus a dot, never color alone.
+  {
+    const st = (cls, txt) => `<span class="hm-st ${cls}"><i></i>${txt}</span>`;
+    const sleepOk = wToday && wToday.sleep_score != null;
+    const sl = wToday?.sleep_duration_s;
+    const ss = wToday?.sleep_score;
+    const bb = wToday?.body_battery_high;
+    const metrics = [
+      { label: "Sueño", value: sleepOk && sl != null ? `${Math.floor(sl / 3600)}h ${String(Math.round((sl % 3600) / 60)).padStart(2, "0")}m` : "—",
+        sub: sleepOk ? st(ss >= 80 ? "good" : ss >= 60 ? "warning" : "critical", `puntaje ${ss}`) : "sin dato de anoche" },
+      { label: "Body Battery máx.", value: bb != null ? `${bb}` : "—",
+        sub: bb != null ? st(bb >= 75 ? "good" : bb >= 50 ? "warning" : "critical", bb >= 75 ? "recargado" : bb >= 50 ? "a medias" : "bajo") : "" },
+      { label: "FC en reposo", value: wToday?.resting_hr != null ? `${wToday.resting_hr} <small>bpm</small>` : "—", sub: "" },
+      { label: "Pasos", value: wToday?.steps != null ? Number(wToday.steps).toLocaleString("es-AR") : "—", sub: "" },
+    ];
+    document.getElementById("todayWellnessGrid").innerHTML = metrics
+      .map((m) => `<div class="hm"><span class="hm-l">${m.label}</span><span class="hm-v mono">${m.value}</span>${m.sub ? `<span class="hm-s">${m.sub}</span>` : ""}</div>`)
+      .join("");
+  }
 
   // ---------- Evolución ----------
   const RANGES = [
@@ -3191,7 +3251,6 @@ function render(DATA, GOALS) {
     const tips = [];
     const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
     if (score >= 75) tips.push(["good", ranToday ? "Ya entrenaste hoy y tu recuperación sigue alta: buen equilibrio entre carga y descanso." : `Puntaje ${score}/100: si tenías planeada una sesión de calidad, hoy es buen día.`]);
-    if (worst) tips.push([score < 50 ? "watch" : "improve", `Lo que más te resta hoy es <b>${worst.label.toLowerCase()}</b> (${worst.pts} pts: ${worst.note}).`]);
     if (wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 7 * 3600 && (!worst || worst.label !== "Sueño"))
       tips.push(["improve", `Dormiste ${fmtHm(wT.sleep_duration_s)}: llegar a 7–9 h es lo que más acelera la recuperación.`]);
     if (daysSince != null && daysSince >= 4 && !ranToday) tips.push(["watch", `Hace ${daysSince} días que no corrés: retomá suave, la continuidad pesa más que una sesión dura.`]);
@@ -3858,19 +3917,23 @@ function render(DATA, GOALS) {
 // ---------- Tabs: one topic on screen at a time ----------
 (function () {
   const TABS = {
-    hoy: ["sec-hoy", "sec-plan", "sec-bienestar"],
+    hoy: ["sec-hoy", "sec-plan", "sec-well", "sec-bienestar"],
     carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-history"],
     progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
   };
-  // Advanced analysis lives at the bottom of Progreso, folded until asked for.
-  const ADV = ["sec-trends", "sec-load", "sec-evo"];
-  const advBtn = document.getElementById("advBtn");
-  const setAdv = (open) => {
-    for (const id of ADV) document.getElementById(id)?.classList.toggle("adv-off", !open);
-    if (advBtn) { advBtn.setAttribute("aria-expanded", String(open)); advBtn.classList.toggle("open", open); }
+  // Folded sections: a row button with data-fold="id,id" shows/hides them
+  // (Análisis detallado in Progreso, Bienestar completo in Hoy).
+  const setFold = (btn, open) => {
+    for (const id of btn.dataset.fold.split(",")) document.getElementById(id)?.classList.toggle("adv-off", !open);
+    btn.setAttribute("aria-expanded", String(open));
+    btn.classList.toggle("open", open);
   };
-  setAdv(false);
-  advBtn?.addEventListener("click", () => setAdv(advBtn.getAttribute("aria-expanded") !== "true"));
+  document.querySelectorAll("button[data-fold]").forEach((b) => {
+    setFold(b, false);
+    b.addEventListener("click", () => setFold(b, b.getAttribute("aria-expanded") !== "true"));
+  });
+  const advBtn = document.getElementById("advBtn");
+  const setAdv = (open) => advBtn && setFold(advBtn, open);
   const bar = document.getElementById("tabbar");
   if (!bar) return;
   const btns = [...bar.querySelectorAll("button")];
