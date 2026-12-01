@@ -58,8 +58,13 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
     const averageHR = num(a.averageHR);
     const nativeLoad = num(a.activityTrainingLoad);
     const trimp = estimateTrimp(duration, averageHR);
-    const tss = nativeLoad ?? trimp;
-    const tssSource = nativeLoad != null ? "garmin_load" : trimp != null ? "trimp_estimate" : null;
+    // TRIMP first: every watch with HR gets the SAME scale. Garmin's native
+    // load (Forerunner 265) is EPOC-based and runs ~2× TRIMP for the same
+    // effort (30/11/26: 163 native vs 76 TRIMP), so mixing them made the
+    // first 265 run look like double a typical run and read as "fatigued".
+    // The native value is still stored in training_load.
+    const tss = trimp ?? nativeLoad;
+    const tssSource = trimp != null ? "trimp_estimate" : nativeLoad != null ? "garmin_load" : null;
 
     upsert.run(
       num(a.activityId) as number,

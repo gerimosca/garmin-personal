@@ -551,6 +551,9 @@
   .tips-more[open] > summary::before { content: "▾ "; }
   .tips-more[open] > summary { margin-bottom: 6px; }
   .tips-more > div { display: flex; flex-direction: column; gap: 6px; }
+  .tips-group { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); margin-top: 8px; }
+  .ring-meta .calib { display: block; font-size: .72rem; color: var(--ink-faint); margin-top: 2px; }
+  .plan-flag.rest { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 
   /* Tones */
   .tone-blue { --tone: var(--t-blue); } .tone-violet { --tone: var(--t-violet); } .tone-teal { --tone: var(--t-teal); }
@@ -816,6 +819,7 @@
       </div>
     </div>
     <div class="wellness-grid" id="todayWellnessGrid" hidden></div>
+    <div class="tips" id="todayTip" hidden></div>
   </section>
 
   <section class="card tone-teal" id="sec-plan">
@@ -1362,14 +1366,17 @@ function render(DATA, GOALS) {
   const best = (list) => (list.length ? list.reduce((a, b) => (b.paceMinPerKm < a.paceMinPerKm ? b : a)) : null);
   const best5k = best(near(4.5, 5.5));
   const best10k = best(near(9, 11));
-  const bestOverall = best(withPace);
+  // ≥3 km: a 1.4 km interval at 3:37/km isn't a "record pace".
+  const bestOverall = best(withPace.filter((a) => a.distanceKm >= 3));
   const longest = activities.reduce((a, b) => ((b.distanceKm || 0) > (a.distanceKm || 0) ? b : a), activities[0]);
-  const mostElevation = activities.reduce((a, b) => ((b.elevationGainM || 0) > (a.elevationGainM || 0) ? b : a), activities[0]);
+  // >80 m of climb per km on a run is a barometer/GPS glitch (seen: +1849 m on a flat 8 km), not a record.
+  const plausibleElev = (a) => a.elevationGainM != null && a.distanceKm > 0 && a.elevationGainM / a.distanceKm <= 80;
+  const mostElevation = activities.filter(plausibleElev).reduce((a, b) => (b.elevationGainM > a.elevationGainM ? b : a), { elevationGainM: 0 });
 
   const prTiles = [
     best5k && { label: "Mejor ritmo ~5K", value: fmtPace(best5k.paceMinPerKm), sub: fmtDateShort(best5k.date) },
     best10k && { label: "Mejor ritmo ~10K", value: fmtPace(best10k.paceMinPerKm), sub: fmtDateShort(best10k.date) },
-    bestOverall && { label: "Mejor ritmo (cualquier distancia)", value: fmtPace(bestOverall.paceMinPerKm), sub: fmtDateShort(bestOverall.date) },
+    bestOverall && { label: "Mejor ritmo (3 km o más)", value: fmtPace(bestOverall.paceMinPerKm), sub: fmtDateShort(bestOverall.date) },
     longest && { label: "Carrera más larga", value: (longest.distanceKm || 0).toFixed(1) + " km", sub: fmtDateShort(longest.date) },
     mostElevation && mostElevation.elevationGainM > 0 && { label: "Mayor desnivel en una carrera", value: "+" + Math.round(mostElevation.elevationGainM) + " m", sub: fmtDateShort(mostElevation.date) },
   ].filter(Boolean);
@@ -1515,9 +1522,10 @@ function render(DATA, GOALS) {
       wireBars(chartEl, (key) => { drillState.year = key; renderDrill(); });
       tableWrap.hidden = true;
       document.getElementById("periodCompareWrap").hidden = true;
-      const peak = rows.reduce((a, b) => (b.count > a.count ? b : a));
+      // The bars are km, so the sentence talks about km too.
+      const peak = rows.reduce((a, b) => (b.distanceKm > a.distanceKm ? b : a));
       captionEl.textContent = rows.length
-        ? `${peak.label} fue tu año con más carreras (${peak.count}, ${peak.distanceKm} km). Hacé click en una barra para ver los meses.`
+        ? `Las barras son km por año. ${peak.label} fue tu año con más km (${Math.round(peak.distanceKm)} km en ${peak.count} carreras). Tocá una barra para ver los meses.`
         : "Todavía no hay carreras sincronizadas.";
     } else if (drillState.month == null) {
       // Level: months within year
@@ -2208,7 +2216,10 @@ function render(DATA, GOALS) {
   // 3) Acute vs chronic (last 7 days vs weekly average of the 4 weeks before)
   const acute = loadInWindow(0, 6);
   const chronicWeekly = loadInWindow(7, 34) / 4;
-  if (acute > 0 && chronicWeekly > 0 && acute / chronicWeekly > 1.5) {
+  // Only when the week itself was substantial (> 3 typical runs): coming back
+  // from a break, chronic is near zero, so two short easy runs read as "4.8×"
+  // — a real injury-risk signal (shown in Carga y forma), but not fatigue today.
+  if (acute > typicalLoad * 3 && chronicWeekly > 0 && acute / chronicWeekly > 1.5) {
     factors.push({ label: "Carga de la semana", pts: acute / chronicWeekly > 2 ? -15 : -8, note: `${(acute / chronicWeekly).toFixed(1)}× tu promedio semanal` });
   }
 
@@ -2236,12 +2247,14 @@ function render(DATA, GOALS) {
     factors.push({ label: "Body Battery", pts: wT.body_battery_high < 35 ? -15 : -8, note: `máximo de hoy ${wT.body_battery_high}` });
   }
 
+  const calibNights = Math.min(MIN_NIGHTS, hrvBase.length + (wT && wT.hrv_last_night_avg != null ? 1 : 0));
   const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
   const readinessPill = score >= 75 ? "good" : score >= 50 ? "warning" : "critical";
   const readinessLabel = score >= 75 ? "Recuperado" : score >= 50 ? "Recuperación parcial" : "Fatigado";
   document.getElementById("todayReadinessValue").innerHTML =
     `<span class="ring" style="--p:${score};--rc:var(--${readinessPill})"><b class="mono">${score}</b></span>` +
-    `<span class="ring-meta"><span class="pill ${readinessPill}">${readinessLabel}</span><small>puntaje de 100</small></span>`;
+    `<span class="ring-meta"><span class="pill ${readinessPill}">${readinessLabel}</span><small>puntaje de 100</small>` +
+    (calibNights < MIN_NIGHTS ? `<small class="calib">calibrando · ${calibNights}/${MIN_NIGHTS} noches con el reloj</small>` : "") + `</span>`;
   document.getElementById("todayReadinessSub").classList.add("factors");
   document.getElementById("todayReadinessSub").innerHTML = factors
     .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts === 0 ? "0" : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
@@ -2382,7 +2395,8 @@ function render(DATA, GOALS) {
   } else if (ranToday) {
     suggestion = "Ya corriste hoy — el resto del día, descanso y buena hidratación.";
   } else if (score < 50) {
-    suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave. La sesión del plan la pasamos a otro día.";
+    suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave." +
+      (todaySession ? ` La sesión de hoy (${todaySession.kind.toLowerCase()} ${fmtKm(todaySession.km)} km) pasa a ${tIdx < 6 ? "mañana" : "la semana que viene"}.` : "");
   } else if (!todaySession) {
     const next = pendingS.find((s) => s.day > tIdx);
     suggestion = !pendingS.length ? "Semana cumplida: hiciste las 3 salidas del plan. Hoy, descanso o caminata."
@@ -2428,13 +2442,19 @@ function render(DATA, GOALS) {
         <span>${plan.filter((s) => s.done).length} de 3 salidas · tu base reciente: ${fmtKm(baseKm)} km/semana</span>
       </div>
       <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, (doneKm / planTotal) * 100).toFixed(0)}%"></div></div>`;
+    // When "¿Qué entrenar hoy?" says rest, the plan must say the same: today's
+    // session is shown as moved to tomorrow, and "Enviar al reloj" schedules it there.
+    const restToday = !ranToday && daysSince != null && score < 50;
+    const tomorrow = tIdx < 6 ? dateOfDay(tIdx + 1) : null;
     document.getElementById("planList").innerHTML = plan.slice().sort((a, b) => a.day - b.day).map((s) => {
-      const state = s.done ? "done" : s === todaySession ? "today" : s.day < tIdx ? "missed" : "next";
-      const date = s.day < tIdx ? todayStr : dateOfDay(s.day);
+      const moved = restToday && !s.done && s === todaySession;
+      const state = s.done ? "done" : moved ? "next" : s === todaySession ? "today" : s.day < tIdx ? "missed" : "next";
+      const date = moved && tomorrow ? tomorrow : s.day < tIdx ? todayStr : dateOfDay(s.day);
       const right = s.done
         ? `<span class="plan-ok">✓ ${String(Math.round(s.done.distanceKm * 10) / 10).replace(".", ",")} km · ${DOW_SHORT[dayIdxOf(s.done.date)].toLowerCase()}</span>`
         : sendButtonHtml({ name: s.name, km: s.km, how: s.how, steps: s.steps, date }, s.key);
-      const tag = state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
+      const tag = moved ? `<span class="plan-flag rest">hoy descanso · ${tomorrow ? "pasa a mañana" : "pendiente"}</span>`
+        : state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
       return `<div class="plan-row ${state}" style="--tone:var(--t-${s.tone})">
         <div class="plan-day"><b>${DOW_SHORT[s.day]}</b><small>${fmtD(dateOfDay(s.day))}</small></div>
         <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><p>${s.how}</p>${s.done ? planCheckHtml(planCheck(s, s.done, null), s.done.id) : `<p class="plan-steps">⌚ ${stepsText(s.steps)}</p>`}</div>
@@ -3095,7 +3115,34 @@ function render(DATA, GOALS) {
     box.innerHTML = `<div class="tips-h">Para mejorar y tener en cuenta</div>` + (list[0] ? tipHtml(list[0]) : "") +
       (rest.length ? `<details class="tips-more"><summary>Ver ${rest.length === 1 ? "1 consejo más" : rest.length + " consejos más"}</summary><div>${rest.map(tipHtml).join("")}</div></details>` : "");
   }
-  const tipSafe = (id, fn, opts) => { try { renderTips(document.getElementById(id), fn(), opts); } catch (e) { console.warn("tips " + id, e); } };
+  // Section tips no longer render inside every card (11 "consejos" boxes made
+  // every card shout). They go into one pool: Hoy shows the single most
+  // important one, and the rest sit behind "Ver todos los consejos".
+  const TIP_SECTIONS = {
+    "sec-hoy": "Hoy", "sec-bienestar": "Bienestar", "sec-load": "Carga", improveCard: "Eficiencia",
+    "sec-summary": "Resumen", "sec-goals": "Objetivos", "sec-records": "Récords", "sec-predict": "Predicción",
+    "sec-history": "Historial", "sec-evo": "Evolución", "sec-trends": "Tendencias",
+  };
+  const TIP_POOL = [];
+  const tipSafe = (id, fn) => {
+    try { for (const t of fn().filter(Boolean)) TIP_POOL.push({ sec: id, k: t[0], txt: t[1] }); }
+    catch (e) { console.warn("tips " + id, e); }
+  };
+  function renderTipOfDay() {
+    const host = document.getElementById("todayTip");
+    if (!host) return;
+    const kOrder = { watch: 0, improve: 1, good: 2 };
+    const secOrder = Object.keys(TIP_SECTIONS);
+    const sorted = TIP_POOL.slice().sort((a, b) => kOrder[a.k] - kOrder[b.k] || secOrder.indexOf(a.sec) - secOrder.indexOf(b.sec));
+    if (!sorted.length) { host.hidden = true; return; }
+    const tipHtml = (t) => `<div class="tip ${t.k}"><span class="tag">${TIP_LABEL[t.k]}</span><span>${t.txt}</span></div>`;
+    const rest = sorted.slice(1);
+    const groups = secOrder.map((s) => [s, rest.filter((t) => t.sec === s)]).filter(([, l]) => l.length);
+    host.innerHTML = `<div class="tips-h">Consejo del día</div>${tipHtml(sorted[0])}` +
+      (rest.length ? `<details class="tips-more"><summary>Ver todos los consejos (${rest.length})</summary><div>${groups.map(([s, l]) =>
+        `<div class="tips-group">${TIP_SECTIONS[s]}</div>${l.map(tipHtml).join("")}`).join("")}</div></details>` : "");
+    host.hidden = false;
+  }
   const kmTxt = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(1).replace(".0", "")) + " km";
   const runsIn = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; });
   const sumKm = (l) => l.reduce((s, a) => s + (a.distanceKm || 0), 0);
@@ -3117,7 +3164,7 @@ function render(DATA, GOALS) {
     if (dayIdx >= 3 && weeklyAvgKm > 0 && kmThisWeek < weeklyAvgKm * 0.5)
       tips.push(["improve", `Esta semana llevás ${kmTxt(kmThisWeek)} de tus ~${kmTxt(weeklyAvgKm)} habituales y quedan ${plural(6 - dayIdx + 1, "día", "días")}.`]);
     const hrvF = factors.find((f) => f.label === "HRV" && /aprendiendo/.test(f.note));
-    if (hrvF) tips.push(["watch", `La HRV todavía está ${hrvF.note}: dormí con el reloj puesto para que empiece a contar en el puntaje.`]);
+    if (hrvF) tips.push(["good", `Tu HRV se está calibrando (${hrvF.note.replace(/^aprendiendo tu base \((.*)\)$/, "$1")}): seguí durmiendo con el reloj y desde la 7ª noche empieza a contar en el puntaje.`]);
     return tips;
   });
 
@@ -3149,7 +3196,6 @@ function render(DATA, GOALS) {
       const base = rhr.reduce((s, h) => s + h.resting_hr, 0) / rhr.length;
       if (w.resting_hr - base >= 3) tips.push(["watch", `FC en reposo ${w.resting_hr} bpm, ${(w.resting_hr - base).toFixed(0)} por encima de tu base: puede ser cansancio, estrés o algo que se está incubando.`]);
     }
-    if (hasSleep && (!w.hrv_status || w.hrv_status === "NONE")) tips.push(["watch", "El estado de HRV aparece tras unas 3 semanas durmiendo con el reloj."]);
     return tips;
   });
 
@@ -3201,7 +3247,11 @@ function render(DATA, GOALS) {
       const left = annualGoal - kmThisYear, weeksLeft = Math.max(1, (end - now) / (7 * 86400000));
       if (left <= 0) tips.push(["good", `Meta anual cumplida: ${kmTxt(kmThisYear)}.`]);
       else if (kmThisYear >= annualGoal * frac) tips.push(["good", `Vas en ritmo para la meta anual (${kmTxt(kmThisYear)} de ${kmTxt(annualGoal)}).`]);
-      else if (left / weeksLeft > Math.max(weeklyAvgKm, 1) * 3) tips.push(["watch", `La meta anual ya no se alcanza (faltan ${kmTxt(left)} y quedan ${Math.round(weeksLeft)} semanas): mejor fijá para el año que viene una meta que puedas sostener.`]);
+      else if (left / weeksLeft > Math.max(weeklyAvgKm, 1) * 3) {
+        // Out of reach: say it once, kindly, and offer a realistic number instead of a red bar all year.
+        const sustainable = Math.max(150, Math.round((Math.max(baseKm, weeklyAvgKm) * 1.1 * 46) / 50) * 50);
+        tips.push(["improve", `La meta de ${kmTxt(annualGoal)} quedó lejos este año. Con lo que venís corriendo, una meta sostenible para ${now.getFullYear() + 1} sería ~${sustainable} km (cambiala en docs/data/goals.json).`]);
+      }
       else tips.push([left / weeksLeft > weeklyAvgKm * 1.5 ? "watch" : "improve", `Para la meta anual te faltan ${kmTxt(left)}: ≈${kmTxt(left / weeksLeft)} por semana${weeklyAvgKm ? `, hoy promediás ${kmTxt(weeklyAvgKm)}` : ""}.`]);
     }
     if (!monthlyGoal && !annualGoal) tips.push(["watch", "No tenés metas cargadas: definilas en docs/data/goals.json para ver cuánto te falta cada semana."]);
@@ -3711,6 +3761,7 @@ function render(DATA, GOALS) {
     if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de FC, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
     return tips;
   });
+  renderTipOfDay();
 }
 
 // ---------- Theme toggle (dark by default, choice remembered) ----------
