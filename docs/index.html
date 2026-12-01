@@ -552,6 +552,7 @@
   .tips-more[open] > summary { margin-bottom: 6px; }
   .tips-more > div { display: flex; flex-direction: column; gap: 6px; }
   .tips-group { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); margin-top: 8px; }
+  .calib-note { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; font-size: .8rem; line-height: 1.4; color: var(--ink-muted); background: var(--surface-2); border: 1px solid var(--border); }
   .ring-meta .calib { display: block; font-size: .72rem; color: var(--ink-faint); margin-top: 2px; }
   .plan-flag.rest { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 
@@ -942,6 +943,7 @@
       <span class="t-value" id="todayReadinessValue"></span>
       <p class="hoy-reason" id="todayReason"></p>
     </div>
+    <p class="calib-note" id="calibNote" hidden></p>
     <div class="today-block suggest">
       <span class="t-label">¿Qué entrenar hoy?</span>
       <span class="t-sub" id="todaySuggestion" style="font-size:.95rem; color:var(--ink);"></span>
@@ -2431,13 +2433,25 @@ function render(DATA, GOALS) {
   }
 
   const calibNights = Math.min(MIN_NIGHTS, hrvBase.length + (wT && wT.hrv_last_night_avg != null ? 1 : 0));
+  // New watch: say plainly that the numbers settle after ~2 weeks of nights.
+  {
+    const CALIB_NIGHTS = 14;
+    const nights = hist.filter((h) => h.hrv != null && h.date !== wT?.date).length + (wT && wT.hrv_last_night_avg != null ? 1 : 0);
+    const el = document.getElementById("calibNote");
+    if (el && nights < CALIB_NIGHTS) {
+      const left = CALIB_NIGHTS - nights;
+      el.hidden = false;
+      el.textContent = `La app se está calibrando con tu reloj nuevo: llevás ${nights} ${nights === 1 ? "noche" : "noches"} de ${CALIB_NIGHTS}. ` +
+        `Hasta entonces, tomá el puntaje y las recomendaciones como orientativos: se vuelven confiables en ${left === 1 ? "1 noche más" : `unas ${left} noches más`}.`;
+    }
+  }
   const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
   const readinessPill = score >= 75 ? "good" : score >= 50 ? "warning" : "critical";
   const readinessLabel = score >= 75 ? "Recuperado" : score >= 50 ? "Recuperación parcial" : "Fatigado";
   document.getElementById("todayReadinessValue").innerHTML =
     `<span class="ring" style="--p:${score};--rc:var(--${readinessPill})"><b class="mono">${score}</b></span>` +
     `<span class="ring-meta"><span class="pill ${readinessPill}">${readinessLabel}</span><small>puntaje de 100</small>` +
-    (calibNights < MIN_NIGHTS ? `<small class="calib">calibrando · ${calibNights}/${MIN_NIGHTS} noches con el reloj</small>` : "") + `</span>`;
+    `</span>`; // calibration progress lives in #calibNote
   // One line: the factor that weighs most today. The full breakdown sits
   // behind "¿Por qué este puntaje?".
   {
@@ -2543,14 +2557,17 @@ function render(DATA, GOALS) {
   ];
   const planTotal = plan.reduce((s, x) => s + x.km, 0);
 
-  // Match this week's runs to sessions: a long-enough run counts as the long
-  // one; otherwise the same day's session, else the earliest one still pending.
+  // Match this week's runs to sessions: the same day's session first; a
+  // long-enough run counts as the long one only from the day before it on
+  // (a Monday 5 km fills Tuesday's easy run, not Saturday's long one);
+  // otherwise the earliest session still pending.
   {
     const pend = new Set(plan);
     for (const a of [...thisWeekActs].sort((x, y) => x.date.localeCompare(y.date))) {
       if (!pend.size) break;
       const d = dayIdxOf(a.date), lg = plan[2];
-      let pick = pend.has(lg) && a.distanceKm >= lg.km * 0.85 ? lg : [...pend].find((s) => s.day === d);
+      let pick = [...pend].find((s) => s.day === d);
+      if (!pick && pend.has(lg) && d >= lg.day - 1 && a.distanceKm >= lg.km * 0.85) pick = lg;
       if (!pick) pick = [...pend].filter((s) => s !== lg || pend.size === 1).sort((x, y) => x.day - y.day)[0] || [...pend][0];
       pick.done = a;
       PLAN_MATCH.set(a.id, pick);
@@ -3018,7 +3035,15 @@ function render(DATA, GOALS) {
       if (plus.length) parts.push(`Lo que más sumó: ${plus.join(", ")}.`);
       if (minus.length) parts.push(`Lo que más restó: ${minus.join(", ")}.`);
       if (!parts.length) parts.push("Todos los componentes estuvieron cerca de tu nivel habitual.");
-      if (last.W < 0.3) parts.push("Esta carrera no tiene frecuencia cardíaca ni potencia, así que el puntaje se apoya en pocos datos: tomalo como orientativo.");
+      if (last.W < 0.3) {
+        // Say what is really missing: the run's own heart rate, or older runs with heart rate to compare it against.
+        const hasEf = last.comps.some((c) => c.key === "ef");
+        parts.push(last.avgHr == null
+          ? "Esta carrera no tiene frecuencia cardíaca ni potencia, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
+          : hasEf
+            ? "Todavía hay pocas carreras con frecuencia cardíaca para comparar, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
+            : "Esta carrera tiene frecuencia cardíaca, pero casi no hay otras con frecuencia cardíaca para compararla: tus carreras anteriores no la registraron. El puntaje se apoya en pocos datos: tomalo como orientativo. Se vuelve más preciso a medida que sumes carreras con el reloj nuevo.");
+      }
       const age = Math.round((nowT - last.t) / DAY);
       if (age > 30) parts.push(`Ojo: la última carrera evaluable es de hace ${age} días.`);
       setParas("effExplain", parts);
