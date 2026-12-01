@@ -552,6 +552,9 @@
   .tips-more[open] > summary { margin-bottom: 6px; }
   .tips-more > div { display: flex; flex-direction: column; gap: 6px; }
   .tips-group { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); margin-top: 8px; }
+  .tr-mix { margin-top: 4px; font-size: .72rem; line-height: 1.35; color: var(--warning); }
+  .tr-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px dashed var(--ink-faint); vertical-align: middle; margin-right: 8px; }
+  .hoy-headline { margin: 0 0 14px; font-size: 1.15rem; font-weight: 600; line-height: 1.35; color: var(--ink); text-wrap: pretty; }
   .calib-note { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; font-size: .8rem; line-height: 1.4; color: var(--ink-muted); background: var(--surface-2); border: 1px solid var(--border); }
   .ring-meta .calib { display: block; font-size: .72rem; color: var(--ink-faint); margin-top: 2px; }
   .plan-flag.rest { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
@@ -949,6 +952,7 @@
       <span class="hint" id="todayDate"></span>
     </div>
     <!-- One decision first: how you are + what to do, then 4 numbers. -->
+    <p class="hoy-headline" id="todayHeadline" hidden></p>
     <div class="hoy-verdict">
       <span class="t-value" id="todayReadinessValue"></span>
       <p class="hoy-reason" id="todayReason"></p>
@@ -2636,6 +2640,37 @@ function render(DATA, GOALS) {
   todaySendHost.innerHTML = sendable ? sendButtonHtml(sendable, "today") : "";
   todaySendHost.hidden = !sendable;
 
+  // One sentence on top of Hoy: how you are + what to do today + what comes next.
+  {
+    const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
+    const WHY = {
+      "Sueño": "Dormiste poco", "Body Battery": "Tenés poca energía", "Carga de la semana": "Venís con mucha carga esta semana",
+      "Entrenamiento reciente": "Todavía estás asimilando lo último que corriste", "HRV": "Tu cuerpo todavía se está recuperando",
+      "Frecuencia cardíaca en reposo": "Tu frecuencia cardíaca en reposo está alta",
+    };
+    const state = worst && score < 75 ? WHY[worst.label] || "Tu recuperación no está al 100%" : score >= 75 ? "Estás recuperado" : "";
+    const ses = (s) => `${s.kind.toLowerCase()} de ${fmtKm(s.km)} km`;
+    const dayName = (d) => (d === tIdx + 1 ? "mañana" : `el ${DOW_LONG[d]}`);
+    let todo, next = null;
+    if (daysSince == null) todo = "";
+    else if (ranToday) todo = "ya corriste hoy, ahora a descansar";
+    else if (score < 50) {
+      todo = "hoy descanso";
+      next = todaySession && tIdx < 6 ? `Mañana, ${ses(todaySession)}` : null;
+    } else if (todaySession) todo = sendable ? `hoy toca ${sendable.name.split(/\s/)[0].toLowerCase()} de ${fmtKm(sendable.km)} km` : `hoy toca ${ses(todaySession)}`;
+    else todo = pendingS.length ? "hoy descanso según el plan" : "semana cumplida, hoy descanso";
+    if (!next && !(todaySession && !ranToday && score >= 50)) {
+      const n = pendingS.find((s) => s.day > tIdx && s !== todaySession);
+      if (n) next = `${dayName(n.day)[0].toUpperCase()}${dayName(n.day).slice(1)}, ${ses(n)}`;
+    }
+    const first = [state, todo].filter(Boolean).join(": ");
+    const el = document.getElementById("todayHeadline");
+    if (first) {
+      el.hidden = false;
+      el.textContent = `${first[0].toUpperCase()}${first.slice(1)}.${next ? ` ${next}.` : ""}`;
+    }
+  }
+
   // Plan card
   {
     const fmtD = (iso) => { const [, m, d] = iso.split("-"); return `${+d}/${+m}`; };
@@ -4013,6 +4048,12 @@ function render(DATA, GOALS) {
     const host = document.getElementById("trendGrid");
     if (!host) return;
     const ym = (key) => { const [y, m] = key.split("-"); return +y * 12 + (+m - 1); };
+    // Watch change: each watch measures cadence, oxygen uptake and heart rate
+    // its own way, so a jump right at the change is the watch, not you.
+    const curDev = activities.find((a) => a.device)?.device;
+    const newSince = curDev && activities.some((a) => a.device && a.device !== curDev)
+      ? activities.filter((a) => a.device === curDev).reduce((m, a) => (a.date < m ? a.date : m), "9999") : null;
+    const devName = curDev ? curDev.replace(/^Forerunner\s*/i, "Forerunner ") : "";
     const spark = (t) => {
       const W = 300, H = 74, P = 6;
       const ms = t.months, x0 = ym(ms[0].key), x1 = ym(ms[ms.length - 1].key);
@@ -4023,7 +4064,10 @@ function render(DATA, GOALS) {
       ms.forEach((m, i) => { const gap = i && ym(m.key) - ym(ms[i - 1].key) > 3; d += `${!i || gap ? "M" : "L"}${X(m.key).toFixed(1)},${Y(m.v).toFixed(1)}`; });
       const dots = ms.map((m, i) => `<circle cx="${X(m.key).toFixed(1)}" cy="${Y(m.v).toFixed(1)}" r="${i === ms.length - 1 ? 4 : 2.2}" fill="var(--tone)" ${i === ms.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${m.key}: ${t.fmt(m.v)} (${m.n})</title></circle>`).join("");
       const yRec = Y(t.recentV);
-      return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t.label} por mes"><path d="${d}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+      const nk = newSince && newSince.slice(0, 7);
+      const mark = nk && ym(nk) > x0 && ym(nk) <= x1
+        ? `<line x1="${X(nk).toFixed(1)}" x2="${X(nk).toFixed(1)}" y1="0" y2="${H}" stroke="var(--ink-faint)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"><title>Desde acá: ${escAttr(devName)}</title></line>` : "";
+      return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t.label} por mes">${mark}<path d="${d}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
         <div class="tr-axis"><span>${+ms[0].key.slice(5, 7)}/${ms[0].key.slice(0, 4)}</span><span>${t.invert ? "↑ más rápido" : ""}</span><span>${+ms[ms.length - 1].key.slice(5, 7)}/${ms[ms.length - 1].key.slice(0, 4)}</span></div>`;
     };
     const shown = trendModel.filter((t) => !t.empty || ["eff", "vo2", "hr"].includes(t.k));
@@ -4036,9 +4080,16 @@ function render(DATA, GOALS) {
         <div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div>
         <div class="tr-val"><span class="mono">${t.fmt(t.recentV)}</span>${t.delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}${word}</span>` : ""}</div>
         <div class="tr-cmp">últimas 5, desde ${MONTHS_SHORT[+t.since.slice(5, 7) - 1]} de ${t.since.slice(0, 4)}${t.prevV != null ? ` · antes ${t.fmt(t.prevV)}` : ""}</div>
+        ${newSince && !["pace", "dist"].includes(t.k) && t.delta != null && new Set(t.pts.slice(0, 15).map((x) => x.a.device)).size > 1 ? `<div class="tr-mix">Compara carreras de relojes distintos: parte del cambio puede ser el reloj.</div>` : ""}
         <div class="tr-spark">${spark(t)}</div>
       </div>`;
     }).join("");
+    // One legend for the dashed line, under the grid.
+    let leg = document.getElementById("trendWatchNote");
+    if (newSince) {
+      if (!leg) { leg = document.createElement("p"); leg.id = "trendWatchNote"; leg.className = "caption tr-legend"; host.after(leg); }
+      leg.innerHTML = `<i></i>La línea punteada marca cuándo empezaste con el ${escAttr(devName)} (${MONTHS_SHORT[+newSince.slice(5, 7) - 1]} de ${newSince.slice(0, 4)}). Cada reloj mide la cadencia, la frecuencia cardíaca y el consumo máximo de oxígeno a su manera: un salto justo en esa línea puede ser el reloj, no un cambio tuyo.`;
+    }
   })();
 
   tipSafe("sec-trends", () => {
