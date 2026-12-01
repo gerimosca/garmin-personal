@@ -576,6 +576,18 @@
   /* Progreso: advanced analysis folded behind one row */
   .card.fold-toggle { padding: 0; }
 
+  /* Zapatillas */
+  .shoe-list { display: flex; flex-direction: column; gap: 14px; }
+  .shoe { display: flex; flex-direction: column; gap: 6px; }
+  .shoe.retired { opacity: .65; margin-top: 10px; }
+  .shoe-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .shoe-top b { min-width: 0; overflow-wrap: anywhere; }
+  .shoe-top .mono { font-weight: 700; white-space: nowrap; }
+  .shoe-top small { font-weight: 400; color: var(--ink-muted); }
+  .shoe-fill.warning { background: var(--warning); } .shoe-fill.critical { background: var(--critical); }
+  .shoe-sub { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: .78rem; color: var(--ink-muted); }
+  .shoe-empty { margin: 0; font-weight: 600; }
+
   /* Hoy: verdict + 4 numbers */
   .hoy-verdict { display: flex; flex-direction: column; gap: 8px; }
   .hoy-verdict .t-value { display: flex; align-items: center; gap: 14px; font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
@@ -583,7 +595,7 @@
   .hoy-reason span { color: var(--ink-muted); }
   .hoy-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .hm { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); min-width: 0; }
-  .hm-l { font-size: .72rem; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hm-l { font-size: .72rem; color: var(--ink-muted); line-height: 1.25; }
   .hm-v { font-size: 1.15rem; font-weight: 700; }
   .hm-v small { font-size: .7rem; font-weight: 400; color: var(--ink-muted); }
   .hm-s { font-size: .72rem; color: var(--ink-muted); }
@@ -922,7 +934,7 @@
     <details class="fold-more">
       <summary>¿Por qué este puntaje?</summary>
       <div class="t-sub factors" id="todayReadinessSub"></div>
-      <p class="caption">Empieza en 100 y resta por sueño corto, entrenamiento de los últimos días, una semana muy cargada, Body Battery bajo y, desde la 7ª noche con el reloj, HRV y FC en reposo por debajo de tu base. Es una estimación, no un diagnóstico.</p>
+      <p class="caption">Empieza en 100 y resta por sueño corto, entrenamiento de los últimos días, una semana muy cargada, Body Battery bajo y, desde la 7ª noche con el reloj, HRV y frecuencia cardíaca en reposo por debajo de tu base. Es una estimación, no un diagnóstico.</p>
     </details>
     <div class="tips" id="todayTip" hidden></div>
   </section>
@@ -1017,7 +1029,7 @@
       <h3 class="d-h">Tramos automáticos <span class="hint">barra = velocidad del tramo</span></h3>
       <div class="table-scroll">
         <table>
-          <thead><tr><th>#</th><th class="num">Dist.</th><th class="num">Ritmo</th><th class="num">FC</th><th class="num">Cadencia</th><th class="num">Desnivel</th></tr></thead>
+          <thead><tr><th>#</th><th class="num">Dist.</th><th class="num">Ritmo</th><th class="num">Frecuencia cardíaca</th><th class="num">Cadencia</th><th class="num">Desnivel</th></tr></thead>
           <tbody id="detailSplitsBody"></tbody>
         </table>
       </div>
@@ -1035,7 +1047,7 @@
     <div class="table-scroll" id="drillTableWrap" hidden>
       <table>
         <thead>
-          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">FC prom.</th><th>Reloj</th></tr>
+          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">Frecuencia cardíaca promedio</th><th>Reloj</th></tr>
         </thead>
         <tbody id="drillTableBody"></tbody>
       </table>
@@ -1067,6 +1079,15 @@
       <div class="evo-grid" id="pcGrid"></div>
     </div>
   </section>
+
+  <section class="card" id="sec-shoes">
+    <div class="card-head">
+      <h2 data-icon="👟">Zapatillas</h2>
+      <span class="hint" id="shoesHint"></span>
+    </div>
+    <div class="shoe-list" id="shoeList"></div>
+  </section>
+
   <section class="card tone-teal" id="improveCard">
     <div class="card-head">
       <h2 data-icon="↗">¿Estás mejorando como corredor?</h2>
@@ -1093,7 +1114,7 @@
     <h3 style="font-size:.95rem; margin-top:8px;">Ritmo vs frecuencia cardíaca</h3>
     <p class="eff-insight" id="phInsight"></p>
     <details class="more-block">
-    <summary>Ver análisis detallado <span>gráficos, ritmo a FC fija y tabla por intensidad</span></summary>
+    <summary>Ver análisis detallado <span>gráficos, ritmo a frecuencia cardíaca fija y tabla por intensidad</span></summary>
     <div class="more-body">
     <div class="range-pills" id="phModePills"></div>
     <div class="eff-chart" id="phScatter"></div>
@@ -1114,15 +1135,15 @@
       <p><b>Datos medidos</b> (vienen del reloj, tal como los registra Garmin Connect): ritmo, frecuencia cardíaca, cadencia, longitud de zancada, potencia de carrera, tiempo de contacto con el suelo, oscilación vertical, ratio vertical, desnivel. El <b>ritmo ajustado a pendiente (GAP)</b> lo calcula Garmin; cuando existe se usa en lugar del ritmo crudo.</p>
       <p><b>Indicadores calculados</b> (por esta app):</p>
       <ul>
-        <li><b>Ritmo vs FC</b> (35%): qué tan rápido corriste comparado con lo que suele darte esa misma FC, según una recta ritmo↔FC ajustada a tus carreras anteriores.</li>
+        <li><b>Ritmo vs frecuencia cardíaca</b> (35%): qué tan rápido corriste comparado con lo que suele darte esa misma frecuencia cardíaca, según una recta ritmo↔frecuencia cardíaca ajustada a tus carreras anteriores.</li>
         <li><b>Ritmo vs potencia</b> (20%): igual, pero velocidad a igual potencia.</li>
-        <li><b>Recorrido comparable</b> (15%): mismo lugar y distancia parecida (±20%) — velocidad por latido (o ritmo, si no hay FC) contra la mediana de tus veces anteriores ahí.</li>
+        <li><b>Recorrido comparable</b> (15%): mismo lugar y distancia parecida (±20%) — velocidad por latido (o ritmo, si no hay frecuencia cardíaca) contra la mediana de tus veces anteriores ahí.</li>
         <li><b>Cadencia</b> (8%) y <b>tiempo de contacto</b> (8%): a igual ritmo, más cadencia y menos contacto suelen indicar una zancada más económica.</li>
         <li><b>Oscilación vertical</b> (5%) y <b>ratio vertical</b> (5%): a igual ritmo, menos rebote es mejor.</li>
-        <li><b>Longitud de zancada</b> (4%): a igual FC, más metros por paso es mejor.</li>
+        <li><b>Longitud de zancada</b> (4%): a igual frecuencia cardíaca, más metros por paso es mejor.</li>
       </ul>
       <p>Cada componente compara la carrera con las hasta 60 anteriores (últimos 2 años) y se convierte a 0–100, donde <b>50 = tu nivel habitual</b>. El puntaje es el promedio ponderado <b>solo de los componentes que tu reloj registró en esa carrera</b>: si una métrica no existe, su peso se reparte entre las demás, así que no te penaliza. Se excluyen carreras de menos de 2 km o 10 min y, salvo que haya GAP, las de mucho desnivel (&gt;10 m/km) para lo que depende del ritmo.</p>
-      <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con FC y potencia, bastante más.</p>
+      <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con frecuencia cardíaca y potencia, bastante más.</p>
     </details>
   </section>
   <section class="card predict-section tone-violet" id="sec-predict">
@@ -1206,7 +1227,7 @@
     <div class="evo-grid" id="evoGrid"></div>
     <p class="caption" id="evoEfficiencyNote" style="font-style:italic;"></p>
     <div id="evoZonesWrap">
-      <h3 style="font-size:.9rem;">Tiempo en zonas de FC en el período</h3>
+      <h3 style="font-size:.9rem;">Tiempo en zonas de frecuencia cardíaca en el período</h3>
       <div class="hr-zone-radial" id="evoZoneBar"></div>
       <div class="hr-zone-legend" id="evoZoneLegend"></div>
       <p class="caption" id="evoZoneCoverage"></p>
@@ -1262,6 +1283,13 @@ async function main() {
     goals = gres.ok ? await gres.json() : {};
   } catch {
     goals = {};
+  }
+  try {
+    // Shoes from Garmin Connect (written by `cli gear`); optional.
+    const sres = await fetch("./data/gear.json", { cache: "no-store" });
+    GEAR = sres.ok ? (await sres.json()).shoes || [] : null;
+  } catch {
+    GEAR = null;
   }
   document.getElementById("loadingMsg").hidden = true;
   document.getElementById("page").hidden = false;
@@ -1738,7 +1766,7 @@ function render(DATA, GOALS) {
     return weekKeys.map((k) => ({ value: k, label: pcPeriodLabel("week", k) }));
   }
   // higherIsBetter: true/false colors the delta green/red by direction;
-  // null means the metric has no universal "better" direction (FC, cadencia,
+  // null means the metric has no universal "better" direction (frecuencia cardíaca, cadencia,
   // desnivel, duración promedio depend on what you trained that day, not on
   // whether it went up or down) — shown as a plain, uncolored delta instead
   // of falsely implying progress or regression.
@@ -1829,7 +1857,7 @@ function render(DATA, GOALS) {
       pcTileHtml("Ritmo promedio", aM.avgPace, bM.avgPace, false, (v) => (v != null ? fmtPace(v) : "—")),
       pcTileHtml("Distancia promedio", aM.avgDistanceKm, bM.avgDistanceKm, null, (v) => (v != null ? v.toFixed(2) + " km" : "—")),
       pcTileHtml("Duración promedio", aM.avgDurationMin, bM.avgDurationMin, null, (v) => (v != null ? fmtDuration(v) : "—")),
-      pcTileHtml("FC promedio", aM.avgHr, bM.avgHr, null, (v) => (v != null ? Math.round(v) + " ppm" : "—")),
+      pcTileHtml("Frecuencia cardíaca promedio", aM.avgHr, bM.avgHr, null, (v) => (v != null ? Math.round(v) + " ppm" : "—")),
       pcTileHtml("Cadencia promedio", aM.avgCadence, bM.avgCadence, null, (v) => (v != null ? Math.round(v) + " pasos/min" : "—")),
       pcTileHtml("Desnivel promedio", aM.avgElevationGain, bM.avgElevationGain, null, (v) => (v != null ? Math.round(v) + " m" : "—")),
     ].join("");
@@ -1864,7 +1892,7 @@ function render(DATA, GOALS) {
         <td class="num">${a.distanceKm != null ? a.distanceKm.toFixed(2) + " km" : "—"}</td>
         <td class="num">${fmtDuration(a.durationMin)}</td>
         <td class="num">${fmtPace(a.paceMinPerKm)}</td>
-        <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " ppm" : "sin FC"}</td>
+        <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " ppm" : "sin frecuencia cardíaca"}</td>
         <td class="dim" style="font-size:.78rem;">${a.device ?? "—"}</td>
       </tr>`;
   }
@@ -2106,8 +2134,8 @@ function render(DATA, GOALS) {
       { tone: "violet", label: "Duración", value: hms(summary.durationMin), sub: summary.calories ? `${summary.calories} kcal` : "" },
       { tone: "teal", label: "Ritmo medio", value: summary.paceMinPerKm != null ? `${fmtPace(summary.paceMinPerKm).replace("/km", "")} <small>/km</small>` : "—",
         sub: summary.gapPaceMinPerKm != null ? `ajustado a pendiente ${fmtPace(summary.gapPaceMinPerKm)}` : "" },
-      { tone: "coral", label: "FC media", value: summary.avgHr != null ? `${summary.avgHr} <small>ppm</small>` : "—",
-        sub: summary.avgHr != null ? (summary.maxHr != null ? `máx ${summary.maxHr} ppm` : "") : "sin sensor de FC" },
+      { tone: "coral", label: "Frecuencia cardíaca media", value: summary.avgHr != null ? `${summary.avgHr} <small>ppm</small>` : "—",
+        sub: summary.avgHr != null ? (summary.maxHr != null ? `máx ${summary.maxHr} ppm` : "") : "sin sensor de frecuencia cardíaca" },
     ];
     document.getElementById("detailKpis").innerHTML = kpis
       .map((k) => `<div class="kpi" style="--tone:var(--t-${k.tone})"><span class="label">${k.label}</span><span class="value">${k.value}</span>${k.sub ? `<span class="sub">${k.sub}</span>` : ""}</div>`)
@@ -2312,7 +2340,7 @@ function render(DATA, GOALS) {
     const recent120 = activities.filter((a) => daysAgo(a.date) <= 120);
     const est = recent120.filter((a) => a.tss == null).length;
     $("loadCaption").textContent = recent120.length
-      ? `Carga = cuánto te exigió cada carrera, según duración y frecuencia cardíaca. ${est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen FC: su carga se estima por duración y ritmo. ` : ""}` +
+      ? `Carga = cuánto te exigió cada carrera, según duración y frecuencia cardíaca. ${est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración y ritmo. ` : ""}` +
         `Estado físico = tu carga promedio de las últimas 6 semanas (sube con la constancia). Fatiga = la de la última semana. Forma = estado físico menos fatiga: negativa cuando venís cargado, positiva cuando estás descansado. ` +
         `Aumento de carga = esta semana contra tu promedio de las 4 anteriores: entre 0,8× y 1,3× es la zona segura para progresar.`
       : "Sin carreras en los últimos 120 días.";
@@ -2370,7 +2398,7 @@ function render(DATA, GOALS) {
   if (wT && wT.resting_hr != null && rhrBase.length >= MIN_NIGHTS) {
     const base = rhrBase.reduce((s, h) => s + h.resting_hr, 0) / rhrBase.length;
     const diff = wT.resting_hr - base;
-    if (diff >= 3) factors.push({ label: "FC en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${wT.resting_hr} ppm, +${diff.toFixed(0)} sobre tu base` });
+    if (diff >= 3) factors.push({ label: "Frecuencia cardíaca en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${wT.resting_hr} ppm, +${diff.toFixed(0)} sobre tu base` });
   }
 
   // 5) Body Battery peak (Garmin's own overnight recovery estimate)
@@ -2656,7 +2684,7 @@ function render(DATA, GOALS) {
         sub: sleepOk ? st(ss >= 80 ? "good" : ss >= 60 ? "warning" : "critical", `puntaje ${ss}`) : "sin dato de anoche" },
       { label: "Body Battery máx.", value: bb != null ? `${bb}` : "—",
         sub: bb != null ? st(bb >= 75 ? "good" : bb >= 50 ? "warning" : "critical", bb >= 75 ? "recargado" : bb >= 50 ? "a medias" : "bajo") : "" },
-      { label: "FC en reposo", value: wToday?.resting_hr != null ? `${wToday.resting_hr} <small>ppm</small>` : "—", sub: "" },
+      { label: "Frecuencia cardíaca en reposo", value: wToday?.resting_hr != null ? `${wToday.resting_hr} <small>ppm</small>` : "—", sub: "" },
       { label: "Pasos", value: wToday?.steps != null ? Number(wToday.steps).toLocaleString("es-AR") : "—", sub: "" },
     ];
     document.getElementById("todayWellnessGrid").innerHTML = metrics
@@ -2708,7 +2736,7 @@ function render(DATA, GOALS) {
   }
   // Compares average HR between two periods using ONLY activities run at a
   // genuinely similar pace (within ±12% of a shared reference pace) and
-  // excluding hilly ones — "¿tu FC bajó a un ritmo parecido?" rather than a
+  // excluding hilly ones — "¿tu frecuencia cardíaca bajó a un ritmo parecido?" rather than a
   // derived pace-at-one-fixed-HR number, which is both easier to read and
   // harder to accidentally confound with different terrain/distance.
   function comparableEffortHR(curList, prevList) {
@@ -2791,7 +2819,7 @@ function render(DATA, GOALS) {
       document.getElementById("evoZoneBar").innerHTML = "";
       document.getElementById("evoZoneLegend").innerHTML = "";
       document.getElementById("evoZoneCoverage").textContent =
-        "Todavía no hay carreras con zonas de FC descargadas en este período (se completan de a poco en cada sync).";
+        "Todavía no hay carreras con zonas de frecuencia cardíaca descargadas en este período (se completan de a poco en cada sync).";
       return;
     }
     document.getElementById("evoZoneBar").innerHTML = radialZoneSVG(
@@ -2800,7 +2828,7 @@ function render(DATA, GOALS) {
     document.getElementById("evoZoneLegend").innerHTML = zoneTotals
       .map((secs, i) => (secs > 0 ? `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>Z${i + 1}${zoneLow[i] ? " ≥" + zoneLow[i] + " ppm" : ""} · ${Math.round(secs / 60)} min</span>` : ""))
       .join("");
-    document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} carreras del período con zonas de FC descargadas.`;
+    document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} carreras del período con zonas de frecuencia cardíaca descargadas.`;
   }
 
   function renderEvo() {
@@ -2825,7 +2853,7 @@ function render(DATA, GOALS) {
     document.getElementById("evoGrid").innerHTML = [
       evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
       evoTile("Ritmo medio", paceCur, pacePrev, false, fmtPace),
-      evoTile("FC a ritmo parecido", hrCur, hrPrev, false, (v) => Math.round(v) + " ppm"),
+      evoTile("Frecuencia cardíaca a ritmo parecido", hrCur, hrPrev, false, (v) => Math.round(v) + " ppm"),
       evoTile("VO2 máx. promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
       evoTile("Estado físico", ctlNow, ctlPast, true, (v) => v.toFixed(0)),
     ].join("");
@@ -2865,13 +2893,13 @@ function render(DATA, GOALS) {
     const paceOk = (r) => r.gapPaceMinPerKm != null || flatEnough(r);
 
     const COMPS = [
-      { key: "ef", label: "Ritmo vs FC", w: 0.35, x: (r) => r.avgHr, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual FC" },
+      { key: "ef", label: "Ritmo vs frecuencia cardíaca", w: 0.35, x: (r) => r.avgHr, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual frecuencia cardíaca" },
       { key: "power", label: "Ritmo vs potencia", w: 0.2, x: (r) => r.avgPower, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual potencia" },
       { key: "cadence", label: "Cadencia", w: 0.08, x: (r) => r.speed, y: (r) => r.avgCadence, better: 1, unit: "pasos/min", at: "a igual ritmo" },
       { key: "gct", label: "Tiempo de contacto", w: 0.08, x: (r) => r.speed, y: (r) => r.gctMs, better: -1, unit: "ms", at: "a igual ritmo" },
       { key: "vo", label: "Oscilación vertical", w: 0.05, x: (r) => r.speed, y: (r) => r.verticalOscCm, better: -1, unit: "cm", at: "a igual ritmo" },
       { key: "vr", label: "Ratio vertical", w: 0.05, x: (r) => r.speed, y: (r) => r.verticalRatio, better: -1, unit: "%", at: "a igual ritmo" },
-      { key: "stride", label: "Longitud de zancada", w: 0.04, x: (r) => r.avgHr, y: (r) => r.avgStrideM, better: 1, unit: "cm", at: "a igual FC" },
+      { key: "stride", label: "Longitud de zancada", w: 0.04, x: (r) => r.avgHr, y: (r) => r.avgStrideM, better: 1, unit: "cm", at: "a igual frecuencia cardíaca" },
     ];
     const ROUTE = { key: "route", label: "Recorrido comparable", w: 0.15 };
     const ALL = [...COMPS, ROUTE];
@@ -2956,14 +2984,14 @@ function render(DATA, GOALS) {
     // --- Explanation of the latest score ---
     if (last) {
       const contrib = last.comps.map((c) => ({ ...c, pts: ((c.score - 50) * c.w) / last.W })).sort((a, b) => b.pts - a.pts);
-      const cl = (c) => compLabel(c.key).toLowerCase() + (c.key === "route" && !c.useHr ? " (solo ritmo, sin FC)" : "");
+      const cl = (c) => compLabel(c.key).toLowerCase() + (c.key === "route" && !c.useHr ? " (solo ritmo, sin frecuencia cardíaca)" : "");
       const plus = contrib.filter((c) => c.pts >= 1).map((c) => `${cl(c)} (+${c.pts.toFixed(0)})`);
       const minus = contrib.filter((c) => c.pts <= -1).reverse().map((c) => `${cl(c)} (${c.pts.toFixed(0)})`);
       const parts = [];
       if (plus.length) parts.push(`Lo que más sumó: ${plus.join(", ")}.`);
       if (minus.length) parts.push(`Lo que más restó: ${minus.join(", ")}.`);
       if (!parts.length) parts.push("Todos los componentes estuvieron cerca de tu nivel habitual.");
-      if (last.W < 0.3) parts.push("Esta carrera no tiene FC ni potencia, así que el puntaje se apoya en pocos datos: tomalo como orientativo.");
+      if (last.W < 0.3) parts.push("Esta carrera no tiene frecuencia cardíaca ni potencia, así que el puntaje se apoya en pocos datos: tomalo como orientativo.");
       const age = Math.round((nowT - last.t) / DAY);
       if (age > 30) parts.push(`Ojo: la última carrera evaluable es de hace ${age} días.`);
       $("effExplain").textContent = parts.join(" ");
@@ -3028,7 +3056,7 @@ function render(DATA, GOALS) {
     if (tooFew.length) miss.push(`Con dato pero todavía sin suficientes carreras para comparar: ${tooFew.join(", ")}.`);
     $("effMissing").textContent = miss.join(" ");
 
-    // ---------- B. Ritmo vs FC ----------
+    // ---------- B. Ritmo vs frecuencia cardíaca ----------
     const hrRuns = effRuns.filter((r) => r.avgHr != null && paceOk(r));
     if (hrRuns.length < 4) {
       $("phInsight").textContent = "Hacen falta al menos 4 carreras con frecuencia cardíaca (y sin mucho desnivel) para analizar esta relación.";
@@ -3040,7 +3068,7 @@ function render(DATA, GOALS) {
     let recentName = "los últimos 60 días";
     if (recent.length < 3) {
       recent = hrRuns.slice(-Math.min(8, Math.floor(hrRuns.length / 2)));
-      recentName = `tus últimas ${recent.length} carreras con FC (desde ${fmtD(recent[0].t)})`;
+      recentName = `tus últimas ${recent.length} carreras con frecuencia cardíaca (desde ${fmtD(recent[0].t)})`;
     }
     const recentStart = recent[0].t;
     let prev = hrRuns.filter((r) => r.t < recentStart && recentStart - r.t <= 180 * DAY);
@@ -3056,14 +3084,14 @@ function render(DATA, GOALS) {
       const dP = matches.reduce((s, m) => s + m.dPace, 0) / matches.length;
       const dH = matches.reduce((s, m) => s + m.dHr, 0) / matches.length;
       const hrTxt = `con una frecuencia cardíaca similar (${dH >= 0 ? "+" : ""}${dH.toFixed(0)} ppm de diferencia media)`;
-      const base = `En ${recentName} (${matches.length} carrera${matches.length === 1 ? "" : "s"} comparadas con otras de FC parecida, ±3 ppm)`;
+      const base = `En ${recentName} (${matches.length} carrera${matches.length === 1 ? "" : "s"} comparadas con otras de frecuencia cardíaca parecida, ±3 ppm)`;
       $("phInsight").textContent = Math.abs(dP) < 4
         ? `${base}, tu ritmo se mantuvo estable ${hrTxt}. Tu eficiencia aeróbica no cambió de forma apreciable.`
         : dP > 0
           ? `${base}, mejoraste tu ritmo medio en ${dP.toFixed(0)} segundos por kilómetro ${hrTxt}. Esto sugiere una mejora de tu eficiencia aeróbica.`
           : `${base}, tu ritmo medio fue ${Math.abs(dP).toFixed(0)} segundos por kilómetro más lento ${hrTxt}. Puede ser fatiga, calor o pérdida de forma: vale la pena mirarlo en las próximas semanas.`;
     } else {
-      $("phInsight").textContent = `En ${recentName} no hay carreras previas con una FC parecida (±3 ppm) para comparar ritmo a igual esfuerzo.`;
+      $("phInsight").textContent = `En ${recentName} no hay carreras previas con una frecuencia cardíaca parecida (±3 ppm) para comparar ritmo a igual esfuerzo.`;
     }
 
     // Scatter: per run or per lap (laps loaded lazily from the detail files).
@@ -3088,9 +3116,9 @@ function render(DATA, GOALS) {
             if (s.avgHr && p && s.distanceM >= 800 && p >= 3 && p <= 12) items.push({ x: s.avgHr, y: p, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b> · parcial ${s.index}<br>${sPace(p)}/km · ${Math.round(s.avgHr)} ppm` });
           }
         }
-        if (!items.length) { $("phScatter").innerHTML = `<p class="caption">No hay parciales con FC en las carreras con detalle descargado.</p>`; return; }
+        if (!items.length) { $("phScatter").innerHTML = `<p class="caption">No hay parciales con frecuencia cardíaca en las carreras con detalle descargado.</p>`; return; }
       }
-      $("phScatter").innerHTML = scatterSvg(items, { xLabel: "FC media (ppm)", yLabel: "ritmo (min/km) · más arriba = más rápido" });
+      $("phScatter").innerHTML = scatterSvg(items, { xLabel: "Frecuencia cardíaca media (ppm)", yLabel: "ritmo (min/km) · más arriba = más rápido" });
     }
     document.querySelectorAll("#phModePills button").forEach((b) => b.addEventListener("click", () => {
       phMode = b.dataset.m;
@@ -3126,10 +3154,10 @@ function render(DATA, GOALS) {
       });
       const histMed = median(trend.slice(0, -1).map((x) => x.p));
       const d = (histMed - trend[trend.length - 1].p) * 60;
-      $("phTrendNote").textContent = `Ritmo estimado a ${refHr} ppm (tu FC media típica), ajustando una recta ritmo↔FC a las carreras de los 120 días previos a cada mes. Más arriba = más rápido a igual esfuerzo. Último valor (${new Intl.DateTimeFormat("es-AR", { month: "short", year: "numeric" }).format(new Date(trend[trend.length - 1].t))}): ${sPace(trend[trend.length - 1].p)}/km, ${Math.abs(d) < 4 ? "en línea con" : `${Math.abs(d).toFixed(0)} s/km ${d >= 0 ? "más rápido que" : "más lento que"}`} tu mediana histórica (${sPace(histMed)}/km) a la misma FC.`;
+      $("phTrendNote").textContent = `Ritmo estimado a ${refHr} ppm (tu frecuencia cardíaca media típica), ajustando una recta ritmo↔frecuencia cardíaca a las carreras de los 120 días previos a cada mes. Más arriba = más rápido a igual esfuerzo. Último valor (${new Intl.DateTimeFormat("es-AR", { month: "short", year: "numeric" }).format(new Date(trend[trend.length - 1].t))}): ${sPace(trend[trend.length - 1].p)}/km, ${Math.abs(d) < 4 ? "en línea con" : `${Math.abs(d).toFixed(0)} s/km ${d >= 0 ? "más rápido que" : "más lento que"}`} tu mediana histórica (${sPace(histMed)}/km) a la misma frecuencia cardíaca.`;
     } else {
       $("phTrend").innerHTML = "";
-      $("phTrendNote").textContent = "Todavía no hay suficientes meses con carreras con FC para trazar la evolución.";
+      $("phTrendNote").textContent = "Todavía no hay suficientes meses con carreras con frecuencia cardíaca para trazar la evolución.";
     }
 
     // Similar-intensity comparison: 10-bpm bands, recent vs earlier.
@@ -3142,8 +3170,8 @@ function render(DATA, GOALS) {
       const cls = d == null ? "" : Math.abs(d) < 4 ? "" : d > 0 ? "color:var(--good)" : "color:var(--critical)";
       return `<tr><td>${b}–${b + 9} ppm</td><td class="mono">${mr != null ? sPace(mr) + "/km" : "—"} <span style="color:var(--ink-faint)">(${rc.length})</span></td><td class="mono">${mp != null ? sPace(mp) + "/km" : "—"} <span style="color:var(--ink-faint)">(${pv.length})</span></td><td class="mono" style="${cls}">${d == null ? "—" : (d >= 0 ? "−" : "+") + Math.abs(d).toFixed(0) + " s/km"}</td></tr>`;
     });
-    $("phBands").innerHTML = `<thead><tr><th>FC media</th><th>Reciente</th><th>Anterior</th><th>Cambio de ritmo</th></tr></thead><tbody>${rows.join("")}</tbody>`;
-    $("phBandsNote").textContent = `Reciente = ${recentName}; anterior = ${prev.length} carreras previas. Mediana de ritmo por franja de FC (entre paréntesis, cantidad de carreras). “−” = más rápido a igual esfuerzo.`;
+    $("phBands").innerHTML = `<thead><tr><th>Frecuencia cardíaca media</th><th>Reciente</th><th>Anterior</th><th>Cambio de ritmo</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+    $("phBandsNote").textContent = `Reciente = ${recentName}; anterior = ${prev.length} carreras previas. Mediana de ritmo por franja de frecuencia cardíaca (entre paréntesis, cantidad de carreras). “−” = más rápido a igual esfuerzo.`;
   }
 
   // Shared SVG helpers for the improvement module (hand-rolled like the rest
@@ -3215,7 +3243,7 @@ function render(DATA, GOALS) {
     ] : [];
     const tiles = [
       ...sleepTiles,
-      { label: "FC en reposo", value: w.resting_hr != null ? w.resting_hr + " ppm" : "—", tone: "coral" },
+      { label: "Frecuencia cardíaca en reposo", value: w.resting_hr != null ? w.resting_hr + " ppm" : "—", tone: "coral" },
       { label: "Estrés", tone: "amber", meter: w.stress_avg, value: w.stress_avg != null ? `${w.stress_avg}${semaphoreDot(stressSemaphore(w.stress_avg))}` : "—" },
       {
         label: "Body Battery", tone: "teal", meter: w.body_battery_high,
@@ -3275,7 +3303,7 @@ function render(DATA, GOALS) {
   // every card shout). They go into one pool: Hoy shows the single most
   // important one, and the rest sit behind "Ver todos los consejos".
   const TIP_SECTIONS = {
-    "sec-hoy": "Hoy", "sec-bienestar": "Bienestar", "sec-load": "Carga", improveCard: "Eficiencia",
+    "sec-hoy": "Hoy", "sec-bienestar": "Bienestar", "sec-shoes": "Zapatillas", "sec-load": "Carga", improveCard: "Eficiencia",
     "sec-summary": "Resumen", "sec-goals": "Objetivos", "sec-records": "Récords", "sec-predict": "Predicción",
     "sec-history": "Historial", "sec-evo": "Evolución", "sec-trends": "Tendencias",
   };
@@ -3349,14 +3377,14 @@ function render(DATA, GOALS) {
     const rhr = (DATA.wellness.history || []).filter((h) => h.date < todayStr && h.resting_hr != null).slice(-28);
     if (w.resting_hr != null && rhr.length >= 7) {
       const base = rhr.reduce((s, h) => s + h.resting_hr, 0) / rhr.length;
-      if (w.resting_hr - base >= 3) tips.push(["watch", `FC en reposo ${w.resting_hr} ppm, ${(w.resting_hr - base).toFixed(0)} por encima de tu base: puede ser cansancio, estrés o algo que se está incubando.`]);
+      if (w.resting_hr - base >= 3) tips.push(["watch", `Frecuencia cardíaca en reposo ${w.resting_hr} ppm, ${(w.resting_hr - base).toFixed(0)} por encima de tu base: puede ser cansancio, estrés o algo que se está incubando.`]);
     }
     return tips;
   });
 
   tipSafe("improveCard", () => {
     const tips = [];
-    if (noHr10 >= 5) tips.push(["improve", `${noHr10} de tus últimas 10 carreras no tienen FC, así que la eficiencia se apoya en pocos datos. Con el Forerunner 265 dejá activo el sensor de muñeca (o usá banda) para que mida de verdad.`]);
+    if (noHr10 >= 5) tips.push(["improve", `${noHr10} de tus últimas 10 carreras no tienen frecuencia cardíaca, así que la eficiencia se apoya en pocos datos. Con el Forerunner 265 dejá activo el sensor de muñeca (o usá banda) para que mida de verdad.`]);
     const cad = med(last10.map((a) => a.avgCadence));
     if (cad != null) {
       if (cad < 165) tips.push(["improve", `Cadencia típica ${Math.round(cad)} pasos/min: subirla un 5% (≈${Math.round(cad * 1.05)}) acorta la zancada y reduce el impacto por paso.`]);
@@ -3527,7 +3555,7 @@ function render(DATA, GOALS) {
         if (dh > avgH(hrS.slice(0, hh)) * 0.05 && d >= -2 / 60) tips.push(["watch", `Deriva cardíaca: +${dh.toFixed(0)} ppm en la segunda mitad sin ir más rápido. Es normal con calor; si se repite, falta base aeróbica o hidratación.`]);
       }
     }
-    if (summary.avgHr == null) tips.push(["watch", "Esta carrera no tiene FC: con el 265 vas a ver zonas, deriva cardíaca y eficiencia."]);
+    if (summary.avgHr == null) tips.push(["watch", "Esta carrera no tiene frecuencia cardíaca: con el 265 vas a ver zonas, deriva cardíaca y eficiencia."]);
     if (summary.avgCadence != null) {
       if (summary.avgCadence < 160) tips.push(["improve", `Cadencia ${Math.round(summary.avgCadence)} pasos/min: pasos un poco más cortos y rápidos (≈${Math.round(summary.avgCadence * 1.05)}) reducen el impacto.`]);
       else if (summary.avgCadence >= 170) tips.push(["good", `Cadencia ${Math.round(summary.avgCadence)} pasos/min, en rango económico.`]);
@@ -3645,12 +3673,12 @@ function render(DATA, GOALS) {
         const hrRef = med(hrNear.map((b) => b.avgHr));
         if (hrRef != null && hrNear.length >= 3) {
           m.hrDelta = a.avgHr - hrRef;
-          if (m.hrDelta <= -3) F("good", `FC ${a.avgHr} ppm: <b>${Math.abs(m.hrDelta).toFixed(0)} ppm menos</b> de lo que te cuesta este ritmo habitualmente. Más eficiencia aeróbica.`);
-          else if (m.hrDelta >= 4) F("watch", `FC ${a.avgHr} ppm: ${m.hrDelta.toFixed(0)} ppm más de lo habitual a este ritmo. Puede ser calor, poco descanso o fatiga acumulada.`);
-          else F("good", `FC ${a.avgHr} ppm, la de siempre a este ritmo.`);
+          if (m.hrDelta <= -3) F("good", `Frecuencia cardíaca ${a.avgHr} ppm: <b>${Math.abs(m.hrDelta).toFixed(0)} ppm menos</b> de lo que te cuesta este ritmo habitualmente. Más eficiencia aeróbica.`);
+          else if (m.hrDelta >= 4) F("watch", `Frecuencia cardíaca ${a.avgHr} ppm: ${m.hrDelta.toFixed(0)} ppm más de lo habitual a este ritmo. Puede ser calor, poco descanso o fatiga acumulada.`);
+          else F("good", `Frecuencia cardíaca ${a.avgHr} ppm, la de siempre a este ritmo.`);
         }
-        if (m.hrPct && m.hrPct >= 0.88 && a.distanceKm >= 5) F("watch", `Fue intensa (FC media al ${Math.round(m.hrPct * 100)}% de tu máxima): dale 48 h antes de otra sesión dura.`);
-      } else F("watch", "Sin frecuencia cardíaca: no se puede medir el esfuerzo interno ni la deriva. Con el 265 (sensor de muñeca activo) este informe suma FC, zonas y eficiencia.");
+        if (m.hrPct && m.hrPct >= 0.88 && a.distanceKm >= 5) F("watch", `Fue intensa (frecuencia cardíaca media al ${Math.round(m.hrPct * 100)}% de tu máxima): dale 48 h antes de otra sesión dura.`);
+      } else F("watch", "Sin frecuencia cardíaca: no se puede medir el esfuerzo interno ni la deriva. Con el 265 (sensor de muñeca activo) este informe suma frecuencia cardíaca, zonas y eficiencia.");
 
       // Pacing, from km splits
       const splits = ((detail && detail.splits) || []).filter((s) => s.distanceM >= 900 && s.paceMinPerKm > 2.5 && s.paceMinPerKm < 15);
@@ -3766,7 +3794,7 @@ function render(DATA, GOALS) {
       const k = [];
       k.push({ tone: "sky", label: "Distancia", value: `${a.distanceKm.toFixed(2)} <small>km</small>`, sub: m.typDist ? deltaHtml(1, null, `tu típica: ${kmR(m.typDist)} km`) : "" });
       k.push({ tone: "blue", label: "Ritmo", value: pTxt(m.p) + " <small>/km</small>", sub: m.paceDelta != null ? deltaHtml(1, m.paceDelta <= 0, `${m.paceDelta <= 0 ? "▲" : "▼"} ${sTxt(m.paceDelta)} ${m.paceDelta <= 0 ? "más rápido" : "más lento"}`) : "" });
-      k.push({ tone: "pink", label: "FC media", value: a.avgHr ? `${a.avgHr} <small>ppm</small>` : "—", sub: m.hrDelta != null ? deltaHtml(1, m.hrDelta <= 0, `${m.hrDelta > 0 ? "+" : ""}${m.hrDelta.toFixed(0)} vs habitual a este ritmo`) : a.avgHr ? "" : `<span class="delta">sin sensor</span>` });
+      k.push({ tone: "pink", label: "Frecuencia cardíaca media", value: a.avgHr ? `${a.avgHr} <small>ppm</small>` : "—", sub: m.hrDelta != null ? deltaHtml(1, m.hrDelta <= 0, `${m.hrDelta > 0 ? "+" : ""}${m.hrDelta.toFixed(0)} vs habitual a este ritmo`) : a.avgHr ? "" : `<span class="delta">sin sensor</span>` });
       k.push({ tone: "teal", label: "Cadencia", value: a.avgCadence ? `${Math.round(a.avgCadence)} <small>pasos/min</small>` : "—", sub: m.cadDelta != null ? deltaHtml(1, m.cadDelta >= 0, `${m.cadDelta >= 0 ? "+" : ""}${m.cadDelta.toFixed(0)} vs habitual a este ritmo`) : "" });
       k.push({ tone: "violet", label: "Zancada", value: a.avgStrideM ? `${(a.avgStrideM / 100).toFixed(2)} <small>m</small>` : "—", sub: m.strDelta != null ? deltaHtml(1, null, `${m.strDelta >= 0 ? "+" : ""}${m.strDelta.toFixed(0)} cm vs habitual a este ritmo`) : "" });
       k.push({ tone: "amber", label: "Desnivel", value: a.elevationGainM != null ? `+${Math.round(a.elevationGainM)} <small>m</small>` : "—", sub: m.mPerKm != null ? deltaHtml(1, null, `${m.mPerKm.toFixed(0)} m por km`) : "" });
@@ -3781,7 +3809,7 @@ function render(DATA, GOALS) {
             <span class="chip">Km más rápido <b>${pc.fastest} · ${pTxt(pc.fastestPace)}</b></span>
             <span class="chip">2ª mitad <b>${pc.half <= 0 ? "−" : "+"}${Math.round(Math.abs(pc.half) * 60)} s/km</b></span>
             <span class="chip">Variación entre km <b>${(pc.cv * 100).toFixed(1)}%</b></span>
-            ${m.decoupling != null ? `<span class="chip">Deriva de FC <b>${(Math.max(0, m.decoupling) * 100).toFixed(1)}%</b></span>` : ""}
+            ${m.decoupling != null ? `<span class="chip">Deriva de frecuencia cardíaca <b>${(Math.max(0, m.decoupling) * 100).toFixed(1)}%</b></span>` : ""}
           </div>`;
       } else {
         $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste</h3><p class="caption">${a.hasDetail === false ? "Los tramos de esta carrera todavía no se descargaron: el sync los completa de a poco." : "Cargando tramos…"}</p>`;
@@ -3792,7 +3820,7 @@ function render(DATA, GOALS) {
       ctx.push(["Descanso previo", m.restDays == null ? "primera carrera registrada" : m.restDays === 0 ? "segunda carrera del día" : `${m.restDays} ${m.restDays === 1 ? "día" : "días"} desde la anterior`]);
       ctx.push(["Semana previa", `${kmR(m.weekKm)} km en los 7 días anteriores${m.base4Km > 0 ? ` (tu promedio: ${kmR(m.base4Km)} km/sem)` : ""}`]);
       if (m.route) ctx.push(["En este recorrido", `${m.route.rank}ª de ${m.route.n} en ${m.route.name}`]);
-      ctx.push(["Noche anterior", m.night ? [m.night.sleep_duration_s ? `${fmtHm(m.night.sleep_duration_s)} de sueño` : null, m.night.sleep_score ? `puntaje ${m.night.sleep_score}` : null, m.night.hrv ? `HRV ${m.night.hrv} ms` : null, m.night.resting_hr ? `FC reposo ${m.night.resting_hr}` : null].filter(Boolean).join(" · ") : "sin datos (el 265 los registra si dormís con el reloj)"]);
+      ctx.push(["Noche anterior", m.night ? [m.night.sleep_duration_s ? `${fmtHm(m.night.sleep_duration_s)} de sueño` : null, m.night.sleep_score ? `puntaje ${m.night.sleep_score}` : null, m.night.hrv ? `HRV ${m.night.hrv} ms` : null, m.night.resting_hr ? `Frecuencia cardíaca en reposo ${m.night.resting_hr}` : null].filter(Boolean).join(" · ") : "sin datos (el 265 los registra si dormís con el reloj)"]);
       if (a.weather?.tempC != null) ctx.push(["Clima", weatherText(a.weather, true)]);
       ctx.push(["Carga de la sesión", `${estLoad(a).toFixed(0)}${a.tss == null ? " (estimada por ritmo)" : ""} · ${a.calories ? a.calories + " kcal" : ""}`]);
       $("repContext").innerHTML = `<h3 class="d-h">Contexto</h3><dl class="ctx-list">${ctx.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
@@ -3886,7 +3914,7 @@ function render(DATA, GOALS) {
       { k: "vo2", label: "VO2 máx.", sub: "estimado por Garmin", tone: "violet", get: (a) => a.vo2max, fmt: (v) => v.toFixed(0), better: 1, eps: 0.5 },
       { k: "cad", label: "Cadencia", sub: "pasos por minuto", tone: "sky", get: (a) => a.avgCadence, fmt: (v) => Math.round(v) + " pasos/min", better: 1, eps: 1 },
       { k: "stride", label: "Zancada", sub: "metros por paso", tone: "pink", get: (a) => a.avgStrideM, fmt: (v) => (v / 100).toFixed(2) + " m", better: 0, eps: 2 },
-      { k: "hr", label: "FC media", sub: "en carrera", tone: "coral", get: (a) => a.avgHr, fmt: (v) => Math.round(v) + " ppm", better: 0, eps: 2 },
+      { k: "hr", label: "Frecuencia cardíaca media", sub: "en carrera", tone: "coral", get: (a) => a.avgHr, fmt: (v) => Math.round(v) + " ppm", better: 0, eps: 2 },
       { k: "dist", label: "Distancia", sub: "por carrera", tone: "amber", get: (a) => a.distanceKm, fmt: (v) => kmR(v) + " km", better: 1, eps: 0.3 },
       { k: "pow", label: "Potencia", sub: "vatios", tone: "violet", get: (a) => a.avgPower, fmt: (v) => Math.round(v) + " W", better: 0, eps: 3 },
       { k: "gct", label: "Contacto con el suelo", sub: "ms", tone: "teal", get: (a) => a.gctMs, fmt: (v) => Math.round(v) + " ms", better: -1, eps: 3 },
@@ -3923,7 +3951,7 @@ function render(DATA, GOALS) {
     };
     const shown = trendModel.filter((t) => !t.empty || ["eff", "vo2", "hr"].includes(t.k));
     host.innerHTML = shown.map((t) => {
-      if (t.empty) return `<div class="tr-panel empty" style="--tone:var(--t-${t.tone})"><div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div><p class="caption">Sin datos recientes: aparece solo cuando corras con FC en el 265.</p></div>`;
+      if (t.empty) return `<div class="tr-panel empty" style="--tone:var(--t-${t.tone})"><div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div><p class="caption">Sin datos recientes: aparece solo cuando corras con frecuencia cardíaca en el 265.</p></div>`;
       const good = t.better === 0 || t.dir === 0 ? null : t.dir === t.better;
       const arrow = t.dir === 0 ? "≈ estable" : `${t.dir > 0 ? "▲" : "▼"} ${t.k === "pace" ? Math.round(Math.abs(t.delta) * 60) + " s/km" : t.fmt(Math.abs(t.delta)).replace(/^0\.(\d)/, "0.$1")}`;
       const word = t.k === "pace" && t.dir !== 0 ? (t.delta < 0 ? " más rápido" : " más lento") : "";
@@ -3950,7 +3978,53 @@ function render(DATA, GOALS) {
     say(by.eff, "Recorrés más metros por latido: mejora aeróbica real.", "Recorrés menos metros por latido que antes: más rodajes suaves (zona 2, a ritmo en el que podés hablar) lo mejoran.");
     const d = by.dist;
     if (d && !d.empty && d.recentV < 6) tips.push(["improve", `Tus últimas carreras rondan los ${kmR(d.recentV)} km: una salida larga por semana (+20–30% de lo habitual) es lo que más desarrolla la base aeróbica.`]);
-    if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de FC, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
+    if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de frecuencia cardíaca, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
+    return tips;
+  });
+  // ---------- Zapatillas: km per pair from Garmin Connect ----------
+  // Garmin counts only the runs assigned to each pair (automatic for the
+  // pair marked as default for running). The limit is the one set in
+  // Garmin, or 700 km — the usual 600–800 km range for a running shoe.
+  (function renderShoes() {
+    const list = document.getElementById("shoeList");
+    if (!list) return;
+    const hint = document.getElementById("shoesHint");
+    const howTo = `<p class="caption">En la app de Garmin Connect: <b>Más → Equipo → Calzado → Agregar calzado</b>. ` +
+      `Marcá el par como <b>predeterminado para correr</b> y cada carrera nueva se le asigna sola; ponele una <b>distancia máxima</b> (por ejemplo 700 km) y te aviso cuando se acerque. ` +
+      `Para que cuenten carreras anteriores, asignáselas desde cada actividad (Equipo). Aparecen acá en la próxima sincronización.</p>`;
+    if (GEAR == null) { list.innerHTML = `<p class="caption">No pude leer las zapatillas en esta sincronización.</p>`; hint.textContent = ""; return; }
+    if (!GEAR.length) { list.innerHTML = `<p class="shoe-empty">Todavía no cargaste zapatillas en Garmin.</p>` + howTo; hint.textContent = ""; return; }
+    // Recent weekly km, to turn "km left" into "weeks left".
+    const wk = activities.filter((a) => daysAgo(a.date) <= 27).reduce((s, a) => s + (a.distanceKm || 0), 0) / 4;
+    const active = GEAR.filter((s) => s.status === "active"), retired = GEAR.filter((s) => s.status !== "active");
+    const fmtK = (x) => Math.round(x).toLocaleString("es-AR");
+    const fmtSince = (d) => { if (!d) return ""; const [y, m] = d.split("-"); return ` · desde ${MONTHS_SHORT[+m - 1]} ${y}`; };
+    const row = (s) => {
+      const pct = s.maxKm ? (s.km / s.maxKm) * 100 : 0;
+      const st = s.status !== "active" ? "" : pct >= 100 ? "critical" : pct >= 85 ? "warning" : "good";
+      const left = s.maxKm - s.km;
+      const verdict = s.status !== "active" ? `retirada${s.until ? " el " + fmtDateShort(s.until) : ""}`
+        : left <= 0 ? "superó el límite: hora de cambiarlas"
+        : `le quedan ${fmtK(left)} km${wk > 0.5 ? ` (≈${Math.max(1, Math.round(left / wk))} semanas a tu ritmo actual)` : ""}`;
+      return `<div class="shoe ${s.status !== "active" ? "retired" : ""}">
+        <div class="shoe-top"><b>${escAttr(s.name)}</b><span class="mono">${fmtK(s.km)} <small>/ ${fmtK(s.maxKm)} km</small></span></div>
+        <div class="progress-track"><div class="progress-fill shoe-fill ${st}" style="width:${Math.min(100, pct).toFixed(0)}%"></div></div>
+        <div class="shoe-sub">${st ? `<span class="hm-st ${st}"><i></i>${verdict}</span>` : verdict}<span>${s.runs} carrera${s.runs === 1 ? "" : "s"}${fmtSince(s.since)}${s.maxFromGarmin ? "" : " · límite sugerido"}</span></div>
+      </div>`;
+    };
+    list.innerHTML = (active.length ? active.map(row).join("") : `<p class="caption">No tenés pares activos.</p>`) +
+      (retired.length ? `<details class="fold-more"><summary>Retiradas (${retired.length})</summary>${retired.map(row).join("")}</details>` : "") +
+      `<details class="fold-more info"><summary>ⓘ Cómo se cuentan</summary><p class="caption">Los km son los que Garmin Connect tiene asignados a cada par: las carreras nuevas se asignan solas al par predeterminado; las anteriores, solo si se las asignaste. El límite es el que pusiste en Garmin o, si no pusiste ninguno, 700 km (lo habitual para zapatillas de correr es cambiarlas entre 600 y 800 km).</p></details>`;
+    hint.textContent = active.length ? `${active.length} en uso` : "";
+  })();
+  tipSafe("sec-shoes", () => {
+    const tips = [];
+    for (const s of (GEAR || []).filter((x) => x.status === "active" && x.maxKm)) {
+      const pct = (s.km / s.maxKm) * 100;
+      if (pct >= 100) tips.push(["watch", `Tus ${escAttr(s.name)} pasaron los ${s.maxKm} km (${Math.round(s.km)} km): con la amortiguación gastada sube el riesgo de molestias. Es momento de cambiarlas.`]);
+      else if (pct >= 85) tips.push(["watch", `Tus ${escAttr(s.name)} van por ${Math.round(s.km)} de ${s.maxKm} km: andá pensando en el próximo par.`]);
+    }
+    if (GEAR && !GEAR.length) tips.push(["improve", "Cargá tus zapatillas en Garmin Connect (Equipo → Calzado) para saber cuántos km llevan y cuándo cambiarlas."]);
     return tips;
   });
   renderTipOfDay();
@@ -3979,7 +4053,7 @@ function render(DATA, GOALS) {
 (function () {
   const TABS = {
     hoy: ["sec-hoy", "sec-plan", "sec-well", "sec-bienestar"],
-    carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-history"],
+    carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-history", "sec-shoes"],
     progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
   };
   // Folded sections: a row button with data-fold="id,id" shows/hides them
@@ -4099,6 +4173,7 @@ async function runSync() {
 // workflow creates the workout in Garmin Connect and schedules it on that date.
 const SENT_KEY = "garminSentWorkouts";
 let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
+let GEAR = null; // [{ name, status, km, runs, maxKm, maxFromGarmin, since, until }] from docs/data/gear.json
 let PLAN_MATCH = new Map(); // activity id → the plan session it fulfilled (this week)
 let SNAPSHOT_AT = 0;
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }

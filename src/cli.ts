@@ -10,6 +10,7 @@ import { parseSteps, type StepSpec } from "./workouts/structured.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 import { syncRunWeather } from "./sync/syncWeather.js";
+import { syncGear } from "./sync/syncGear.js";
 
 const [, , cmd, ...args] = process.argv;
 
@@ -171,6 +172,12 @@ async function main() {
       const limit = args[0] ? Number(args[0]) : 40;
       const r = await syncRunWeather(limit);
       console.log(`Weather: ${r.fetched} fetched, ${r.stillMissing} still missing.`);
+      break;
+    }
+
+    case "gear": {
+      const r = await syncGear();
+      console.log(`Gear: ${r.shoes} pair(s) of shoes${r.changed ? " (updated)" : ", no change"}.`);
       break;
     }
 
