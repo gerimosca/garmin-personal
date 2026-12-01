@@ -555,6 +555,35 @@
   .ring-meta .calib { display: block; font-size: .72rem; color: var(--ink-faint); margin-top: 2px; }
   .plan-flag.rest { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 
+  /* Tus carreras: one tappable row per run */
+  .run-list { display: flex; flex-direction: column; }
+  .run-row { display: grid; grid-template-columns: 46px 1fr auto 14px; align-items: center; gap: 12px; width: 100%;
+    padding: 11px 6px; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+    font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+  .run-row:last-child { border-bottom: 0; }
+  .run-row:hover { background: var(--surface-2); }
+  .run-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .run-row.active { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+  .run-date { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+  .run-date small { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-faint); }
+  .run-date b { font-size: .95rem; }
+  .run-main { display: flex; flex-direction: column; min-width: 0; }
+  .run-km { font-size: 1.02rem; font-weight: 700; }
+  .run-meta { font-size: .8rem; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-tag { font-size: .68rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-muted); white-space: nowrap; }
+  .run-chev { color: var(--ink-faint); font-size: 1.1rem; }
+
+  /* Progreso: advanced analysis folded behind one row */
+  .card.adv-toggle { padding: 0; }
+  .adv-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 16px 20px;
+    background: none; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+  .adv-btn span:first-child { display: flex; flex-direction: column; gap: 2px; }
+  .adv-btn small { font-size: .8rem; color: var(--ink-muted); }
+  .adv-btn:hover { background: var(--surface-2); }
+  .adv-chev { color: var(--ink-faint); transition: transform .15s; }
+  .adv-btn.open .adv-chev { transform: rotate(90deg); }
+  .adv-off { display: none !important; }
+
   /* Tones */
   .tone-blue { --tone: var(--t-blue); } .tone-violet { --tone: var(--t-violet); } .tone-teal { --tone: var(--t-teal); }
   .tone-sky { --tone: var(--t-sky); } .tone-pink { --tone: var(--t-pink); } .tone-amber { --tone: var(--t-amber); }
@@ -790,9 +819,8 @@
 
   <nav class="tabbar" id="tabbar" aria-label="Secciones">
     <button type="button" data-tab="hoy" class="tone-blue"><span class="ti">☀</span><span class="tl">Hoy</span></button>
-    <button type="button" data-tab="progreso" class="tone-teal"><span class="ti">↗</span><span class="tl">Progreso</span></button>
     <button type="button" data-tab="carreras" class="tone-sky"><span class="ti">▦</span><span class="tl">Carreras</span></button>
-    <button type="button" data-tab="analisis" class="tone-coral"><span class="ti">◈</span><span class="tl">Análisis</span></button>
+    <button type="button" data-tab="progreso" class="tone-teal"><span class="ti">↗</span><span class="tl">Progreso</span></button>
   </nav>
 
   <section class="card today-card tone-blue" id="sec-hoy">
@@ -843,42 +871,115 @@
     <p class="caption" id="wellnessCaption"></p>
   </section>
 
-  <section class="card tone-sky" id="sec-summary">
+  <section class="card tone-blue" id="sec-runs">
     <div class="card-head">
-      <h2 data-icon="Σ">Running Summary</h2>
+      <h2 data-icon="▦">Tus carreras</h2>
+      <span class="hint" id="runsHint"></span>
     </div>
-    <div class="stats" id="statsRow"></div>
+    <div class="run-list" id="runList"></div>
+    <button type="button" class="rep-open" id="runMore" hidden>Ver más carreras</button>
   </section>
 
-  <section class="card half tone-pink" id="sec-goals">
+  <section class="card tone-blue" id="sec-report">
     <div class="card-head">
-      <h2 data-icon="◎">Objetivos y rachas</h2>
-      <span class="hint" id="goalsHint"></span>
+      <h2 data-icon="◉">Informe de carrera</h2>
+      <span class="hint" id="repHint"></span>
     </div>
-    <div class="goals-grid">
-      <div class="progress-block">
-        <div class="progress-label"><span>Este mes</span><span class="mono" id="monthlyProgressLabel"></span></div>
-        <div class="progress-track"><div class="progress-fill" id="monthlyProgressFill"></div></div>
+    <div class="rep-head" id="repHead"></div>
+    <div class="detail-kpis rep-kpis" id="repKpis"></div>
+    <div class="detail-duo">
+      <div class="d-block tone-blue" id="repPacing"></div>
+      <div class="d-block tone-violet" id="repContext"></div>
+    </div>
+    <div class="d-block tone-teal" id="repDyn"></div>
+    <div class="tips rep-findings" id="repFindings"></div>
+    <button type="button" class="rep-open" id="repOpen">Ver mapa, gráficos y tramos →</button>
+  </section>
+  <section class="card tone-blue" id="activityDetailCard" hidden>
+    <div class="detail-head">
+      <div class="titles">
+        <span class="d-eyebrow">Ficha de carrera</span>
+        <h2 id="detailName"></h2>
+        <div class="sub" id="detailSub"></div>
       </div>
-      <div class="progress-block">
-        <div class="progress-label"><span>Este año</span><span class="mono" id="annualProgressLabel"></span></div>
-        <div class="progress-track"><div class="progress-fill" id="annualProgressFill"></div></div>
+      <button class="detail-close" id="detailClose">Cerrar ✕</button>
+    </div>
+    <div class="detail-kpis" id="detailKpis"></div>
+    <div class="detail-chips" id="detailStats"></div>
+    <div class="d-block tone-blue" id="detailMapWrap">
+      <h3 class="d-h">Recorrido</h3>
+      <div id="activityMap"></div>
+      <p class="no-detail-note" id="noGpsNote" hidden>Sin datos GPS para esta carrera.</p>
+    </div>
+    <div class="d-block tone-violet" id="detailStreamsWrap">
+      <h3 class="d-h">Durante la carrera</h3>
+      <div class="streams-grid" id="detailStreams"></div>
+    </div>
+    <div class="detail-duo">
+      <div class="d-block tone-coral" id="detailZonesWrap">
+        <h3 class="d-h">Zonas de frecuencia cardíaca</h3>
+        <div class="hr-zone-radial" id="detailZoneBar"></div>
+        <div class="hr-zone-legend" id="detailZoneLegend"></div>
+      </div>
+      <div class="d-block tone-teal" id="detailCompareWrap">
+        <h3 class="d-h">Comparación en el mismo lugar</h3>
+        <p class="eff-insight" id="detailCompareText"></p>
       </div>
     </div>
-    <div class="streak-row" id="streakRow"></div>
-    <div class="year-hist" id="yearHist" hidden></div>
-    <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
-  </section>
-
-  <section class="card half tone-amber" id="sec-records">
-    <div class="card-head">
-      <h2 data-icon="★">Récords y logros</h2>
-      <span class="hint">sobre todo tu historial</span>
+    <div class="d-block tone-blue" id="detailSplitsWrap">
+      <h3 class="d-h">Tramos automáticos <span class="hint">barra = velocidad del tramo</span></h3>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th class="num">Dist.</th><th class="num">Ritmo</th><th class="num">FC</th><th class="num">Cadencia</th><th class="num">Desnivel</th></tr></thead>
+          <tbody id="detailSplitsBody"></tbody>
+        </table>
+      </div>
     </div>
-    <div class="pr-grid" id="prGrid"></div>
-    <div class="badges-grid" id="badgesGrid"></div>
+    <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
-
+  <section class="card tone-blue" id="sec-history">
+    <div class="card-head">
+      <h2 data-icon="▦">Historial por año</h2>
+      <span class="hint">tocá un año, después un mes</span>
+    </div>
+    <div class="breadcrumb" id="breadcrumb"></div>
+    <div class="chart-bars" id="drillChart"></div>
+    <p class="caption" id="drillCaption"></p>
+    <div class="table-scroll" id="drillTableWrap" hidden>
+      <table>
+        <thead>
+          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">FC prom.</th><th>Reloj</th></tr>
+        </thead>
+        <tbody id="drillTableBody"></tbody>
+      </table>
+    </div>
+    <div id="periodCompareWrap" hidden>
+      <div class="pc-row">
+        <span class="pc-label">Comparar con:</span>
+        <select id="pcType">
+          <option value="week">Semana</option>
+          <option value="month" selected>Mes</option>
+          <option value="year">Año</option>
+        </select>
+        <select id="pcValue"></select>
+      </div>
+      <div class="pc-row">
+        <span class="pc-label">Solo carreras:</span>
+        <select id="pcDist">
+          <option value="all">Todas</option>
+          <option value="similar" selected>Parecidas a tu distancia típica (±25%)</option>
+          <option value="0-5">Hasta 5 km</option>
+          <option value="5-10">5 a 10 km</option>
+          <option value="10-15">10 a 15 km</option>
+          <option value="15-21.1">15 km a media maratón</option>
+          <option value="21.1-30">Media maratón a 30 km</option>
+          <option value="30-999">Más de 30 km</option>
+        </select>
+      </div>
+      <p class="caption" id="pcDistNote"></p>
+      <div class="evo-grid" id="pcGrid"></div>
+    </div>
+  </section>
   <section class="card tone-teal" id="improveCard">
     <div class="card-head">
       <h2 data-icon="↗">¿Estás mejorando como corredor?</h2>
@@ -937,7 +1038,6 @@
       <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con FC y potencia, bastante más.</p>
     </details>
   </section>
-
   <section class="card predict-section tone-violet" id="sec-predict">
     <div class="card-head">
       <h2 data-icon="◷">Predicción de carreras</h2>
@@ -946,109 +1046,44 @@
     <div class="predict-grid" id="predictGrid"></div>
     <p class="caption" id="predictCaption"></p>
   </section>
-
-  <section class="card tone-blue" id="sec-history">
+  <section class="card half tone-amber" id="sec-records">
     <div class="card-head">
-      <h2 data-icon="▦">Carreras por fecha</h2>
-      <span class="hint">hacé click en un año/mes, y en una carrera para ver su ficha</span>
+      <h2 data-icon="★">Récords y logros</h2>
+      <span class="hint">sobre todo tu historial</span>
     </div>
-    <div class="breadcrumb" id="breadcrumb"></div>
-    <div class="chart-bars" id="drillChart"></div>
-    <p class="caption" id="drillCaption"></p>
-    <div class="table-scroll" id="drillTableWrap" hidden>
-      <table>
-        <thead>
-          <tr><th>Fecha</th><th>Lugar</th><th class="num">Dist.</th><th class="num">Tiempo</th><th class="num">Ritmo</th><th class="num">FC prom.</th><th>Reloj</th></tr>
-        </thead>
-        <tbody id="drillTableBody"></tbody>
-      </table>
-    </div>
-    <div id="periodCompareWrap" hidden>
-      <div class="pc-row">
-        <span class="pc-label">Comparar con:</span>
-        <select id="pcType">
-          <option value="week">Semana</option>
-          <option value="month" selected>Mes</option>
-          <option value="year">Año</option>
-        </select>
-        <select id="pcValue"></select>
-      </div>
-      <div class="pc-row">
-        <span class="pc-label">Solo carreras:</span>
-        <select id="pcDist">
-          <option value="all">Todas</option>
-          <option value="similar" selected>Parecidas a tu distancia típica (±25%)</option>
-          <option value="0-5">Hasta 5 km</option>
-          <option value="5-10">5 a 10 km</option>
-          <option value="10-15">10 a 15 km</option>
-          <option value="15-21.1">15 km a media maratón</option>
-          <option value="21.1-30">Media maratón a 30 km</option>
-          <option value="30-999">Más de 30 km</option>
-        </select>
-      </div>
-      <p class="caption" id="pcDistNote"></p>
-      <div class="evo-grid" id="pcGrid"></div>
-    </div>
+    <div class="pr-grid" id="prGrid"></div>
+    <div class="badges-grid" id="badgesGrid"></div>
   </section>
-
-  <section class="card tone-blue" id="activityDetailCard" hidden>
-    <div class="detail-head">
-      <div class="titles">
-        <span class="d-eyebrow">Ficha de carrera</span>
-        <h2 id="detailName"></h2>
-        <div class="sub" id="detailSub"></div>
-      </div>
-      <button class="detail-close" id="detailClose">Cerrar ✕</button>
-    </div>
-    <div class="detail-kpis" id="detailKpis"></div>
-    <div class="detail-chips" id="detailStats"></div>
-    <div class="d-block tone-blue" id="detailMapWrap">
-      <h3 class="d-h">Recorrido</h3>
-      <div id="activityMap"></div>
-      <p class="no-detail-note" id="noGpsNote" hidden>Sin datos GPS para esta carrera.</p>
-    </div>
-    <div class="d-block tone-violet" id="detailStreamsWrap">
-      <h3 class="d-h">Durante la carrera</h3>
-      <div class="streams-grid" id="detailStreams"></div>
-    </div>
-    <div class="detail-duo">
-      <div class="d-block tone-coral" id="detailZonesWrap">
-        <h3 class="d-h">Zonas de frecuencia cardíaca</h3>
-        <div class="hr-zone-radial" id="detailZoneBar"></div>
-        <div class="hr-zone-legend" id="detailZoneLegend"></div>
-      </div>
-      <div class="d-block tone-teal" id="detailCompareWrap">
-        <h3 class="d-h">Comparación en el mismo lugar</h3>
-        <p class="eff-insight" id="detailCompareText"></p>
-      </div>
-    </div>
-    <div class="d-block tone-blue" id="detailSplitsWrap">
-      <h3 class="d-h">Tramos automáticos <span class="hint">barra = velocidad del tramo</span></h3>
-      <div class="table-scroll">
-        <table>
-          <thead><tr><th>#</th><th class="num">Dist.</th><th class="num">Ritmo</th><th class="num">FC</th><th class="num">Cadencia</th><th class="num">Desnivel</th></tr></thead>
-          <tbody id="detailSplitsBody"></tbody>
-        </table>
-      </div>
-    </div>
-    <p class="no-detail-note" id="detailMissingNote" hidden></p>
-  </section>
-
-  <section class="card tone-blue" id="sec-report">
+  <section class="card half tone-pink" id="sec-goals">
     <div class="card-head">
-      <h2 data-icon="◉">Informe de carrera</h2>
-      <span class="hint" id="repHint"></span>
+      <h2 data-icon="◎">Objetivos y rachas</h2>
+      <span class="hint" id="goalsHint"></span>
     </div>
-    <div class="range-pills rep-picker" id="repPicker"></div>
-    <div class="rep-head" id="repHead"></div>
-    <div class="detail-kpis rep-kpis" id="repKpis"></div>
-    <div class="detail-duo">
-      <div class="d-block tone-blue" id="repPacing"></div>
-      <div class="d-block tone-violet" id="repContext"></div>
+    <div class="goals-grid">
+      <div class="progress-block">
+        <div class="progress-label"><span>Este mes</span><span class="mono" id="monthlyProgressLabel"></span></div>
+        <div class="progress-track"><div class="progress-fill" id="monthlyProgressFill"></div></div>
+      </div>
+      <div class="progress-block">
+        <div class="progress-label"><span>Este año</span><span class="mono" id="annualProgressLabel"></span></div>
+        <div class="progress-track"><div class="progress-fill" id="annualProgressFill"></div></div>
+      </div>
     </div>
-    <div class="d-block tone-teal" id="repDyn"></div>
-    <div class="tips rep-findings" id="repFindings"></div>
-    <button type="button" class="rep-open" id="repOpen">Ver ficha completa: mapa, gráficos y tramos →</button>
+    <div class="streak-row" id="streakRow"></div>
+    <div class="year-hist" id="yearHist" hidden></div>
+    <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
+  </section>
+  <section class="card tone-sky" id="sec-summary">
+    <div class="card-head">
+      <h2 data-icon="Σ">Resumen general</h2>
+    </div>
+    <div class="stats" id="statsRow"></div>
+  </section>
+  <section class="card adv-toggle" id="sec-adv">
+    <button type="button" class="adv-btn" id="advBtn" aria-expanded="false">
+      <span><b>Análisis detallado</b><small>tendencias de cada métrica, carga y forma, evolución por período</small></span>
+      <span class="adv-chev" aria-hidden="true">▸</span>
+    </button>
   </section>
 
   <section class="card tone-violet" id="sec-trends">
@@ -1058,7 +1093,6 @@
     </div>
     <div class="trend-grid" id="trendGrid"></div>
   </section>
-
   <section class="card half tone-coral" id="sec-load">
     <div class="card-head">
       <h2 data-icon="≋">Carga y forma</h2>
@@ -1076,7 +1110,6 @@
     </div>
     <p class="caption" id="loadCaption"></p>
   </section>
-
   <section class="card half tone-teal" id="sec-evo">
     <div class="card-head">
       <h2 data-icon="⇅">Evolución</h2>
@@ -1745,7 +1778,7 @@ function render(DATA, GOALS) {
   // drill-down click, so wiring once here (rather than per-render) is enough.
   document.getElementById("drillTableBody").addEventListener("click", (e) => {
     const row = e.target.closest("tr[data-id]");
-    if (row) showActivityDetail(Number(row.dataset.id));
+    if (row) openRunReport(Number(row.dataset.id));
   });
   renderDrill();
 
@@ -1950,6 +1983,7 @@ function render(DATA, GOALS) {
   }
 
   let detailTipsFn = null; // set at the end of render(), once every helper exists
+  let openRunReport = (id) => showActivityDetail(id); // replaced by the Informe de carrera once it exists
   function renderDetailTips(summary, detail) {
     if (!detailTipsFn) return;
     try {
@@ -1961,6 +1995,7 @@ function render(DATA, GOALS) {
     if (!summary) return;
     const card = document.getElementById("activityDetailCard");
     card.hidden = false;
+    card.dataset.id = String(id);
     card.scrollIntoView({ behavior: "smooth", block: "start" });
 
     document.getElementById("detailName").textContent = summary.locationName ?? summary.name ?? "Carrera";
@@ -3660,7 +3695,14 @@ function render(DATA, GOALS) {
     let current = null;
     async function select(a) {
       current = a.id;
-      document.querySelectorAll("#repPicker button").forEach((b) => b.classList.toggle("active", Number(b.dataset.id) === a.id));
+      document.querySelectorAll("#runList .run-row").forEach((b) => {
+        const on = Number(b.dataset.id) === a.id;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-current", on ? "true" : "false");
+      });
+      // The full ficha belongs to one run: close it when another run is picked.
+      const det = $("activityDetailCard");
+      if (det && !det.hidden && det.dataset.id !== String(a.id)) det.hidden = true;
       render(analyze(a, cache.get(a.id) || null));
       if (a.hasDetail === false || cache.has(a.id)) return;
       try {
@@ -3670,18 +3712,48 @@ function render(DATA, GOALS) {
       } catch (e) { cache.set(a.id, null); }
       if (current === a.id) render(analyze(a, cache.get(a.id)));
     }
-    const recent = runs.slice(0, 6);
-    $("repPicker").innerHTML = recent.map((a, i) => `<button data-id="${a.id}">${i === 0 ? "Última · " : ""}${fmtDateShort(a.date).slice(0, 5)} · ${kmR(a.distanceKm)} km</button>`).join("");
-    $("repPicker").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-id]");
-      if (b) select(runs.find((a) => a.id === Number(b.dataset.id)));
+    // "Tus carreras": the newest runs as a tappable list; the report below
+    // shows whichever one is selected (the newest by default).
+    const DOW3 = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+    const PAGE = 8;
+    let shown = PAGE;
+    const rowHtmlRun = (a) => {
+      const d = new Date(a.date.slice(0, 10) + "T12:00:00");
+      const te = a.trainingEffectLabel ? TE_LABEL[a.trainingEffectLabel] : null;
+      const plan = PLAN_MATCH.get(a.id);
+      const tag = plan ? plan.kind : te;
+      const place = a.locationName || a.name || "Carrera";
+      return `<button type="button" class="run-row" data-id="${a.id}">
+        <span class="run-date"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}/${d.getMonth() + 1}</b></span>
+        <span class="run-main"><span class="run-km mono">${kmR(a.distanceKm)} km</span><span class="run-meta">${pTxt(a.paceMinPerKm)}/km${a.avgHr ? ` · ${a.avgHr} ppm` : ""} · ${escAttr(place)}</span></span>
+        ${tag ? `<span class="run-tag">${tag}</span>` : ""}
+        <span class="run-chev" aria-hidden="true">›</span>
+      </button>`;
+    };
+    const drawList = () => {
+      $("runList").innerHTML = runs.slice(0, shown).map(rowHtmlRun).join("");
+      $("runMore").hidden = shown >= runs.length;
+      if (current != null) document.querySelector(`#runList .run-row[data-id="${current}"]`)?.classList.add("active");
+    };
+    $("runList").addEventListener("click", (e) => {
+      const b = e.target.closest(".run-row");
+      if (!b) return;
+      select(runs.find((a) => a.id === Number(b.dataset.id)));
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    $("repOpen").addEventListener("click", () => {
-      const tb = document.querySelector('#tabbar button[data-tab="carreras"]');
-      if (tb) tb.click();
-      showActivityDetail(current);
-    });
-    $("repHint").textContent = "se actualiza con cada carrera nueva";
+    $("runMore").addEventListener("click", () => { shown += PAGE * 2; drawList(); });
+    $("runsHint").textContent = `${runs.length} en total`;
+    $("repOpen").addEventListener("click", () => showActivityDetail(current));
+    $("repHint").textContent = "tocá una carrera de la lista para verla";
+    // Other places (the year/month history table) open a run here too.
+    openRunReport = (id) => {
+      const a = runs.find((x) => x.id === id);
+      if (!a) return showActivityDetail(id);
+      if (runs.indexOf(a) >= shown) { shown = runs.indexOf(a) + 1; drawList(); }
+      select(a);
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    drawList();
     select(runs[0]);
   })();
 
@@ -3787,14 +3859,23 @@ function render(DATA, GOALS) {
 (function () {
   const TABS = {
     hoy: ["sec-hoy", "sec-plan", "sec-bienestar"],
-    progreso: ["sec-summary", "sec-goals", "sec-records", "improveCard", "sec-predict"],
-    carreras: ["sec-history", "activityDetailCard"],
-    analisis: ["sec-report", "sec-trends", "sec-load", "sec-evo"],
+    carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-history"],
+    progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
   };
+  // Advanced analysis lives at the bottom of Progreso, folded until asked for.
+  const ADV = ["sec-trends", "sec-load", "sec-evo"];
+  const advBtn = document.getElementById("advBtn");
+  const setAdv = (open) => {
+    for (const id of ADV) document.getElementById(id)?.classList.toggle("adv-off", !open);
+    if (advBtn) { advBtn.setAttribute("aria-expanded", String(open)); advBtn.classList.toggle("open", open); }
+  };
+  setAdv(false);
+  advBtn?.addEventListener("click", () => setAdv(advBtn.getAttribute("aria-expanded") !== "true"));
   const bar = document.getElementById("tabbar");
   if (!bar) return;
   const btns = [...bar.querySelectorAll("button")];
   const show = (tab, scroll) => {
+    if (tab === "analisis") { tab = "progreso"; setAdv(true); } // old bookmarks
     if (!TABS[tab]) tab = "hoy";
     for (const [t, ids] of Object.entries(TABS))
       for (const id of ids) { const el = document.getElementById(id); if (el) el.classList.toggle("tab-off", t !== tab); }
