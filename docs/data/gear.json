@@ -1,3 +1,15 @@
 {
-  "shoes": []
+  "shoes": [
+    {
+      "uuid": "7d42ea61eb0144799105ad49474abe7f",
+      "name": "Hoka Clifton",
+      "status": "active",
+      "km": 0,
+      "runs": 0,
+      "maxKm": 800,
+      "maxFromGarmin": true,
+      "since": "2025-01-01",
+      "until": null
+    }
+  ]
 }
