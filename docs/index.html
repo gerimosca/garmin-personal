@@ -825,17 +825,69 @@
 
   .state-msg { padding: 40px 20px; text-align: center; color: var(--ink-muted); }
   [hidden] { display: none !important; }
+
+  /* ==================================================================
+     Calm layer (2026-12): color means status, not section.
+     Cards, tiles and headings go neutral; color stays only where it
+     carries meaning — good/warning/critical, chart series, the plan's
+     session types, sleep stages — and the one accent for actions.
+     Kept last so it wins over the decorative rules above.
+     ================================================================== */
+  section.card, .today-block, .kpi, .stat, .pr-tile, .load-tile, .w-tile, .d-block, .evo-tile, .tabbar button {
+    --tone: var(--accent) !important;
+  }
+  .card::before, .stat::before, .kpi::before { display: none; }
+  .card-head h2[data-icon]::before { background: var(--surface-2); color: var(--ink-muted); }
+  .today-card { border-color: var(--border); background: var(--surface); }
+  .today-block .t-label { color: var(--ink-muted); }
+  .today-block.suggest { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+  .today-block.suggest .t-label { color: var(--accent); }
+  .stat, .kpi, .load-tile, .pr-tile, .evo-tile, .wellness-grid .w-tile { background: var(--surface-2) !important; border-color: var(--border) !important; }
+  .load-tile { border-top: 1px solid var(--border); }
+  .stat .label, .kpi .label { color: var(--ink-muted); }
+  .wellness-grid .w-tile .label::before, .d-h::before { display: none; }
+  .tabbar .ti { color: inherit; }
+  .tabbar button.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); }
+
+  /* Header: one line instead of a hero banner */
+  header.top { background: none; color: var(--ink); box-shadow: none; border-radius: 0; padding: 2px 2px 0; overflow: visible; gap: 2px; }
+  header.top::after { display: none; }
+  .top-row { display: flex; align-items: center; gap: 8px; }
+  .top-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  header.top h1 { font-size: 1.2rem; line-height: 1.2; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header.top .sub, header.top .sub .mono { color: var(--ink-muted); font-size: .8rem; }
+  header.top .chk { display: none; }
+  .icon-btn { position: static; flex: none; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 50%;
+    background: var(--surface); border: 1px solid var(--border); color: var(--ink-muted); font-size: 1.05rem; line-height: 1; cursor: pointer; }
+  header.top .icon-btn { background: var(--surface); border-color: var(--border); color: var(--ink-muted); border-radius: 50%; }
+  header.top .icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+  header.top .sync-btn.icon-btn { color: var(--accent); }
+  header.top .sync-btn.icon-btn:disabled { color: var(--ink-faint); animation: spin 1.1s linear infinite; }
+  header.top .sync-btn.attention { border-color: var(--critical); box-shadow: 0 0 0 3px color-mix(in srgb, var(--critical) 30%, transparent); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { header.top .sync-btn.icon-btn:disabled { animation: none; } }
+  .sync-row { margin-top: 0; }
+  .sync-row:not(:has(.sync-status:not(:empty))):not(:has(.sync-token:not([hidden]))) { display: none; }
+  header.top .sync-status { color: var(--ink-muted); font-size: .8rem; }
+  header.top .sync-status.err { color: var(--critical); }
+  header.top .sync-token input { background: var(--surface); border-color: var(--border); color: var(--ink); }
+  header.top .sync-token .hint { color: var(--ink-muted); }
+  header.top .sync-token .sync-btn { background: var(--surface-2); color: var(--accent); border-color: var(--border); }
 </style>
 </head>
 <body>
 <div class="page" id="page" hidden>
+  <!-- One compact line: who + how fresh the data is, sync and theme as icons. -->
   <header class="top">
-    <button type="button" class="theme-btn" id="themeBtn">☀ Claro</button>
-    <div class="eyebrow">Bitácora personal</div>
-    <h1 id="athleteName">Gerardo Mosca</h1>
-    <div class="sub">Sincronizado desde Garmin Connect · <span class="mono" id="generatedAt"></span></div>
+    <div class="top-row">
+      <div class="top-id">
+        <h1 id="athleteName">Gerardo Mosca</h1>
+        <span class="sub" id="generatedAt"></span>
+      </div>
+      <button type="button" class="icon-btn sync-btn" id="syncBtn" aria-label="Sincronizar ahora con Garmin" title="Sincronizar ahora con Garmin">↻</button>
+      <button type="button" class="icon-btn theme-btn" id="themeBtn" aria-label="Cambiar a tema claro" title="Cambiar tema">☀</button>
+    </div>
     <div class="sync-row">
-      <button type="button" class="sync-btn" id="syncBtn">↻ Sincronizar ahora</button>
       <span class="sync-status" id="syncStatus"></span>
       <form class="sync-token" id="syncTokenForm" hidden>
         <input type="password" id="syncTokenInput" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
@@ -1302,7 +1354,14 @@ function render(DATA, GOALS) {
   // should read in local time wherever you're checking it from.
   const fmtDateTime = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const syncedAt = fmtDateTime.format(new Date(DATA.generatedAt));
-  document.getElementById("generatedAt").textContent = "último sync " + syncedAt + " hs";
+  {
+    // "actualizado hoy 21:28" / "ayer 21:28" / "28 nov 21:28" — short enough for one line.
+    const g = new Date(DATA.generatedAt), n = new Date();
+    const hm = `${String(g.getHours()).padStart(2, "0")}:${String(g.getMinutes()).padStart(2, "0")}`;
+    const dayDiff = Math.round((new Date(n.toDateString()) - new Date(g.toDateString())) / 864e5);
+    document.getElementById("generatedAt").innerHTML = `actualizado ${dayDiff === 0 ? "hoy" : dayDiff === 1 ? "ayer" : "el " + g.getDate() + "/" + (g.getMonth() + 1)} <span class="mono">${hm}</span>`;
+    document.getElementById("generatedAt").title = "Datos sincronizados desde Garmin Connect: " + syncedAt + " hs";
+  }
   document.getElementById("footerGenerated").textContent = "snapshot generado " + syncedAt + " hs";
 
   const t = DATA.totals;
@@ -3902,7 +3961,7 @@ function render(DATA, GOALS) {
   if (!btn) return;
   const apply = (t) => {
     document.documentElement.setAttribute("data-theme", t);
-    btn.textContent = t === "dark" ? "☀ Claro" : "☾ Oscuro";
+    btn.textContent = t === "dark" ? "☀" : "☾";
     btn.setAttribute("aria-label", t === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
     if (meta) meta.setAttribute("content", t === "dark" ? "#0E1217" : "#EEF0F2");
   };
