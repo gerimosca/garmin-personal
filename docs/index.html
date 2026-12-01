@@ -576,6 +576,19 @@
   /* Progreso: advanced analysis folded behind one row */
   .card.fold-toggle { padding: 0; }
 
+  /* Spelled-out units: in big-number boxes the unit is a small second line */
+  .value small, .hm-v small, .run-km small, .predict-pace small, .shoe-top .mono small, small.u {
+    display: block; font-family: var(--font-body); font-size: .72rem; font-weight: 500; color: var(--ink-muted); letter-spacing: 0; line-height: 1.25; margin-top: 1px;
+  }
+  .shoe-top .mono small { display: inline; }
+  .run-meta { white-space: normal; overflow: visible; }
+  .run-row { grid-template-columns: 74px 1fr auto 14px; }
+  .run-date small { font-size: .62rem; }
+  .run-km { display: flex; align-items: baseline; gap: 6px; }
+  .run-km small { display: inline; }
+  .plan-row { grid-template-columns: 5.6em minmax(0, 1fr) auto; }
+  @media (max-width: 640px) { .plan-row { grid-template-columns: 5.6em minmax(0, 1fr); } }
+
   /* Zapatillas */
   .shoe-list { display: flex; flex-direction: column; gap: 14px; }
   .shoe { display: flex; flex-direction: column; gap: 6px; }
@@ -1303,10 +1316,10 @@ function render(DATA, GOALS) {
   GARMIN_SCHED = Array.isArray(DATA.scheduledWorkouts) ? DATA.scheduledWorkouts : null;
   PLAN_MATCH = new Map();
   SNAPSHOT_AT = Date.parse(DATA.generatedAt) || 0;
-  const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
-  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", year: "numeric" });
+  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  const MONTHS_SHORT = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  const MONTHS_SHORT = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]; // full names: the interface spells everything out
 
   function fmtDate(iso) { return fmtEs.format(new Date(iso.replace(" ", "T"))); }
   function fmtDateShort(iso) { return fmtEsShort.format(new Date(iso.replace(" ", "T"))); }
@@ -1380,7 +1393,7 @@ function render(DATA, GOALS) {
   // toLocaleString renders in the viewer's own device timezone, not the
   // GitHub Actions runner's (UTC) — correct either way, since "last sync"
   // should read in local time wherever you're checking it from.
-  const fmtDateTime = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const fmtDateTime = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const syncedAt = fmtDateTime.format(new Date(DATA.generatedAt));
   {
     // "actualizado hoy 21:28" / "ayer 21:28" / "28 nov 21:28" — short enough for one line.
@@ -1559,7 +1572,7 @@ function render(DATA, GOALS) {
     { emoji: "🌍", label: "1500 km", earned: t.totalDistanceKm >= 1500 },
     { emoji: "🗺️", label: "Explorador (10+ lugares)", earned: distinctPlaces >= 10 },
     { emoji: "🔥", label: "4 semanas seguidas", earned: bestStreak >= 4 },
-    { emoji: "🏔️", label: "100m+ de desnivel en una carrera", earned: (mostElevation?.elevationGainM || 0) >= 100 },
+    { emoji: "🏔️", label: "100 metros o más de desnivel en una carrera", earned: (mostElevation?.elevationGainM || 0) >= 100 },
     { emoji: "🎯", label: "La vuelta (volviste tras 6+ meses)", earned: gapMonthsBeforeLatestRun >= 6 },
   ];
   document.getElementById("badgesGrid").innerHTML = badges
@@ -1989,7 +2002,7 @@ function render(DATA, GOALS) {
       .join("");
     return `<svg viewBox="0 0 220 220">${rings}
         <text x="${cx}" y="${cy - 3}" text-anchor="middle" style="font-family:var(--font-mono);font-size:24px;fill:var(--ink);">${totalMin}</text>
-        <text x="${cx}" y="${cy + 16}" text-anchor="middle" style="font-family:var(--font-body);font-size:9px;letter-spacing:.05em;fill:var(--ink-muted);">MIN EN ZONA</text>
+        <text x="${cx}" y="${cy + 16}" text-anchor="middle" style="font-family:var(--font-body);font-size:9px;letter-spacing:.05em;fill:var(--ink-muted);">MINUTOS EN ZONA</text>
       </svg>`;
   }
 
@@ -2457,7 +2470,7 @@ function render(DATA, GOALS) {
   // weeks BEFORE this Monday, so it stays fixed while you run it.
   const DAY_MS = 864e5;
   const DOW_LONG = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-  const DOW_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  const DOW_SHORT = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]; // full names: no abbreviations in the interface
   const dayIdxOf = (iso) => (new Date(iso.slice(0, 10) + "T12:00:00").getDay() + 6) % 7;
   const wsMs = weekStart.getTime();
   const kmOf = (l) => l.reduce((s, a) => s + (a.distanceKm || 0), 0);
@@ -3185,7 +3198,7 @@ function render(DATA, GOALS) {
     const ticks = yTicks || [0, 1, 2, 3, 4].map((i) => yMin + ((yMax - yMin) * i) / 4);
     const span = x1 - x0;
     const xt = [0, 0.25, 0.5, 0.75, 1].map((p) => x0 + span * p);
-    const xf = new Intl.DateTimeFormat("es-AR", span > 400 * 864e5 ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" });
+    const xf = new Intl.DateTimeFormat("es-AR", span > 400 * 864e5 ? { month: "numeric", year: "numeric" } : { day: "numeric", month: "numeric" });
     const grid = ticks.map((v) => `<line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
     const yl = ticks.map((v) => `<text x="${f.M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${yFmt(v)}</text>`).join("");
     const xl = xt.map((t) => `<text x="${X(t)}" y="${f.H - 6}" text-anchor="middle">${xf.format(new Date(t))}</text>`).join("");
@@ -3862,7 +3875,7 @@ function render(DATA, GOALS) {
     }
     // "Tus carreras": the newest runs as a tappable list; the report below
     // shows whichever one is selected (the newest by default).
-    const DOW3 = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+    const DOW3 = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
     const PAGE = 8;
     let shown = PAGE;
     const rowHtmlRun = (a) => {
@@ -3947,7 +3960,7 @@ function render(DATA, GOALS) {
       const dots = ms.map((m, i) => `<circle cx="${X(m.key).toFixed(1)}" cy="${Y(m.v).toFixed(1)}" r="${i === ms.length - 1 ? 4 : 2.2}" fill="var(--tone)" ${i === ms.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${m.key}: ${t.fmt(m.v)} (${m.n})</title></circle>`).join("");
       const yRec = Y(t.recentV);
       return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t.label} por mes"><path d="${d}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
-        <div class="tr-axis"><span>${MONTHS_SHORT[+ms[0].key.slice(5) - 1]} ${ms[0].key.slice(2, 4)}</span><span>${t.invert ? "↑ más rápido" : ""}</span><span>${MONTHS_SHORT[+ms[ms.length - 1].key.slice(5) - 1]} ${ms[ms.length - 1].key.slice(2, 4)}</span></div>`;
+        <div class="tr-axis"><span>${+ms[0].key.slice(5, 7)}/${ms[0].key.slice(0, 4)}</span><span>${t.invert ? "↑ más rápido" : ""}</span><span>${+ms[ms.length - 1].key.slice(5, 7)}/${ms[ms.length - 1].key.slice(0, 4)}</span></div>`;
     };
     const shown = trendModel.filter((t) => !t.empty || ["eff", "vo2", "hr"].includes(t.k));
     host.innerHTML = shown.map((t) => {
@@ -3958,7 +3971,7 @@ function render(DATA, GOALS) {
       return `<div class="tr-panel" style="--tone:var(--t-${t.tone})">
         <div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div>
         <div class="tr-val"><span class="mono">${t.fmt(t.recentV)}</span>${t.delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}${word}</span>` : ""}</div>
-        <div class="tr-cmp">últimas 5, desde ${MONTHS_SHORT[+t.since.slice(5, 7) - 1]} ${t.since.slice(2, 4)}${t.prevV != null ? ` · antes ${t.fmt(t.prevV)}` : ""}</div>
+        <div class="tr-cmp">últimas 5, desde ${MONTHS_SHORT[+t.since.slice(5, 7) - 1]} de ${t.since.slice(0, 4)}${t.prevV != null ? ` · antes ${t.fmt(t.prevV)}` : ""}</div>
         <div class="tr-spark">${spark(t)}</div>
       </div>`;
     }).join("");
@@ -4029,6 +4042,121 @@ function render(DATA, GOALS) {
   });
   renderTipOfDay();
 }
+
+// ---------- No abbreviations: every unit and acronym spelled out ----------
+// The code keeps writing compact text ("24 ms", "5:40/km", "HRV"); this one
+// pass turns whatever reaches the screen into full words, including text
+// rendered later (run reports, tooltips, the ficha). In the big-number
+// tiles the unit moves to a small second line, so it fits the same box.
+const ABBR = (() => {
+  // [abbreviation, singular, plural] — order matters: compound units first.
+  const UNITS = [
+    ["s/km", "segundo por kilómetro", "segundos por kilómetro"],
+    ["m/km", "metro por kilómetro", "metros por kilómetro"],
+    ["km/h", "kilómetro por hora", "kilómetros por hora"],
+    ["pasos/min", "paso por minuto", "pasos por minuto"],
+    ["resp/min", "respiración por minuto", "respiraciones por minuto"],
+    ["/km", "por kilómetro", "por kilómetro"],
+    ["kcal", "kilocaloría", "kilocalorías"],
+    ["km", "kilómetro", "kilómetros"],
+    ["ppm", "pulsación por minuto", "pulsaciones por minuto"],
+    ["ms", "milisegundo", "milisegundos"],
+    ["min", "minuto", "minutos"],
+    ["cm", "centímetro", "centímetros"],
+    ["mm", "milímetro", "milímetros"],
+    ["hs", "hora", "horas"],
+    ["h", "hora", "horas"],
+    ["m", "metro", "metros"],
+    ["s", "segundo", "segundos"],
+    ["W", "vatio", "vatios"],
+    ["°C", "grado", "grados"],
+    ['"', "segundo", "segundos"],
+    ["'", "minuto", "minutos"],
+  ];
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const NUM = "([+\\-−]?\\d(?:[\\d.,:]*\\d)?)";
+  const AFTER = "(?![\\wáéíóúñÁÉÍÓÚÑ/])";
+  const one = (n) => /^[+\-−]?1(?:[.,]0+)?$/.test(n);
+  const unitRe = new RegExp(`${NUM}\\s?(${UNITS.map((u) => esc(u[0])).join("|")})${AFTER}`, "g");
+  const unitOf = Object.fromEntries(UNITS.map((u) => [u[0], u]));
+  // Whole text node is just a unit (e.g. <small>km</small>).
+  const ALONE = { km: "kilómetros", "/km": "por kilómetro", ppm: "pulsaciones por minuto", ms: "milisegundos", min: "minutos",
+    m: "metros", cm: "centímetros", W: "vatios", kcal: "kilocalorías", "pasos/min": "pasos por minuto", "resp/min": "respiraciones por minuto", "%": "%" };
+  const WORDS = [
+    [/\bVO2 máx\./g, "consumo máximo de oxígeno"],
+    [/\bHRV\b/g, "variabilidad de la frecuencia cardíaca"],
+    [/\bZ([1-5])\b/g, "Zona $1"],
+    [/\b(\d+)K\+/g, "$1 kilómetros o más"],
+    [/\b(\d+(?:[.,]\d+)?)K\b/g, "$1 kilómetros"],
+    [/\bmáx\./g, "máximo"], [/\bmín\./g, "mínimo"], [/\bprom\./g, "promedio"], [/\bcarr\./g, "carreras"], [/\bDist\./g, "Distancia"],
+    [/\bKm más rápido/g, "Kilómetro más rápido"],
+    [/\bvs\.? habitual/g, "frente a lo habitual"],
+    [/\bvs\.?(?=\s)/g, "frente a"],
+    [/ ?\(GAP\)/g, ""],
+    [/\b(por|cada) km\b/g, "$1 kilómetro"],
+    [/\bkm\b(?!\/)/g, "kilómetros"], [/\bKm\b/g, "Kilómetros"],
+    [/\bppm\b/g, "pulsaciones por minuto"],
+    [/\bpasos\/min\b/g, "pasos por minuto"], [/\bresp\/min\b/g, "respiraciones por minuto"],
+  ];
+  function text(s) {
+    const t = s.trim();
+    if (ALONE[t] != null) return s.replace(t, ALONE[t]);
+    let out = s.replace(/(\d+)\s?h\s?(\d+)\s?m(?:in)?\b/g, (_, h, m) => `${h} ${h === "1" ? "hora" : "horas"} ${m} ${m === "1" ? "minuto" : "minutos"}`);
+    out = out.replace(unitRe, (all, n, u) => {
+      const [, sing, plur] = unitOf[u];
+      return u === "/km" ? `${n} por kilómetro` : `${n} ${one(n) ? sing : plur}`;
+    });
+    for (const [re, rep] of WORDS) out = out.replace(re, rep);
+    // A sentence that now starts with an expanded word keeps its capital.
+    if (/^\s*[a-z]/.test(out) && /^\s*[A-Z]/.test(s)) out = out.replace(/^(\s*)([a-z])/, (_, w, c) => w + c.toUpperCase());
+    return out;
+  }
+  const VALUE_SEL = ".value, .hm-v, .run-km, .predict-pace, .shoe-top .mono, .evo-tile .value";
+  const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "CODE"]);
+  function fixNode(n) {
+    const p = n.parentElement;
+    if (!p || SKIP.has(p.tagName) || p.closest("[data-raw]")) return;
+    const before = n.nodeValue;
+    let after = text(before);
+    // Big numbers: "24 milisegundos" → "24" + small "milisegundos" on its own line.
+    const box = p.closest(VALUE_SEL);
+    if (box && !p.classList.contains("u") && p.tagName !== "SMALL") {
+      after = after.replace(/^(\s*)(\d+) horas? (\d+) minutos?(\s*)$/, (_, a, h, m, b) => `${a}${h}:${String(m).padStart(2, "0")} horas${b}`);
+      const m = after.match(/^(\s*[+\-−]?[\d.,:]+)\s+([a-záéíóúñ][a-záéíóúñ ]*?)(\s*)$/);
+      if (m) {
+        n.nodeValue = m[1];
+        const sm = document.createElement("small");
+        sm.className = "u";
+        sm.textContent = m[2];
+        n.after(sm);
+        return;
+      }
+    }
+    if (after !== before) n.nodeValue = after;
+  }
+  function walk(root) {
+    if (root.nodeType === 3) return fixNode(root);
+    if (root.nodeType !== 1 || SKIP.has(root.tagName)) return;
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const list = [];
+    while (tw.nextNode()) list.push(tw.currentNode);
+    list.forEach(fixNode);
+  }
+  return { text, walk };
+})();
+(function () {
+  const run = (muts) => {
+    for (const m of muts) {
+      if (m.type === "characterData") ABBR.walk(m.target);
+      else m.addedNodes.forEach((n) => ABBR.walk(n));
+    }
+  };
+  const obs = new MutationObserver(run);
+  for (const el of [document.getElementById("page"), document.getElementById("tooltip")].filter(Boolean)) {
+    ABBR.walk(el);
+    obs.observe(el, { childList: true, subtree: true, characterData: true });
+  }
+})();
 
 // ---------- Theme toggle (dark by default, choice remembered) ----------
 (function () {
