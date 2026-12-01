@@ -577,6 +577,16 @@
   /* Progreso: advanced analysis folded behind one row */
   .card.fold-toggle { padding: 0; }
 
+  /* Workout editor: distance stepper + quick picks */
+  .wk-km { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 8px; margin-top: 6px; }
+  .wk-km input { text-align: center; font-family: var(--font-mono); font-size: 1.3rem; font-weight: 600; }
+  .wk-step { border: 1px solid var(--border); background: var(--surface-2); color: var(--ink); border-radius: 10px; font-size: 1.4rem; font-weight: 600; cursor: pointer; }
+  .wk-step:active { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+  .wk-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .wk-q { min-width: 44px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-muted); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .wk-q.on { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+  .wk-prop { display: block; margin-top: 6px; color: var(--ink-faint); font-size: .75rem; font-weight: 400; }
+
   /* Explanations: one paragraph per idea, small gap between them */
   .caption.paras p { margin: 0; }
   .caption.paras p + p { margin-top: 8px; }
@@ -2703,9 +2713,24 @@ function render(DATA, GOALS) {
   document.getElementById("page").addEventListener("click", (e) => {
     const cancel = e.target.closest("button.wk-cancel");
     if (cancel) { closeWorkoutEditor(cancel.closest("form.wk-form")); return; }
+    const step = e.target.closest("button.wk-step, button.wk-q");
+    if (step) {
+      const form = step.closest("form.wk-form"), inp = form.elements.km;
+      const cur = Number(String(inp.value).replace(",", ".")) || 0;
+      const next = step.dataset.km != null ? Number(step.dataset.km) : Math.round((cur + Number(step.dataset.d)) * 2) / 2;
+      inp.value = Math.min(50, Math.max(0.5, next));
+      syncWorkoutEditor(form);
+      return;
+    }
     const b = e.target.closest("button.send-btn");
     if (!b || b.disabled || b.closest("form.wk-form")) return;
     openWorkoutEditor(b);
+  });
+  document.getElementById("page").addEventListener("input", (e) => {
+    const form = e.target.closest("form.wk-form");
+    if (!form) return;
+    if (e.target.name === "name") e.target.dataset.auto = "0"; // you typed your own name: stop renaming it
+    if (e.target.name === "km") syncWorkoutEditor(form);
   });
   document.getElementById("page").addEventListener("submit", (e) => {
     const form = e.target.closest("form.wk-form");
@@ -4360,7 +4385,7 @@ function sendButtonHtml(w) {
   // doesn't show it, it was deleted in Garmin Connect: offer the button again.
   const sentAt = sentMap()[sentId(w)];
   if (sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
-  return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Enviar al reloj</button>`;
+  return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Elegir kilómetros y enviar al reloj</button>`;
 }
 // Planned vs done: did this run do what the session asked? Distance, pace
 // against the steps' ranges, and — with splits — the start and the build-up.
@@ -4457,23 +4482,44 @@ function openWorkoutEditor(btn) {
   const form = document.createElement("form");
   form.className = "wk-form";
   form.dataset.orig = btn.dataset.w;
+  // Distance first: it's what you most often change ("hoy tengo ganas de 7").
+  const quick = [...new Set([3, 5, 7, 10, w.km])].sort((a, b) => a - b);
   form.innerHTML = `
-    <label class="wk-f">Nombre en el reloj<input name="name" maxlength="40" required value="${escAttr(w.name)}"></label>
-    <div class="wk-two">
-      <label class="wk-f">Distancia (km)<input name="km" type="number" inputmode="decimal" min="0.5" max="50" step="0.1" required value="${w.km}"></label>
-      <label class="wk-f">Fecha<input name="date" type="date" min="${isoLocal(today)}" max="${isoLocal(max)}" required value="${w.date < isoLocal(today) ? isoLocal(today) : w.date}"></label>
+    <div class="wk-f">¿Cuántos kilómetros tenés ganas de correr?
+      <div class="wk-km">
+        <button type="button" class="wk-step" data-d="-0.5" aria-label="Medio kilómetro menos">−</button>
+        <input name="km" type="number" inputmode="decimal" min="0.5" max="50" step="0.1" required value="${w.km}" aria-label="Kilómetros">
+        <button type="button" class="wk-step" data-d="0.5" aria-label="Medio kilómetro más">+</button>
+      </div>
+      <div class="wk-quick">${quick.map((k) => `<button type="button" class="wk-q" data-km="${k}">${String(k).replace(".", ",")}</button>`).join("")}</div>
+      <small class="wk-prop">Propuesta del plan: ${String(w.km).replace(".", ",")} kilómetros</small>
     </div>
-    <label class="wk-f">Indicaciones<textarea name="how" rows="3" maxlength="900">${escAttr(w.how || "")}</textarea></label>
-    ${w.steps && w.steps.length ? `<label class="wk-check"><input type="checkbox" name="guided" checked> <span>Guiado paso a paso: el reloj te avisa cada cambio y si vas fuera de ritmo<small>${escAttr(stepsText(w.steps))}</small></span></label>` : ""}
+    <label class="wk-f">Fecha<input name="date" type="date" min="${isoLocal(today)}" max="${isoLocal(max)}" required value="${w.date < isoLocal(today) ? isoLocal(today) : w.date}"></label>
+    <label class="wk-f">Nombre en el reloj<input name="name" maxlength="40" required value="${escAttr(w.name)}"></label>
+    <label class="wk-f">Indicaciones<textarea name="how" rows="3" maxlength="900">${escAttr(ABBR.text(w.how || ""))}</textarea></label>
+    ${w.steps && w.steps.length ? `<label class="wk-check"><input type="checkbox" name="guided" checked> <span>Guiado paso a paso: el reloj te avisa cada cambio y si vas fuera de ritmo<small class="wk-steps">${escAttr(stepsText(w.steps))}</small></span></label>` : ""}
     <div class="wk-actions"><button type="submit" class="send-btn">⌚ Enviar al reloj</button><button type="button" class="wk-cancel">Cancelar</button></div>`;
   btn.closest(".plan-row")?.classList.add("editing");
   btn.replaceWith(form);
-  form.querySelector("input[name=name]").focus();
+  syncWorkoutEditor(form);
+}
+// Live preview while editing the distance: name and guided steps follow it.
+function syncWorkoutEditor(form) {
+  const orig = JSON.parse(decodeURIComponent(form.dataset.orig));
+  const km = Math.round(Number(String(form.elements.km.value).replace(",", ".")) * 10) / 10;
+  form.querySelectorAll(".wk-q").forEach((b) => b.classList.toggle("on", Number(b.dataset.km) === km));
+  if (!(km >= 0.5 && km <= 50)) return;
+  const nameEl = form.elements.name;
+  const k = (x) => String(x).replace(".", ",");
+  const re = new RegExp("\\d+(?:[,.]\\d+)?\\s?km");
+  if (nameEl.dataset.auto !== "0" && re.test(orig.name)) nameEl.value = orig.name.replace(re, k(km) + " km");
+  const st = form.querySelector(".wk-steps");
+  if (st && orig.steps) st.textContent = stepsText(km === orig.km ? orig.steps : rescaleSteps(orig.steps, km));
 }
 function closeWorkoutEditor(form) {
   if (!form) return;
   form.closest(".plan-row")?.classList.remove("editing");
-  form.outerHTML = `<button type="button" class="send-btn" data-w="${form.dataset.orig}">⌚ Enviar al reloj</button>`;
+  form.outerHTML = `<button type="button" class="send-btn" data-w="${form.dataset.orig}">⌚ Elegir kilómetros y enviar al reloj</button>`;
 }
 function submitWorkoutEditor(form) {
   const f = new FormData(form);

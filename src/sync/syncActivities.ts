@@ -1,8 +1,28 @@
-import { getGarminClient } from "../garmin/client.js";
+import { getGarminClient, rawGet } from "../garmin/client.js";
 import { getDb } from "../db/db.js";
 
-const HR_MAX = Number(process.env.HR_MAX ?? 190);
-const HR_REST = Number(process.env.HR_REST ?? 55);
+// Fallbacks only: each sync reads the max / resting heart rate Garmin uses
+// for your zones (with auto-detection on the watch, Garmin raises the max
+// by itself), so the load here matches what the watch shows.
+const HR_MAX_FALLBACK = Number(process.env.HR_MAX ?? 190);
+const HR_REST_FALLBACK = Number(process.env.HR_REST ?? 55);
+let HR_MAX = HR_MAX_FALLBACK;
+let HR_REST = HR_REST_FALLBACK;
+
+interface GarminHrZones { sport?: string; maxHeartRateUsed?: number | null; restingHeartRateUsed?: number | null }
+
+/** Max / resting heart rate from the Garmin zones (running ones if set, else the default ones). */
+async function loadGarminHr(gc: Awaited<ReturnType<typeof getGarminClient>>): Promise<void> {
+  try {
+    const zones = await rawGet<GarminHrZones[]>(gc, "/biometric-service/heartRateZones");
+    const z = zones?.find((x) => x.sport === "RUNNING") ?? zones?.find((x) => x.sport === "DEFAULT") ?? zones?.[0];
+    if (z?.maxHeartRateUsed && z.maxHeartRateUsed > 120 && z.maxHeartRateUsed < 230) HR_MAX = z.maxHeartRateUsed;
+    if (z?.restingHeartRateUsed && z.restingHeartRateUsed > 30 && z.restingHeartRateUsed < 100) HR_REST = z.restingHeartRateUsed;
+    console.log(`Heart rate from Garmin zones: max ${HR_MAX}, resting ${HR_REST}.`);
+  } catch (err) {
+    console.warn(`Could not read Garmin heart rate zones, using max ${HR_MAX}, resting ${HR_REST}:`, (err as Error).message);
+  }
+}
 
 /**
  * Estimates a TRIMP-based "TSS equivalent" when Garmin hasn't computed its
@@ -26,6 +46,7 @@ function num(v: unknown): number | null {
 /** Syncs the most recent `limit` activities from Garmin into the local DB (upsert). */
 export async function syncActivities(limit = 50): Promise<{ synced: number }> {
   const gc = await getGarminClient();
+  await loadGarminHr(gc);
   const db = getDb();
   const activities = await gc.getActivities(0, limit);
 
