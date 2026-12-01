@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T05:07:46.549Z",
+  "generatedAt": "2026-12-01T05:10:56.623Z",
   "totals": {
     "activityCount": 97,
     "totalDistanceKm": 585.2,
@@ -8629,23 +8629,23 @@
   "wellness": {
     "today": {
       "date": "2026-12-01",
-      "steps": null,
-      "resting_hr": null,
-      "stress_avg": null,
-      "body_battery_high": null,
-      "body_battery_low": null,
-      "respiration_avg": null,
-      "sleep_score": null,
-      "sleep_duration_s": null,
-      "sleep_deep_s": null,
-      "sleep_light_s": null,
-      "sleep_rem_s": null,
-      "sleep_awake_s": null,
-      "hrv_last_night_avg": null,
-      "hrv_status": null
+      "steps": 81,
+      "resting_hr": 52,
+      "stress_avg": 56,
+      "body_battery_high": 21,
+      "body_battery_low": 5,
+      "respiration_avg": 15,
+      "sleep_score": 39,
+      "sleep_duration_s": 19500,
+      "sleep_deep_s": 5400,
+      "sleep_light_s": 14100,
+      "sleep_rem_s": 0,
+      "sleep_awake_s": 2940,
+      "hrv_last_night_avg": 24,
+      "hrv_status": "NONE"
     },
     "hasMeaningfulHistory": false,
-    "daysWithAnyWellnessSignal": 2,
+    "daysWithAnyWellnessSignal": 3,
     "history": [
       {
         "date": "2026-11-29",
@@ -8660,6 +8660,13 @@
         "sleep_score": 64,
         "hrv": 65,
         "resting_hr": 44
+      },
+      {
+        "date": "2026-12-01",
+        "sleep_duration_s": 19500,
+        "sleep_score": 39,
+        "hrv": 24,
+        "resting_hr": null
       }
     ]
   },
