@@ -29,6 +29,9 @@ export interface WellnessDay {
   incomplete?: boolean;
 }
 
+/** Overnight values: final once you wake up and the watch syncs. */
+const NIGHT = new Set(["sleep_score", "sleep_duration_s", "sleep_deep_s", "sleep_light_s", "sleep_rem_s", "sleep_awake_s", "hrv", "hrv_status"]);
+
 const FIELDS = [
   "steps", "resting_hr", "sleep_score", "sleep_duration_s", "sleep_deep_s", "sleep_light_s", "sleep_rem_s",
   "sleep_awake_s", "hrv", "hrv_status", "stress_avg", "body_battery_high", "body_battery_low", "spo2_avg", "respiration_avg",
@@ -40,9 +43,12 @@ const FIELDS = [
  * ~5 days. This keeps every finished day in docs/data/wellness.json, which is
  * committed (like weather.json) and never trimmed.
  *
- * Only days before today are written: today's numbers move all day, and a
- * finished day doesn't, so the file changes about once a day. A value Garmin
- * didn't return this time never erases one already stored.
+ * Garmin files last night's sleep under the day you woke up, so today's
+ * row already carries a finished night: its sleep and variability are
+ * written as soon as Garmin has them (keeping them for tomorrow made the
+ * trends one night behind). Today's daytime numbers (steps, stress, Body
+ * Battery...) move all day, so they're written once the day is over. A
+ * value Garmin didn't return this time never erases one already stored.
  */
 export function updateWellnessArchive(): { days: number; changed: boolean } {
   const store: Record<string, WellnessDay> = existsSync(WELLNESS_PATH)
@@ -54,13 +60,16 @@ export function updateWellnessArchive(): { days: number; changed: boolean } {
       `SELECT date, steps, resting_hr, sleep_score, sleep_duration_s, sleep_deep_s, sleep_light_s, sleep_rem_s,
               sleep_awake_s, hrv_last_night_avg AS hrv, hrv_status, stress_avg, body_battery_high, body_battery_low,
               spo2_avg, respiration_avg
-       FROM daily_wellness WHERE date < ?`,
+       FROM daily_wellness WHERE date <= ?`,
     )
     .all(today) as unknown as ({ date: string } & WellnessDay)[];
 
   for (const r of rows) {
+    const isToday = r.date === today;
+    if (isToday && r.sleep_score == null) continue; // tonight not measured yet
     const cur: WellnessDay = { ...(store[r.date] ?? Object.fromEntries(FIELDS.map((f) => [f, null]))) } as WellnessDay;
     for (const f of FIELDS) {
+      if (isToday && !NIGHT.has(f)) continue;
       const v = r[f];
       if (v != null) (cur as unknown as Record<string, unknown>)[f] = typeof v === "number" ? Math.round(v * 10) / 10 : v;
     }
