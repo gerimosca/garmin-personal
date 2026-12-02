@@ -38,6 +38,7 @@ npm run sync -- 60 500        # día/actividades explícitos
 npm run status                 # muestra CTL/ATL/TSB actual y tendencias de sueño/HRV/estrés
 npm run cli -- export-pages    # regenera docs/data/snapshot.json para el panel (local o GitHub Pages)
 npm run cli -- backfill-location  # completa lat/lon/lugar en actividades ya sincronizadas, sin llamar a Garmin
+npm test                       # pruebas: formato de entrenamientos, carga, cálculos del panel y datos publicados
 ```
 
 ## Panel web (GitHub Pages, se sincroniza solo)

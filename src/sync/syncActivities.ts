@@ -38,14 +38,18 @@ async function loadGarminHr(gc: Awaited<ReturnType<typeof getGarminClient>>): Pr
  * uses (−10, −30), which are meant for this scale, read you as more loaded
  * than you were. A rough personal-use approximation, not medical-grade.
  */
-function trimpPerMin(hr: number): number {
-  const hrr = Math.min(1, Math.max(0, (hr - HR_REST) / (HR_MAX - HR_REST)));
-  return hrr * 0.64 * Math.exp(1.92 * hrr);
+export interface HrRefs { max: number; rest: number; lt: number | null }
+export function hrTss(durationS: number, avgHr: number | null, ref: HrRefs): number | null {
+  if (!avgHr || avgHr <= ref.rest) return null;
+  const perMin = (hr: number) => {
+    const hrr = Math.min(1, Math.max(0, (hr - ref.rest) / (ref.max - ref.rest)));
+    return hrr * 0.64 * Math.exp(1.92 * hrr);
+  };
+  const lt = ref.lt ?? Math.round(ref.max * 0.89);
+  return ((durationS / 60) * perMin(avgHr) * 100) / (60 * perMin(lt));
 }
 function estimateHrTss(durationS: number, avgHr: number | null): number | null {
-  if (!avgHr || avgHr <= HR_REST) return null;
-  const lt = HR_LT ?? Math.round(HR_MAX * 0.89);
-  return ((durationS / 60) * trimpPerMin(avgHr) * 100) / (60 * trimpPerMin(lt));
+  return hrTss(durationS, avgHr, { max: HR_MAX, rest: HR_REST, lt: HR_LT });
 }
 
 /**

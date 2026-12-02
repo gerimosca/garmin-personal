@@ -2,6 +2,7 @@
 <html lang="es" data-theme="dark">
 <head>
 <meta charset="utf-8">
+<script src="./lib/calc.js"></script>
 <script>try { var t = localStorage.getItem("garminTheme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bitácora de Corredor</title>
@@ -1180,6 +1181,7 @@
         <li><b>Longitud de zancada</b> (4%): a igual frecuencia cardíaca, más metros por paso es mejor.</li>
       </ul>
       <p>Cada componente compara la carrera con las hasta 60 anteriores (últimos 2 años) y se convierte a 0–100, donde <b>50 = tu nivel habitual</b>. El puntaje es el promedio ponderado <b>solo de los componentes que tu reloj registró en esa carrera</b>: si una métrica no existe, su peso se reparte entre las demás, así que no te penaliza. Se excluyen carreras de menos de 2 km o 10 min y, salvo que haya GAP, las de mucho desnivel (&gt;10 m/km) para lo que depende del ritmo.</p>
+      <p><b>Calor:</b> cuando Garmin registró el clima de la carrera, el ritmo se corrige según la temperatura y el punto de rocío, porque con calor y humedad el mismo esfuerzo sale más lento. <b>Reloj:</b> cada carrera se compara con las del mismo reloj si hay al menos 6; si no, con las de todos tus relojes, pero esos componentes cuentan la mitad, porque cada reloj mide el pulso, la cadencia y la potencia a su manera.</p>
       <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con frecuencia cardíaca y potencia, bastante más.</p>
     </details>
   </section>
@@ -1313,6 +1315,7 @@ async function main() {
     if (!res.ok) throw new Error(res.status);
     data = await res.json();
     var fromCache = !!res.headers.get("x-sw-cache");
+    SNAP_LM = res.headers.get("last-modified");
   } catch (err) {
     document.getElementById("loadingMsg").hidden = true;
     document.getElementById("errorMsg").hidden = false;
@@ -1533,7 +1536,8 @@ function render(DATA, GOALS) {
     run = i > 0 && weekSet[i] === weekSet[i - 1] + 1 ? run + 1 : 1;
     bestStreak = Math.max(bestStreak, run);
   }
-  const thisWeekIdx = mondayWeekIndex(now.toISOString());
+  // Local date (toISOString is UTC: on Monday just after midnight it was still last week).
+  const thisWeekIdx = mondayWeekIndex(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
   let currentStreak = 0;
   if (weekSet.length) {
     const lastActive = weekSet[weekSet.length - 1];
@@ -1800,7 +1804,9 @@ function render(DATA, GOALS) {
     };
   }
   function pcWeekKey(dateStr) {
-    const d = new Date(dateStr.slice(0, 10) + "T00:00:00");
+    // Noon, not midnight: at local midnight toISOString() (UTC) is still the
+    // day before in Spain, so the week key came out as the previous Sunday.
+    const d = new Date(dateStr.slice(0, 10) + "T12:00:00");
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     return d.toISOString().slice(0, 10);
   }
@@ -2956,7 +2962,11 @@ function render(DATA, GOALS) {
     return `<div class="evo-tile"><span class="label">${label}</span><span class="value">${fmt(curVal)}</span>${delta}</div>`;
   }
 
+  // Switching ranges quickly starts several of these at once; only the
+  // latest one may write, or an older, slower one overwrites the new range.
+  let evoZonesReq = 0;
   async function renderEvoZones(curList) {
+    const req = ++evoZonesReq;
     const withDetail = curList.filter((a) => a.hasDetail).slice(0, 60); // soft cap on fetches for a very wide range
     const zoneTotals = [0, 0, 0, 0, 0];
     const zoneLow = [null, null, null, null, null];
@@ -2981,6 +2991,7 @@ function render(DATA, GOALS) {
         /* skip a file we can't read, don't abort the whole aggregate */
       }
     }
+    if (req !== evoZonesReq) return;
     const total = zoneTotals.reduce((s, x) => s + x, 0);
     if (total === 0) {
       document.getElementById("evoZoneBar").innerHTML = "";
@@ -3009,13 +3020,15 @@ function render(DATA, GOALS) {
 
     const kmCur = cur.reduce((s, a) => s + (a.distanceKm || 0), 0);
     const kmPrev = prev.reduce((s, a) => s + (a.distanceKm || 0), 0);
-    const paceCur = avgOf(cur, "paceMinPerKm");
-    const pacePrev = avgOf(prev, "paceMinPerKm");
+    // Total time / total distance: a 3 km run shouldn't weigh as much as a 10 km one.
+    const paceOf = (l) => { const w = l.filter((a) => a.paceMinPerKm != null && a.distanceKm > 0); const km = w.reduce((t, a) => t + a.distanceKm, 0); return km > 0 ? w.reduce((t, a) => t + a.paceMinPerKm * a.distanceKm, 0) / km : null; };
+    const paceCur = paceOf(cur);
+    const pacePrev = paceOf(prev);
     const { hrCur, hrPrev, paceRef, nCur, nPrev } = comparableEffortHR(cur, prev);
     const vo2Cur = avgOf(cur, "vo2max");
     const vo2Prev = avgOf(prev, "vo2max");
-    const ctlNow = ctlAt(now.toISOString().slice(0, 10));
-    const ctlPast = ctlAt(prevEnd.toISOString().slice(0, 10));
+    const ctlNow = ctlAt(isoDay(now)); // local date: toISOString() is UTC and gave yesterday after midnight
+    const ctlPast = ctlAt(isoDay(prevEnd));
 
     document.getElementById("evoGrid").innerHTML = [
       evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
@@ -3053,8 +3066,12 @@ function render(DATA, GOALS) {
     const effRuns = activities
       .filter((a) => (a.distanceKm || 0) >= 2 && (a.durationMin || 0) >= 10 && a.paceMinPerKm >= 3 && a.paceMinPerKm <= 12)
       .map((a) => {
-        const pace = a.gapPaceMinPerKm ?? a.paceMinPerKm;
-        return { ...a, t: Date.parse(a.date.replace(" ", "T")), pace, speed: 1000 / pace }; // speed in m/min
+        // Heat: the same effort is slower when it's hot and humid, so the
+        // speed is credited back by heatCost (% slower from temperature +
+        // dew point). Without it a summer run read as lost fitness.
+        const heat = heatCost(a.weather);
+        const pace = (a.gapPaceMinPerKm ?? a.paceMinPerKm) / (1 + heat / 100);
+        return { ...a, t: Date.parse(a.date.replace(" ", "T")), pace, heat, speed: 1000 / pace }; // speed in m/min, heat-adjusted
       })
       .sort((x, y) => x.t - y.t);
     const paceOk = (r) => r.gapPaceMinPerKm != null || flatEnough(r);
@@ -3098,14 +3115,20 @@ function render(DATA, GOALS) {
       return { z: clamp(pct / 3, -3, 3), resid: pct, useHr, n: pool.length };
     }
 
+    // Each watch measures heart rate, cadence and power its own way, so a run
+    // is compared with runs from the SAME watch when there are enough (6);
+    // otherwise with all of them, at half weight and flagged as mixed.
     const scored = [];
     effRuns.forEach((r, i) => {
       const prior = effRuns.slice(Math.max(0, i - 60), i).filter((p) => r.t - p.t <= 730 * DAY);
       const comps = [];
       for (const c of COMPS) {
         if (!has(c, r)) continue;
-        const f = fit(prior.filter((p) => has(c, p)), c, r);
-        if (f) comps.push({ ...f, key: c.key, w: c.w, score: clamp(50 + 15 * f.z, 0, 100) });
+        const withData = prior.filter((p) => has(c, p));
+        const same = withData.filter((p) => p.device === r.device);
+        const mixed = same.length < 6;
+        const f = fit(mixed ? withData : same, c, r);
+        if (f) comps.push({ ...f, key: c.key, w: mixed ? c.w / 2 : c.w, mixed, score: clamp(50 + 15 * f.z, 0, 100) });
       }
       const rf = routeFit(r, prior);
       // Without HR a faster time on the same route may just mean you pushed
@@ -3167,6 +3190,8 @@ function render(DATA, GOALS) {
             ? "Todavía hay pocas carreras con frecuencia cardíaca para comparar, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
             : "Esta carrera tiene frecuencia cardíaca, pero casi no hay otras con frecuencia cardíaca para compararla: tus carreras anteriores no la registraron. El puntaje se apoya en pocos datos: tomalo como orientativo. Se vuelve más preciso a medida que sumes carreras con el reloj nuevo.");
       }
+      if (last.comps.some((c) => c.mixed)) parts.push(`Todavía hay pocas carreras con tu ${last.device || "reloj actual"} para compararla, así que se compara también con las de tus relojes anteriores, que miden distinto: esos datos cuentan la mitad.`);
+      if (last.heat >= 1) parts.push(`Hizo calor (${weatherText(last.weather)}): el ritmo se corrigió un ${last.heat.toFixed(0)}% a favor, porque con calor el mismo esfuerzo sale más lento.`);
       const age = Math.round((nowT - last.t) / DAY);
       if (age > 30) parts.push(`Ojo: la última carrera evaluable es de hace ${age} días.`);
       setParas("effExplain", parts);
@@ -3277,7 +3302,7 @@ function render(DATA, GOALS) {
     async function drawScatter() {
       let items;
       if (phMode === "run") {
-        items = hrRuns.map((r) => ({ x: r.avgHr, y: r.pace, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b><br>${r.distanceKm.toFixed(1)} km · ${sPace(r.pace)}/km · ${Math.round(r.avgHr)} ppm` }));
+        items = hrRuns.map((r) => ({ x: r.avgHr, y: r.pace, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b><br>${r.distanceKm.toFixed(1)} km · ${sPace(r.gapPaceMinPerKm ?? r.paceMinPerKm)}/km${r.heat >= 1 ? ` (${sPace(r.pace)}/km corregido por calor)` : ""} · ${Math.round(r.avgHr)} ppm` }));
       } else {
         $("phScatter").innerHTML = `<p class="caption">Cargando parciales…</p>`;
         items = [];
@@ -4545,13 +4570,8 @@ let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
 let GEAR = null; // [{ name, status, km, runs, maxKm, maxFromGarmin, since, until }] from docs/data/gear.json
 let PLAN_MATCH = new Map(); // activity id → the plan session it fulfilled (this week)
 let SNAPSHOT_AT = 0;
-// 3+ hours of sleep with zero REM: the watch lost contact with the wrist
-// and Garmin couldn't stage the night (01/12/26: score 39, variability 24
-// against 65–79). Same rule as isIncompleteNight in exportSnapshot.ts.
-function isIncompleteNight(w) {
-  return !!w && w.sleep_duration_s != null && w.sleep_duration_s >= 3 * 3600 && w.sleep_rem_s === 0;
-}
 let GEN_LABEL = "";
+let SNAP_LM = null; // Last-Modified of the snapshot this page loaded (GitHub Pages sends it)
 let WELLNESS_DAYS = null; // { "YYYY-MM-DD": { steps, resting_hr, hrv, stress_avg, ... } } // "hoy 17:01": when the data last changed (set in main)
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
@@ -4565,90 +4585,8 @@ function sendButtonHtml(w) {
   if (sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
   return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Elegir kilómetros y enviar al reloj</button>`;
 }
-// Planned vs done: did this run do what the session asked? Distance, pace
-// against the steps' ranges, and — with splits — the start and the build-up.
-// Returns { tone: good|improve|watch, short, text }.
-// Weather (Garmin's own record at the start of the run; see syncWeather.ts).
-// Heat cost: the classic temperature + dew point rule (both °F) — under ~100
-// it's free, above that pace slows progressively. Returns % slower (0 = none).
-function heatCost(w) {
-  if (!w || w.tempC == null || w.dewC == null) return 0;
-  const sum = (w.tempC * 9) / 5 + 32 + (w.dewC * 9) / 5 + 32;
-  const P = [[100, 0], [110, 0.75], [120, 1.5], [130, 2.5], [140, 3.75], [150, 5.25], [160, 7], [170, 9], [180, 11]];
-  if (sum <= P[0][0]) return 0;
-  for (let i = 1; i < P.length; i++) if (sum <= P[i][0]) return P[i - 1][1] + ((sum - P[i - 1][0]) / 10) * (P[i][1] - P[i - 1][1]);
-  return 12;
-}
-function weatherText(w, long = false) {
-  if (!w || w.tempC == null) return null;
-  const n = (x) => String(Math.round(x));
-  const parts = [`${n(w.tempC)} °C`];
-  if (w.feelsC != null && Math.abs(w.feelsC - w.tempC) >= 2) parts.push(`sensación ${n(w.feelsC)} °C`);
-  if (w.humidity != null) parts.push(`${w.humidity}% humedad`);
-  if (w.windKmh != null && (long || w.windKmh >= 15)) parts.push(`viento ${w.windKmh} km/h`);
-  if (w.desc) parts.push(w.desc.toLowerCase());
-  return parts.join(" · ") + (long && w.station ? ` (estación ${w.station})` : "");
-}
 
-function planCheck(ses, a, detail) {
-  const sec = (d) => `${Math.round(Math.abs(d) * 60)} s/km`;
-  const pc = (p) => { let mm = Math.floor(p), ss = Math.round((p - mm) * 60); if (ss === 60) { mm++; ss = 0; } return `${mm}:${String(ss).padStart(2, "0")}`; };
-  const notes = [];
-  let tone = "good";
-  const worse = (t) => { if (t === "watch" || tone === "good") tone = t; };
-  const ratio = a.distanceKm / ses.km;
-  const km = String(Math.round(a.distanceKm * 10) / 10).replace(".", ",");
-  if (ratio < 0.85) { notes.push(`hiciste ${km} de ${String(ses.km).replace(".", ",")} km`); worse("improve"); }
-  else if (ratio > 1.25) { notes.push(`hiciste ${km} km, más de lo previsto (${String(ses.km).replace(".", ",")})`); if (ratio > 1.5) worse("improve"); }
-  else notes.push(`distancia ✓ (${km} km)`);
 
-  const splits = (detail?.splits || []).filter((x) => x.paceMinPerKm > 2.5 && x.paceMinPerKm < 15 && x.distanceM >= 400);
-  const runSteps = (ses.steps || []).flatMap((x) => (x.kind === "repeat" ? x.steps : [x])).filter((x) => x.kind === "run" && x.pace);
-  const easy = ses.key !== "qual" || ses.kind === "Suave";
-  if (easy && runSteps.length) {
-    const r = runSteps[0].pace, p = a.paceMinPerKm;
-    if (p < r.fast - 0.17) { notes.push(`ritmo ${pc(p)}: ${sec(r.fast - p)} más rápido que el tope de suave (${pc(r.fast)}). Los días suaves tienen que ser suaves`); worse("watch"); }
-    else if (p < r.fast) notes.push(`ritmo ${pc(p)}, apenas por encima del tope de suave (${pc(r.fast)}): bien`);
-    else if (p > r.slow) notes.push(`ritmo ${pc(p)}, más lento que el rango: está bien si te costó`);
-    else notes.push(`ritmo ${pc(p)} dentro de lo pedido (${pc(r.slow)}–${pc(r.fast)}) ✓`);
-    if (splits.length >= 2 && splits[0].paceMinPerKm < r.fast - 0.17 && p >= r.fast - 0.17)
-      { notes.push(`arrancaste ${sec(r.fast - splits[0].paceMinPerKm)} más rápido de lo pedido en el primer tramo`); worse("improve"); }
-  } else if (ses.kind === "Progresivo") {
-    if (splits.length >= 3) {
-      const n = Math.max(1, Math.round(splits.length / 3));
-      const avg = (l) => l.reduce((t, x) => t + x.paceMinPerKm * x.distanceM, 0) / l.reduce((t, x) => t + x.distanceM, 0);
-      const d = avg(splits.slice(0, -n)) - avg(splits.slice(-n));
-      if (d >= 0.1) notes.push(`el último tercio fue ${sec(d)} más rápido ✓`);
-      else { notes.push(d > 0 ? `el cierre fue apenas ${sec(d)} más rápido: animate a subir más` : `el final no fue más rápido que el comienzo`); worse("improve"); }
-    } else notes.push("cuando bajen los parciales vas a ver si el final fue más rápido");
-  } else {
-    notes.push(`${ses.kind.toLowerCase()}: los tramos rápidos no se ven en los parciales por km; fijate en el reloj si cumpliste las repeticiones`);
-  }
-  const text = notes[0].charAt(0).toUpperCase() + notes.join(" · ").slice(1) + ".";
-  return { tone, short: tone === "good" ? "Cumplido" : tone === "watch" ? "Más fuerte de lo pedido" : "A medias", text };
-}
-function planCheckHtml(c, actId) {
-  return `<p class="plan-check ${c.tone}" data-act="${actId}"><b>${c.short}:</b> ${c.text}</p>`;
-}
-
-// Human summary of a step list, e.g. "10' calentamiento · 6 × (1' a 5:15–4:55 + 2' trote) · final con LAP".
-function stepsText(steps) {
-  if (!steps || !steps.length) return "";
-  const p = (m) => { const mm = Math.floor(m), ss = Math.round((m - mm) * 60); return ss === 60 ? `${mm + 1}:00` : `${mm}:${String(ss).padStart(2, "0")}`; };
-  const dur = (e) => e.type === "time" ? (e.s % 60 ? `${e.s}"` : `${e.s / 60}'`) : e.type === "distance" ? `${String(Math.round(e.m / 100) / 10).replace(".", ",")} km` : "hasta LAP";
-  const one = (x) => {
-    const base = x.kind === "warmup" ? `${dur(x.end)} calentamiento` : x.kind === "cooldown" ? (x.end.type === "lap" ? "vuelta a la calma (LAP)" : `${dur(x.end)} vuelta a la calma`)
-      : x.kind === "recovery" ? `${dur(x.end)} trote` : dur(x.end);
-    return x.pace ? `${base} a ${p(x.pace.slow)}–${p(x.pace.fast)}` : base;
-  };
-  return "Guiado: " + steps.map((x) => x.kind === "repeat" ? `${x.times} × (${x.steps.map(one).join(" + ")})` : one(x)).join(" · ");
-}
-// When the distance is edited, scale a plain distance-only structure to match.
-function rescaleSteps(steps, km) {
-  if (!steps || !steps.every((x) => x.kind !== "repeat" && x.end.type === "distance")) return steps;
-  const total = steps.reduce((t, x) => t + x.end.m, 0);
-  return steps.map((x) => ({ ...x, end: { type: "distance", m: Math.max(100, Math.round((x.end.m / total) * km * 1000)) } }));
-}
 
 // Editor: everything the watch gets can be changed before sending.
 const escAttr = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -4824,8 +4762,15 @@ async function checkSyncHealth() {
     // hourly check keeps running. Say which of the two happened, instead of
     // an old "actualizado" time that looks like the sync is broken.
     const genAt = Date.parse(DATA.generatedAt) || 0;
-    const publishedAt = Date.parse(await currentGeneratedAt()) || genAt;
-    if (publishedAt > genAt + 60_000) {
+    // A HEAD request (no body, a few hundred bytes) instead of downloading
+    // the whole snapshot every 15 minutes: newer Last-Modified = new data.
+    let newer = false;
+    try {
+      const h = await fetch("./data/snapshot.json", { method: "HEAD", cache: "no-store" });
+      const lm = h.ok ? h.headers.get("last-modified") : null;
+      newer = !!(lm && SNAP_LM && Date.parse(lm) > Date.parse(SNAP_LM));
+    } catch { /* offline: nothing to compare */ }
+    if (newer) {
       gen.innerHTML = `<span class="chk">hay datos nuevos: recargá la página</span>`;
       gen.title = "";
       btn.classList.remove("attention");

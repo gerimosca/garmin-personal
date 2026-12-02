@@ -13,7 +13,7 @@ const STATIC = `static-${VERSION}`;
 const KEEP = [SHELL, DATA, STATIC];
 const NET_TIMEOUT_MS = 3500;
 
-const SHELL_FILES = ["./", "./index.html", "./manifest.json", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png"];
+const SHELL_FILES = ["./", "./index.html", "./lib/calc.js", "./manifest.json", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png"];
 const CDN_FILES = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
@@ -94,5 +94,6 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.includes("/data/details/")) { event.respondWith(cacheFirst(req, STATIC)); return; }
   if (url.pathname.includes("/data/")) { event.respondWith(networkFirst(req, DATA)); return; }
   if (req.mode === "navigate") { event.respondWith(networkFirst(req, SHELL, ["./index.html", "./"])); return; }
-  if (/\/(manifest\.json|icons\/)/.test(url.pathname)) { event.respondWith(networkFirst(req, SHELL)); return; }
+  // The page's own code (lib/calc.js) goes with the page: network first, saved copy offline.
+  if (/\/(manifest\.json|icons\/|lib\/)/.test(url.pathname)) { event.respondWith(networkFirst(req, SHELL)); return; }
 });
