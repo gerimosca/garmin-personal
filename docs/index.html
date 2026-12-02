@@ -4761,7 +4761,7 @@ async function checkSyncHealth() {
     // Runs with nothing new don't commit, so generatedAt stays put while the
     // hourly check keeps running. Say which of the two happened, instead of
     // an old "actualizado" time that looks like the sync is broken.
-    const genAt = Date.parse(DATA.generatedAt) || 0;
+    const genAt = SNAPSHOT_AT; // set by render(); DATA itself only exists inside render()
     // A HEAD request (no body, a few hundred bytes) instead of downloading
     // the whole snapshot every 15 minutes: newer Last-Modified = new data.
     let newer = false;

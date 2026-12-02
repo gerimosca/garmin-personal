@@ -110,3 +110,32 @@ test("every factor of today's score has its own reason in the headline", () => {
   assert.ok(labels.size >= 5);
   for (const l of labels) assert.ok(keys.has(l), `no headline reason for "${l}"`);
 });
+
+test("code outside render() never uses names that only exist inside it", () => {
+  // checkSyncHealth read DATA.generatedAt, but DATA is render()'s parameter:
+  // the PWA crashed with "Can't find variable: DATA" 1.5 s after opening.
+  const html = read("index.html");
+  const main = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).sort((a, b) => b.length - a.length)[0];
+  const lines = main.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.startsWith("function render(DATA"));
+  let depth = 0, end = -1;
+  for (let i = start; i < lines.length; i++) {
+    for (const c of lines[i]) depth += c === "{" ? 1 : c === "}" ? -1 : 0;
+    if (i > start && depth === 0) { end = i; break; }
+  }
+  assert.ok(start >= 0 && end > start);
+  const inside = lines.slice(start, end + 1).join("\n");
+  const outside = [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n");
+  const declared = (src: string) => new Set([...src.matchAll(/\b(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  const top = new Set([...declared(outside), ...declared(read("lib/calc.js"))]);
+  // render()'s own top-level names (two-space indent): its data and helpers.
+  // Short generic names are skipped: they collide with local parameters.
+  const renderTop = new Set([...inside.matchAll(/^ {2}(?:const|let|function)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
+  const renderOnly = [...renderTop, "DATA", "GOALS"].filter((n) => !top.has(n) && (n.length >= 6 || n === "DATA" || n === "GOALS"));
+  // Whole-line and trailing ("…; // note") comments and plain double-quoted
+  // strings are dropped; template strings stay, since ${…} inside is code.
+  const code = outside.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/;\s*\/\/.*$/, ";").replace(/"[^"]*"/g, '""')).join("\n");
+  // A use, not an object key ("name: …"), a property (".name") or a destructured/shorthand key ("{ name }").
+  const leaks = renderOnly.filter((n) => new RegExp(`(?<![\\w$.]|\\{\\s*|,\\s*)${n.replace(/\$/g, "\\$")}(?![\\w$]|\\s*:(?!:)|\\s*[,}])`).test(code));
+  assert.deepEqual(leaks, []);
+});
