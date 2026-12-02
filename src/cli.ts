@@ -223,7 +223,22 @@ async function main() {
       } catch (err) {
         console.warn("Could not read Garmin heart rate zones, keeping the previous ones:", (err as Error).message);
       }
-      const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts, hrZones };
+      // Garmin's own race predictions (Forerunner 265: from VO2 max, recent
+      // runs and training history), in seconds per distance in km.
+      let racePredictions: unknown = prevSnapshot.racePredictions ?? null;
+      try {
+        const gc = await getGarminClient();
+        const profile = (await gc.getUserProfile()) as unknown as { displayName?: string };
+        if (profile.displayName) {
+          const r = await rawGet<Record<string, unknown>>(gc, `/metrics-service/metrics/racepredictions/latest/${encodeURIComponent(profile.displayName)}`);
+          const sec = (v: unknown) => (typeof v === "number" && v > 0 ? Math.round(v) : null);
+          const seconds = { "5": sec(r?.time5K), "10": sec(r?.time10K), "21.1": sec(r?.timeHalfMarathon), "42.2": sec(r?.timeMarathon) };
+          if (Object.values(seconds).some((v) => v != null)) racePredictions = { date: typeof r.calendarDate === "string" ? r.calendarDate : null, seconds };
+        }
+      } catch (err) {
+        console.warn("Could not read Garmin race predictions, keeping the previous ones:", (err as Error).message);
+      }
+      const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts, hrZones, racePredictions };
       writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
       console.log(`Wrote ${outPath}`);
       break;

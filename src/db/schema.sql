@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS activities (
   avg_power REAL,
   training_load REAL,                  -- Garmin's own activityTrainingLoad if present
   tss REAL,                            -- resolved TSS used for PMC (native load or TRIMP estimate)
-  tss_source TEXT,                     -- 'garmin_load' | 'trimp_estimate'
+  tss_source TEXT,                     -- 'hr_tss' | 'garmin_load' | 'pace_estimate'
   start_lat REAL,                      -- for clustering activities run at the same place
   start_lon REAL,
   location_name TEXT,                  -- Garmin's own reverse-geocoded place name

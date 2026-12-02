@@ -8,8 +8,11 @@ const HR_MAX_FALLBACK = Number(process.env.HR_MAX ?? 190);
 const HR_REST_FALLBACK = Number(process.env.HR_REST ?? 55);
 let HR_MAX = HR_MAX_FALLBACK;
 let HR_REST = HR_REST_FALLBACK;
+// Lactate threshold heart rate (Garmin measures it on the Forerunner 265).
+// Without it, ~89% of max is the usual stand-in.
+let HR_LT: number | null = null;
 
-interface GarminHrZones { sport?: string; maxHeartRateUsed?: number | null; restingHeartRateUsed?: number | null }
+interface GarminHrZones { sport?: string; maxHeartRateUsed?: number | null; restingHeartRateUsed?: number | null; lactateThresholdHeartRateUsed?: number | null }
 
 /** Max / resting heart rate from the Garmin zones (running ones if set, else the default ones). */
 async function loadGarminHr(gc: Awaited<ReturnType<typeof getGarminClient>>): Promise<void> {
@@ -18,25 +21,31 @@ async function loadGarminHr(gc: Awaited<ReturnType<typeof getGarminClient>>): Pr
     const z = zones?.find((x) => x.sport === "RUNNING") ?? zones?.find((x) => x.sport === "DEFAULT") ?? zones?.[0];
     if (z?.maxHeartRateUsed && z.maxHeartRateUsed > 120 && z.maxHeartRateUsed < 230) HR_MAX = z.maxHeartRateUsed;
     if (z?.restingHeartRateUsed && z.restingHeartRateUsed > 30 && z.restingHeartRateUsed < 100) HR_REST = z.restingHeartRateUsed;
-    console.log(`Heart rate from Garmin zones: max ${HR_MAX}, resting ${HR_REST}.`);
+    const lt = z?.lactateThresholdHeartRateUsed;
+    if (lt && lt > HR_REST + 20 && lt < HR_MAX) HR_LT = lt;
+    console.log(`Heart rate from Garmin zones: max ${HR_MAX}, resting ${HR_REST}, lactate threshold ${HR_LT ?? "unknown"}.`);
   } catch (err) {
     console.warn(`Could not read Garmin heart rate zones, using max ${HR_MAX}, resting ${HR_REST}:`, (err as Error).message);
   }
 }
 
 /**
- * Estimates a TRIMP-based "TSS equivalent" when Garmin hasn't computed its
- * own activityTrainingLoad for this activity (e.g. strength/manual entries,
- * or devices that don't run Firstbeat). Banister TRIMP:
- *   TRIMP = duration_min * HRr * 0.64 * e^(1.92 * HRr)   (male coefficient)
- * where HRr = (avgHR - HRrest) / (HRmax - HRrest).
- * This is a rough personal-use approximation, not a medical-grade metric.
+ * Heart-rate load on the standard training-stress scale (hrTSS): one hour at
+ * your lactate threshold = 100. Built on Banister's TRIMP
+ *   TRIMP/min = HRr * 0.64 * e^(1.92 * HRr),  HRr = (HR - rest) / (max - rest)
+ * divided by the TRIMP of one hour at threshold. Raw TRIMP ran ~1.5× that
+ * scale (an hour at threshold ≈ 150), so the form thresholds the dashboard
+ * uses (−10, −30), which are meant for this scale, read you as more loaded
+ * than you were. A rough personal-use approximation, not medical-grade.
  */
-function estimateTrimp(durationS: number, avgHr: number | null): number | null {
+function trimpPerMin(hr: number): number {
+  const hrr = Math.min(1, Math.max(0, (hr - HR_REST) / (HR_MAX - HR_REST)));
+  return hrr * 0.64 * Math.exp(1.92 * hrr);
+}
+function estimateHrTss(durationS: number, avgHr: number | null): number | null {
   if (!avgHr || avgHr <= HR_REST) return null;
-  const hrr = Math.min(1, Math.max(0, (avgHr - HR_REST) / (HR_MAX - HR_REST)));
-  const durationMin = durationS / 60;
-  return durationMin * hrr * 0.64 * Math.exp(1.92 * hrr);
+  const lt = HR_LT ?? Math.round(HR_MAX * 0.89);
+  return ((durationS / 60) * trimpPerMin(avgHr) * 100) / (60 * trimpPerMin(lt));
 }
 
 /**
@@ -117,14 +126,14 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
     const duration = num(a.duration) ?? 0;
     const averageHR = num(a.averageHR);
     const nativeLoad = num(a.activityTrainingLoad);
-    const trimp = estimateTrimp(duration, averageHR);
+    const trimp = estimateHrTss(duration, averageHR);
     // TRIMP first: every watch with HR gets the SAME scale. Garmin's native
     // load (Forerunner 265) is EPOC-based and runs ~2× TRIMP for the same
     // effort (30/11/26: 163 native vs 76 TRIMP), so mixing them made the
     // first 265 run look like double a typical run and read as "fatigued".
     // The native value is still stored in training_load.
     const tss = trimp ?? nativeLoad;
-    const tssSource = trimp != null ? "trimp_estimate" : nativeLoad != null ? "garmin_load" : null;
+    const tssSource = trimp != null ? "hr_tss" : nativeLoad != null ? "garmin_load" : null;
 
     upsert.run(
       num(a.activityId) as number,

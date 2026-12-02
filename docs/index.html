@@ -274,6 +274,9 @@
   /* ---------- Predicción de carreras (HUD) ---------- */
   .predict-section { background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 55%); }
   .predict-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .predict-garmin { display: block; margin-top: 6px; font-size: .8rem; color: var(--ink-muted); }
+  .predict-need { display: block; margin-top: 4px; font-size: .82rem; color: var(--ink-muted); line-height: 1.35; }
+  .predict-time.muted { color: var(--ink-faint); font-size: 1.1rem; }
   .predict-card {
     position: relative; border: 1px solid var(--border); border-radius: 14px; padding: 18px 16px 16px;
     display: flex; flex-direction: column; gap: 10px; overflow: hidden;
@@ -1601,26 +1604,31 @@ function render(DATA, GOALS) {
     .join("");
 
   // ---------- Predicción de carreras ----------
-  // Riegel's formula: T2 = T1 * (D2/D1)^1.06 — the standard population
-  // exponent, not one fitted from this athlete's own lifetime-best 5K vs
-  // 10K. Those PRs are years apart from completely different fitness
-  // eras, so fitting an exponent from them produced a nonsensical <1
-  // value (would imply getting relatively FASTER at longer distances).
-  // The anchor is instead the best REAL effort from the last ~18 months,
-  // so the projection reflects current fitness, not an old peak.
+  // Riegel: T2 = T1 × (D2/D1)^1.06. The anchor is your best "equivalent 5K"
+  // among runs of 3 km or more, looking at the last 6 months first (12, then
+  // 18, if there's nothing): current fitness, not an old peak, and not a
+  // short fast stretch that projects absurdly to a marathon.
+  // Half and full marathon are only estimated once your long runs make them
+  // credible (10 km and 18 km in the last 12 weeks); before that, a time
+  // would be a guess dressed up as a number (it said 4:17 for the marathon
+  // with a 7 km longest run). Garmin's own prediction from the Forerunner 265
+  // is shown next to it.
   const RIEGEL_EXP = 1.06;
-  const recentCutoff = new Date(now);
-  recentCutoff.setMonth(recentCutoff.getMonth() - 18);
-  const recentEfforts = activities.filter(
-    (a) => a.paceMinPerKm != null && (a.distanceKm || 0) >= 2 && new Date(a.date.slice(0, 10) + "T00:00:00") >= recentCutoff,
-  );
-  const anchor = recentEfforts.length ? recentEfforts.reduce((a, b) => (b.paceMinPerKm < a.paceMinPerKm ? b : a)) : bestOverall;
+  const daysOld = (a) => (now - new Date(a.date.slice(0, 10) + "T00:00:00")) / 86400000;
+  const eq5k = (a) => a.durationMin * Math.pow(5 / a.distanceKm, RIEGEL_EXP);
+  let anchor = null, anchorMonths = null;
+  for (const months of [6, 12, 18]) {
+    const pool = activities.filter((a) => a.paceMinPerKm != null && (a.distanceKm || 0) >= 3 && a.durationMin > 0 && daysOld(a) <= months * 30.4);
+    if (pool.length) { anchor = pool.reduce((x, y) => (eq5k(y) < eq5k(x) ? y : x)); anchorMonths = months; break; }
+  }
+  const longestRecent = Math.max(0, ...activities.filter((a) => daysOld(a) <= 84).map((a) => a.distanceKm || 0));
+  const GARMIN_PRED = DATA.racePredictions && DATA.racePredictions.seconds ? DATA.racePredictions.seconds : null;
 
   function riegel(targetKm) {
     return anchor.durationMin * Math.pow(targetKm / anchor.distanceKm, RIEGEL_EXP);
   }
   function confidenceFor(targetKm) {
-    const nearby = activities.filter((a) => a.distanceKm != null && Math.abs(a.distanceKm - targetKm) <= targetKm * 0.15).length;
+    const nearby = activities.filter((a) => a.distanceKm != null && daysOld(a) <= 365 && Math.abs(a.distanceKm - targetKm) <= targetKm * 0.15).length;
     const ratio = Math.max(targetKm, anchor.distanceKm) / Math.min(targetKm, anchor.distanceKm);
     const dataScore = Math.min(40, nearby * 4);
     const extrapScore = Math.max(0, 55 - (ratio - 1) * 15);
@@ -1633,38 +1641,49 @@ function render(DATA, GOALS) {
     return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
   }
 
-  if (anchor) {
+  if (anchor || GARMIN_PRED) {
     const DISTANCES = [
-      { km: 5, label: "5K" },
-      { km: 10, label: "10K" },
-      { km: 21.1, label: "21K", sub: "Media maratón" },
-      { km: 42.2, label: "42K", sub: "Maratón" },
+      { km: 5, key: "5", label: "5K", needLong: 0 },
+      { km: 10, key: "10", label: "10K", needLong: 0 },
+      { km: 21.1, key: "21.1", label: "21K", sub: "Media maratón", needLong: 10 },
+      { km: 42.2, key: "42.2", label: "42K", sub: "Maratón", needLong: 18 },
     ];
     document.getElementById("predictGrid").innerHTML = DISTANCES.map((d) => {
+      const ready = longestRecent >= d.needLong;
+      const garminS = GARMIN_PRED ? GARMIN_PRED[d.key] : null;
+      const head = `<span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span>`;
+      const name = `<span class="predict-dist">${d.label}${d.sub ? `<small>${d.sub}</small>` : ""}</span>`;
+      const garminLine = garminS ? `<span class="predict-garmin">Según tu Forerunner 265: <b class="mono">${fmtRaceTime(garminS / 60)}</b></span>` : "";
+      if (!ready || !anchor) {
+        return `<div class="predict-card">${head}<div class="predict-head">${name}</div>
+          <span class="predict-time muted">sin estimación</span>
+          <span class="predict-need">${anchor ? `Hace falta una tirada larga de al menos ${d.needLong} km (la más larga de las últimas 12 semanas: ${longestRecent.toFixed(1)} km).` : "Hace falta una carrera reciente de 3 km o más."}</span>
+          ${garminLine}</div>`;
+      }
       const t = riegel(d.km);
-      const pace = t / d.km;
       const pct = confidenceFor(d.km);
       const confLabel = pct >= 65 ? "Alta" : pct >= 35 ? "Media" : "Baja";
-      const confClass = confLabel.toLowerCase();
       return `
-        <div class="predict-card">
-          <span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span>
-          <div class="predict-head">
-            <span class="predict-dist">${d.label}${d.sub ? `<small>${d.sub}</small>` : ""}</span>
+        <div class="predict-card">${head}
+          <div class="predict-head">${name}
             <div class="confidence-ring" style="background: conic-gradient(var(--accent) ${pct * 3.6}deg, var(--surface-2) 0deg);">
               <span class="pct-label">${pct}%</span>
             </div>
           </div>
           <span class="predict-time">${fmtRaceTime(t)}</span>
-          <span class="predict-pace">${fmtPace(pace)}</span>
-          <span class="predict-conf ${confClass}">Confianza ${confLabel}</span>
+          <span class="predict-pace">${fmtPace(t / d.km)}</span>
+          <span class="predict-conf ${confLabel.toLowerCase()}">Confianza ${confLabel}</span>
+          ${garminLine}
         </div>`;
     }).join("");
 
     setParas("predictCaption", [
-      `Parte de tu mejor esfuerzo de los últimos 18 meses (${anchor.distanceKm.toFixed(1)} km el ${fmtDateShort(anchor.date)}) y lo proyecta a cada distancia con la fórmula de Riegel, la estándar para esto.`,
-      `Cuanto más lejos está la distancia de lo que corrés habitualmente, menos confiable es la estimación.`,
-      `5K y 10K tienen respaldo en tus carreras; 21K y 42K son teóricos hasta que hagas tiradas largas.`,
+      anchor
+        ? `Parte de tu mejor carrera de 3 km o más de los últimos ${anchorMonths} meses (${anchor.distanceKm.toFixed(1)} km a ${fmtPace(anchor.paceMinPerKm)} el ${fmtDateShort(anchor.date)}) y la proyecta a cada distancia con la fórmula de Riegel.`
+        : "No hay carreras recientes de 3 km o más para proyectar.",
+      "Sale de entrenamientos, no de carreras a fondo: en una competencia probablemente seas algo más rápido en 5K y 10K.",
+      "Media maratón y maratón solo se estiman cuando tus tiradas largas las respaldan (10 y 18 km en las últimas 12 semanas). Antes de eso, un tiempo sería un número sin respaldo.",
+      GARMIN_PRED ? "Debajo de cada una, la predicción que calcula tu reloj con tu consumo máximo de oxígeno y tu historial. Suele ser más prudente en las distancias largas." : "",
     ]);
   } else {
     document.getElementById("predictGrid").innerHTML = "";
@@ -3601,8 +3620,9 @@ function render(DATA, GOALS) {
     const age = daysAgo(anchor.date);
     if (age <= 45) tips.push(["good", `La proyección parte de un esfuerzo reciente (${kmTxt(anchor.distanceKm)} el ${fmtDateShort(anchor.date)}).`]);
     else if (age > 120) tips.push(["watch", `La proyección parte de una carrera de hace ${Math.round(age / 30)} meses: un 5K a tope la actualiza a tu forma de hoy.`]);
-    const long56 = runsIn(0, 56).reduce((m, a) => Math.max(m, a.distanceKm || 0), 0);
-    if (long56 < 16) tips.push(["watch", `Los tiempos de 21K y 42K son teóricos: tu carrera más larga en 8 semanas es de ${kmTxt(long56)}. Con tiradas de 16+ km (21K) y 28–32 km (42K) se vuelven realistas.`]);
+    if (longestRecent < 18) tips.push(["watch", longestRecent < 10
+      ? `Tu carrera más larga en 12 semanas es de ${kmTxt(longestRecent)}: con una tirada de 10 km aparece la estimación de 21K, y con una de 18 km, la de 42K.`
+      : `Ya hay estimación de 21K. La de 42K aparece con una tirada de 18 km (tu más larga en 12 semanas: ${kmTxt(longestRecent)}).`]);
     if (!activities.some((a) => a.distanceKm >= 8 && a.distanceKm <= 12 && daysAgo(a.date) <= 180))
       tips.push(["improve", "Para afinar el 10K, una carrera de 8–12 km a ritmo fuerte da mucha más información que extrapolar desde distancias cortas."]);
     return tips;
