@@ -9,6 +9,10 @@ import { readWeatherFile } from "../sync/syncWeather.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DETAILS_DIR = join(__dirname, "..", "..", "docs", "data", "details");
 
+// Accidental starts (a 6-second "Carrera" from 2022) skew counts and
+// averages; anything under 2 minutes is left out of the dashboard.
+const MIN_ACTIVITY_S = 120;
+
 interface ActivityRow {
   id: number;
   start_time: string;
@@ -134,7 +138,7 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
   const totals = db
     .prepare(
       `SELECT COUNT(*) as n, SUM(distance_m) as dist, MIN(start_time) as first, MAX(start_time) as last
-       FROM activities WHERE type = 'running'`,
+       FROM activities WHERE type = 'running' AND COALESCE(duration_s, 0) >= ${MIN_ACTIVITY_S}`,
     )
     .get() as { n: number; dist: number | null; first: string | null; last: string | null };
 
@@ -153,10 +157,10 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
       `SELECT id, start_time, type, name, duration_s, distance_m, calories, avg_hr, min_hr, max_hr, tss,
               start_lat, start_lon, location_name, elevation_gain_m, elevation_loss_m,
               avg_cadence, max_cadence, avg_stride_m, steps, vo2max, aerobic_effect,
-              anaerobic_effect, training_effect_label, device_id, avg_power, raw_json
-       FROM activities ORDER BY start_time DESC`,
+              anaerobic_effect, training_effect_label, device_id, avg_power, raw_json, tss_source
+       FROM activities WHERE COALESCE(duration_s, 0) >= ${MIN_ACTIVITY_S} ORDER BY start_time DESC`,
     )
-    .all() as unknown as (ActivityRow & { avg_power: number | null; raw_json: string })[];
+    .all() as unknown as (ActivityRow & { avg_power: number | null; raw_json: string; tss_source: string | null })[];
 
   // Running power and running dynamics only exist on newer devices
   // (Forerunner 265: wrist power natively; ground contact time / vertical
@@ -220,7 +224,9 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
       minHr: a.min_hr,
       maxHr: a.max_hr,
       device: deviceName(a.device_id),
-      tss: round(a.tss),
+      // Pace estimates ship as null: the dashboard makes its own (same
+      // formula) and labels it "estimada por ritmo".
+      tss: a.tss_source === "pace_estimate" ? null : round(a.tss),
       lat: a.start_lat,
       lon: a.start_lon,
       locationName: a.location_name,

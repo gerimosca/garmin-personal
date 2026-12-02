@@ -39,6 +39,45 @@ function estimateTrimp(durationS: number, avgHr: number | null): number | null {
   return durationMin * hrr * 0.64 * Math.exp(1.92 * hrr);
 }
 
+/**
+ * Runs without heart rate (the old Forerunner 920XT ones) would otherwise
+ * count as zero load and drag fitness (CTL) toward nothing. Same formula the
+ * dashboard uses, so both agree: minutes × your median load-per-minute ×
+ * (your median pace / this pace)², clamped to 0.6–1.6. Marked
+ * tss_source='pace_estimate' so the export can still tell them apart.
+ */
+function estimateLoadFromPace(): void {
+  const db = getDb();
+  const median = (xs: number[]) => {
+    const s = xs.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+    return s.length ? s[Math.floor(s.length / 2)] : null;
+  };
+  const withHr = db
+    .prepare(
+      `SELECT tss, duration_s, distance_m FROM activities
+       WHERE type = 'running' AND tss IS NOT NULL AND tss_source != 'pace_estimate'
+         AND duration_s >= 120 AND distance_m > 0`,
+    )
+    .all() as { tss: number; duration_s: number; distance_m: number }[];
+  if (withHr.length < 5) return;
+  const paceOf = (r: { duration_s: number; distance_m: number }) => r.duration_s / 60 / (r.distance_m / 1000);
+  const loadPerMin = median(withHr.map((r) => r.tss / (r.duration_s / 60)));
+  const refPace = median(withHr.map(paceOf));
+  if (loadPerMin == null || refPace == null) return;
+
+  const missing = db
+    .prepare(
+      `SELECT id, duration_s, distance_m FROM activities
+       WHERE type = 'running' AND tss IS NULL AND duration_s >= 120 AND distance_m > 0`,
+    )
+    .all() as { id: number; duration_s: number; distance_m: number }[];
+  const update = db.prepare(`UPDATE activities SET tss = ?, tss_source = 'pace_estimate' WHERE id = ?`);
+  for (const r of missing) {
+    const factor = Math.min(1.6, Math.max(0.6, (refPace / paceOf(r)) ** 2));
+    update.run((r.duration_s / 60) * loadPerMin * factor, r.id);
+  }
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && !Number.isNaN(v) ? v : null;
 }
@@ -121,6 +160,8 @@ export async function syncActivities(limit = 50): Promise<{ synced: number }> {
     );
     synced++;
   }
+
+  estimateLoadFromPace();
 
   db.prepare(
     `INSERT INTO sync_state (source, last_synced_date, updated_at) VALUES ('activities', ?, ?)

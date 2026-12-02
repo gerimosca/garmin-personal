@@ -1420,7 +1420,8 @@ function render(DATA, GOALS) {
     const g = new Date(DATA.generatedAt), n = new Date();
     const hm = `${String(g.getHours()).padStart(2, "0")}:${String(g.getMinutes()).padStart(2, "0")}`;
     const dayDiff = Math.round((new Date(n.toDateString()) - new Date(g.toDateString())) / 864e5);
-    document.getElementById("generatedAt").innerHTML = `actualizado ${dayDiff === 0 ? "hoy" : dayDiff === 1 ? "ayer" : "el " + g.getDate() + "/" + (g.getMonth() + 1)} <span class="mono">${hm}</span>`;
+    GEN_LABEL = `${dayDiff === 0 ? "hoy" : dayDiff === 1 ? "ayer" : "el " + g.getDate() + "/" + (g.getMonth() + 1)} <span class="mono">${hm}</span>`;
+    document.getElementById("generatedAt").innerHTML = `actualizado ${GEN_LABEL}`;
     document.getElementById("generatedAt").title = "Datos sincronizados desde Garmin Connect: " + syncedAt + " hs";
   }
   document.getElementById("footerGenerated").textContent = "datos de Garmin generados el " + syncedAt + " hs";
@@ -4426,6 +4427,7 @@ let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
 let GEAR = null; // [{ name, status, km, runs, maxKm, maxFromGarmin, since, until }] from docs/data/gear.json
 let PLAN_MATCH = new Map(); // activity id → the plan session it fulfilled (this week)
 let SNAPSHOT_AT = 0;
+let GEN_LABEL = ""; // "hoy 17:01": when the data last changed (set in main)
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
 function sendButtonHtml(w) {
@@ -4662,7 +4664,13 @@ let syncHealthTimer = null;
 async function checkSyncHealth() {
   const btn = document.getElementById("syncBtn");
   if (!btn || btn.disabled || !navigator.onLine) return;
-  const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} días`; };
+  const ago = (ms) => {
+    const m = Math.max(0, Math.round(ms / 60000));
+    if (m < 1) return "un momento";
+    if (m < 60) return m === 1 ? "1 minuto" : `${m} minutos`;
+    if (m < 48 * 60) { const h = Math.round(m / 60); return h === 1 ? "1 hora" : `${h} horas`; }
+    return `${Math.round(m / 1440)} días`;
+  };
   let runs;
   try {
     const token = getSyncToken();
@@ -4678,7 +4686,7 @@ async function checkSyncHealth() {
   const last = runs.find((x) => x.status === "completed");
   const okAge = ok ? Date.now() - Date.parse(ok.updated_at) : Infinity;
   const gen = document.getElementById("generatedAt");
-  gen.querySelector(".chk")?.remove();
+  if (GEN_LABEL) { gen.innerHTML = `actualizado ${GEN_LABEL}`; gen.title = ""; }
   let problem = null;
   if (last && last.conclusion !== "success" && last !== ok && (!ok || Date.parse(last.created_at) > Date.parse(ok.created_at)))
     problem = `La última sincronización falló (hace ${ago(Date.now() - Date.parse(last.updated_at))}). Probá con el botón.`;
@@ -4687,7 +4695,21 @@ async function checkSyncHealth() {
   if (problem) setSyncStatus(problem, true);
   else {
     if (document.getElementById("syncStatus").classList.contains("err") && !/Sin conexión/.test(document.getElementById("syncStatus").textContent)) setSyncStatus("");
-    gen.insertAdjacentHTML("beforeend", `<span class="chk"> · revisado hace ${ago(okAge)}</span>`);
+    // Runs with nothing new don't commit, so generatedAt stays put while the
+    // hourly check keeps running. Say which of the two happened, instead of
+    // an old "actualizado" time that looks like the sync is broken.
+    const genAt = Date.parse(DATA.generatedAt) || 0;
+    const publishedAt = Date.parse(await currentGeneratedAt()) || genAt;
+    if (publishedAt > genAt + 60_000) {
+      gen.innerHTML = `<span class="chk">hay datos nuevos: recargá la página</span>`;
+      gen.title = "";
+      btn.classList.remove("attention");
+      return;
+    }
+    const broughtNews = Math.abs(Date.parse(ok.updated_at) - genAt) < 5 * 60_000 || genAt > Date.parse(ok.updated_at);
+    if (broughtNews) gen.innerHTML = `<span class="chk">actualizado hace ${ago(Date.now() - genAt)}</span>`;
+    else gen.innerHTML = `<span class="chk">comprobado hace ${ago(okAge)} · sin novedades desde ${GEN_LABEL}</span>`;
+    gen.title = "Se consulta Garmin Connect cada hora. Los datos solo cambian cuando el reloj se sincronizó con la aplicación de Garmin.";
   }
   btn.classList.toggle("attention", !!problem);
 }
