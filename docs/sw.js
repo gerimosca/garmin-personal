@@ -6,7 +6,7 @@
 //   x-sw-cache header so the page can say "sin conexión").
 // · Per-run details and Leaflet (versioned URL): cache first — they don't change.
 // · Everything else (map tiles, GitHub API for "Sincronizar ahora") is left alone.
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL = `shell-${VERSION}`;
 const DATA = `data-${VERSION}`;
 const STATIC = `static-${VERSION}`;
@@ -50,7 +50,11 @@ function markCached(res) {
 async function networkFirst(request, cacheName, fallbackKeys = []) {
   const cache = await caches.open(cacheName);
   const key = strip(request.url);
-  const net = fetch(request).then(async (res) => {
+  // cache: "no-cache" asks the server every time (a cheap 304 when nothing
+  // changed). Plain fetch() went through the browser's HTTP cache, and
+  // GitHub Pages allows 10 minutes there, so a fixed page kept loading the
+  // old, broken copy. A new Request: a navigation can't take options.
+  const net = fetch(new Request(request.url, { cache: "no-cache", credentials: "same-origin" })).then(async (res) => {
     if (res && res.ok) await cache.put(key, res.clone());
     return res;
   });

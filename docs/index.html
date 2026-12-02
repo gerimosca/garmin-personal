@@ -1293,13 +1293,14 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
+var APP_BUILD = "2026-12-02b"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
     if (!el) return;
     el.hidden = false;
     el.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#B3261E;color:#fff;border-radius:12px;padding:14px 16px;text-align:left;font:14px/1.4 system-ui,sans-serif;";
-    el.textContent = "La app falló al cargar: " + msg + " — " + navigator.userAgent;
+    el.textContent = "La app falló al cargar: " + msg + " — versión " + APP_BUILD + " — " + navigator.userAgent;
     var l = document.getElementById("loadingMsg");
     if (l) l.hidden = true;
   }
