@@ -1293,7 +1293,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-02b"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-02c"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -2582,7 +2582,7 @@ function render(DATA, GOALS) {
     : longest4 > 0 ? Math.min(Math.max(wantLong, longest4 + 0.5), longest4 + 1.5) : wantLong));
   const restKm = planKm - longKm;
   const qualKm = half(Math.max(3, restKm * 0.5));
-  const easyKm = half(Math.max(3, restKm - qualKm));
+  const easyKm = half(Math.max(4, restKm - qualKm)); // at least 4 km: shorter barely counts as a run (user choice)
   const habit = easyPace || 6;
   const pc = (p) => fmtPace(p).replace("/km", "");
   // Step-by-step structure sent to the watch (see src/workouts/structured.ts).
