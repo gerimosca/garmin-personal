@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T19:23:30.255Z",
+  "generatedAt": "2026-12-02T19:36:18.885Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 585.2,
@@ -8654,5 +8654,17 @@
       "distanceM": null,
       "durationS": null
     }
-  ]
+  ],
+  "hrZones": {
+    "max": 193,
+    "rest": 51,
+    "lactateThreshold": 167,
+    "floors": [
+      97,
+      116,
+      135,
+      154,
+      174
+    ]
+  }
 }

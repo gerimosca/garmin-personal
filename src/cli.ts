@@ -208,7 +208,22 @@ async function main() {
       } catch (err) {
         console.warn("Could not read the Garmin calendar, keeping the previous list:", (err as Error).message);
       }
-      const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts };
+      // Garmin's heart rate zones (and measured lactate threshold): the plan
+      // defines "suave" by heart rate from these, not by your usual pace.
+      let hrZones: unknown = prevSnapshot.hrZones ?? null;
+      try {
+        const gc = await getGarminClient();
+        const all = await rawGet<Record<string, unknown>[]>(gc, "/biometric-service/heartRateZones");
+        const z = all?.find((x) => x.sport === "RUNNING") ?? all?.find((x) => x.sport === "DEFAULT") ?? all?.[0];
+        const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+        const floors = [1, 2, 3, 4, 5].map((i) => n(z?.[`zone${i}Floor`]));
+        if (z && floors.every((f) => f != null)) {
+          hrZones = { max: n(z.maxHeartRateUsed), rest: n(z.restingHeartRateUsed), lactateThreshold: n(z.lactateThresholdHeartRateUsed), floors };
+        }
+      } catch (err) {
+        console.warn("Could not read Garmin heart rate zones, keeping the previous ones:", (err as Error).message);
+      }
+      const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts, hrZones };
       writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
       console.log(`Wrote ${outPath}`);
       break;
