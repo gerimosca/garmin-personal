@@ -2659,7 +2659,7 @@ function render(DATA, GOALS) {
     const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
     const WHY = {
       "Sueño": "Dormiste poco", "Body Battery": "Tenés poca energía", "Carga de la semana": "Venís con mucha carga esta semana",
-      "Entrenamiento reciente": "Todavía estás asimilando lo último que corriste", "HRV": "Tu cuerpo todavía se está recuperando",
+      "Entrenamiento reciente": "Todavía estás asimilando lo último que corriste", "Variabilidad cardíaca": "Tu cuerpo todavía se está recuperando",
       "Frecuencia cardíaca en reposo": "Tu frecuencia cardíaca en reposo está alta",
     };
     const state = worst && score < 75 ? WHY[worst.label] || "Tu recuperación no está al 100%" : score >= 75 ? "Estás recuperado" : "";
