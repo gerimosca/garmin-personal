@@ -11,6 +11,7 @@ import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 import { syncRunWeather } from "./sync/syncWeather.js";
 import { syncGear } from "./sync/syncGear.js";
+import { updateWellnessArchive } from "./export/wellnessArchive.js";
 
 const [, , cmd, ...args] = process.argv;
 
@@ -238,6 +239,8 @@ async function main() {
       } catch (err) {
         console.warn("Could not read Garmin race predictions, keeping the previous ones:", (err as Error).message);
       }
+      const archive = updateWellnessArchive();
+      console.log(`Wellness archive: ${archive.days} days${archive.changed ? " (updated)" : ", no change"}.`);
       const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts, hrZones, racePredictions };
       writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
       console.log(`Wrote ${outPath}`);

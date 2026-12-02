@@ -31,6 +31,10 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      # The runner is on UTC: without this, between midnight and 1 a.m.
+      # (2 a.m. in summer) in Spain "today" was still yesterday for the sync.
+      TZ: Europe/Madrid
     steps:
       - uses: actions/checkout@v4
 
@@ -100,8 +104,8 @@ jobs:
           OLD=$(git show HEAD:docs/data/snapshot.json 2>/dev/null | jq 'del(.generatedAt)' || echo '{}')
           NEW=$(jq 'del(.generatedAt)' docs/data/snapshot.json)
 
-          git add docs/data/details/ docs/data/weather.json docs/data/gear.json
-          NEW_DETAIL_FILES=$(git diff --cached --name-only -- docs/data/details/ docs/data/weather.json docs/data/gear.json | wc -l)
+          git add docs/data/details/ docs/data/weather.json docs/data/gear.json docs/data/wellness.json
+          NEW_DETAIL_FILES=$(git diff --cached --name-only -- docs/data/details/ docs/data/weather.json docs/data/gear.json docs/data/wellness.json | wc -l)
 
           # A manual run (Actions tab, or the PWA's "Sincronizar ahora"
           # button) always commits, so the "last synced" time moves too.

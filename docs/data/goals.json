@@ -1,8 +1,6 @@
 {
-  "monthlyKmGoal": 80,
-  "annualKmGoal": 960,
-  "annualKmGoals": {
-    "2026": 960
-  },
+  "monthlyKmGoal": "auto",
+  "annualKmGoal": "auto",
+  "annualKmGoals": {},
   "targetRace": null
 }

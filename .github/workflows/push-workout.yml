@@ -40,6 +40,8 @@ concurrency:
 jobs:
   push:
     runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Madrid # dates ("today", "within 3 weeks") in Spanish time, not UTC
     steps:
       - uses: actions/checkout@v4
 

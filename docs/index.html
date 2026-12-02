@@ -379,6 +379,7 @@
 
   /* Tendencias */
   .trend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .tr-sub { margin: 18px 0 8px; font-size: .95rem; font-weight: 600; color: var(--ink); }
   .tr-panel { display: flex; flex-direction: column; gap: 3px; padding: 12px 12px 8px; border-radius: 12px; background: color-mix(in srgb, var(--tone) 7%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--border)); min-width: 0; }
   .tr-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: .8rem; }
   .tr-h b { color: var(--ink); } .tr-h span { color: var(--ink-faint); font-size: .7rem; text-align: right; }
@@ -1236,6 +1237,9 @@
       <span class="hint">cada dato de tus carreras, mes a mes · valor = mediana de tus últimas 5</span>
     </div>
     <div class="trend-grid" id="trendGrid"></div>
+    <h3 class="tr-sub">Recuperación, día a día</h3>
+    <div class="trend-grid" id="recoveryTrendGrid"></div>
+    <p class="caption" id="recoveryTrendNote"></p>
   </section>
   <section class="card half tone-coral" id="sec-load">
     <div class="card-head">
@@ -1326,6 +1330,13 @@ async function main() {
     GEAR = sres.ok ? (await sres.json()).shoes || [] : null;
   } catch {
     GEAR = null;
+  }
+  try {
+    // Every finished day's wellness (written by export-pages); optional.
+    const wres = await fetch("./data/wellness.json", { cache: "no-store" });
+    WELLNESS_DAYS = wres.ok ? (await wres.json()).days || {} : null;
+  } catch {
+    WELLNESS_DAYS = null;
   }
   document.getElementById("loadingMsg").hidden = true;
   document.getElementById("page").hidden = false;
@@ -1453,26 +1464,30 @@ function render(DATA, GOALS) {
   const curMonth = String(now.getMonth() + 1).padStart(2, "0");
   const kmThisMonth = activities.filter((a) => a.year === curYear && a.month === curMonth).reduce((s, a) => s + (a.distanceKm || 0), 0);
   const kmThisYear = activities.filter((a) => a.year === curYear).reduce((s, a) => s + (a.distanceKm || 0), 0);
-  const monthlyGoal = GOALS.monthlyKmGoal || null;
-  const goalForYear = (y) => (GOALS.annualKmGoals && GOALS.annualKmGoals[y]) || GOALS.annualKmGoal || null;
+  // "auto" (goals.json): the monthly goal follows the weekly plan and the
+  // year shows where the plan takes you, instead of a fixed number far from
+  // what you actually run. Both are filled in once the plan is computed.
+  const MONTHLY_AUTO = GOALS.monthlyKmGoal === "auto", ANNUAL_AUTO = GOALS.annualKmGoal === "auto";
+  let monthlyGoal = typeof GOALS.monthlyKmGoal === "number" ? GOALS.monthlyKmGoal : null;
+  const goalForYear = (y) => (GOALS.annualKmGoals && GOALS.annualKmGoals[y]) || (typeof GOALS.annualKmGoal === "number" ? GOALS.annualKmGoal : null);
   const annualGoal = goalForYear(curYear);
 
-  function renderProgress(fillId, labelId, km, goal) {
+  function renderProgress(fillId, labelId, km, goal, note = "") {
     const fill = document.getElementById(fillId);
     const label = document.getElementById(labelId);
     if (!goal) {
       fill.style.width = "0%";
-      label.innerHTML = `<span class="mono">${km.toFixed(1)} km</span> · sin objetivo definido`;
+      label.innerHTML = `<span class="mono">${km.toFixed(1)} km</span> · ${note || "sin objetivo definido"}`;
       return;
     }
     const pct = Math.min(100, (km / goal) * 100);
     fill.style.width = pct + "%";
     fill.classList.toggle("over", km >= goal);
-    label.innerHTML = `<span class="mono">${km.toFixed(1)} / ${goal} km</span> · ${pct.toFixed(0)}%`;
+    label.innerHTML = `<span class="mono">${km.toFixed(1)} / ${goal} km</span> · ${pct.toFixed(0)}%${note ? " · " + note : ""}`;
   }
   renderProgress("monthlyProgressFill", "monthlyProgressLabel", kmThisMonth, monthlyGoal);
   renderProgress("annualProgressFill", "annualProgressLabel", kmThisYear, annualGoal);
-  document.getElementById("goalsHint").textContent = monthlyGoal || annualGoal ? "" : "editá docs/data/goals.json para definir metas";
+  document.getElementById("goalsHint").textContent = monthlyGoal || annualGoal || MONTHLY_AUTO || ANNUAL_AUTO ? "" : "editá docs/data/goals.json para definir metas";
 
   // Year by year: each closed year keeps its total and the goal it had (only
   // years listed in annualKmGoals count as having had one).
@@ -2603,6 +2618,21 @@ function render(DATA, GOALS) {
       how: `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga suave. Si cuesta, caminá 1' cada 10'") },
   ];
   const planTotal = plan.reduce((s, x) => s + x.km, 0);
+  {
+    // Automatic goals (see MONTHLY_AUTO): this week's plan × the weeks in the
+    // month, rounded to 5 km; and the year-end total if you keep the plan.
+    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    if (MONTHLY_AUTO) {
+      monthlyGoal = Math.max(5, Math.round((planTotal * dim) / 7 / 5) * 5);
+      renderProgress("monthlyProgressFill", "monthlyProgressLabel", kmThisMonth, monthlyGoal, "según tu plan");
+    }
+    if (ANNUAL_AUTO && !annualGoal) {
+      const yearEnd = new Date(now.getFullYear(), 11, 31, 23, 59);
+      const weeksLeft = Math.max(0, (yearEnd - now) / (7 * DAY_MS));
+      const proj = Math.round(kmThisYear + planTotal * weeksLeft);
+      renderProgress("annualProgressFill", "annualProgressLabel", kmThisYear, null, `si cumplís el plan, terminás el año con unos ${proj} km`);
+    }
+  }
 
   // Match this week's runs to sessions: the same day's session first; a
   // long-enough run counts as the long one only from the day before it on
@@ -4132,6 +4162,55 @@ function render(DATA, GOALS) {
     }
   })();
 
+  // Recovery, day by day, from docs/data/wellness.json (every finished day,
+  // kept forever). Value = average of the last 7 days with data, compared
+  // with the 7 before; nights where the watch lost contact are left out of
+  // sleep and variability.
+  (function renderRecoveryTrends() {
+    const host = document.getElementById("recoveryTrendGrid");
+    const note = document.getElementById("recoveryTrendNote");
+    if (!host) return;
+    const days = WELLNESS_DAYS ? Object.entries(WELLNESS_DAYS).sort(([a], [b]) => a.localeCompare(b)).slice(-90) : [];
+    const MIN = 5;
+    const fmtH = (s) => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return `${h}h ${String(m).padStart(2, "0")}m`; };
+    const R = [
+      { k: "resting_hr", label: "Frecuencia cardíaca en reposo", sub: "por día", tone: "coral", fmt: (v) => Math.round(v) + " ppm", better: -1, eps: 1 },
+      { k: "hrv", label: "Variabilidad cardíaca", sub: "promedio de la noche", tone: "teal", fmt: (v) => Math.round(v) + " ms", better: 1, eps: 2, night: true },
+      { k: "sleep_duration_s", label: "Sueño", sub: "horas por noche", tone: "violet", fmt: fmtH, better: 1, eps: 900, night: true },
+      { k: "stress_avg", label: "Estrés", sub: "promedio del día", tone: "amber", fmt: (v) => String(Math.round(v)), better: -1, eps: 2 },
+      { k: "body_battery_high", label: "Body Battery", sub: "máximo del día", tone: "blue", fmt: (v) => String(Math.round(v)), better: 1, eps: 3 },
+      { k: "steps", label: "Pasos", sub: "por día", tone: "sky", fmt: (v) => Math.round(v).toLocaleString("es-AR"), better: 0, eps: 500 },
+    ];
+    const avg = (l) => (l.length ? l.reduce((t, x) => t + x.v, 0) / l.length : null);
+    host.innerHTML = R.map((m) => {
+      const pts = days.filter(([, w]) => w[m.k] != null && !(m.night && w.incomplete)).map(([d, w]) => ({ d, v: w[m.k] }));
+      if (pts.length < MIN) {
+        return `<div class="tr-panel empty" style="--tone:var(--t-${m.tone})"><div class="tr-h"><b>${m.label}</b><span>${m.sub}</span></div><p class="caption">Se completa a medida que usás el reloj: ${pts.length} de ${MIN} días.</p></div>`;
+      }
+      const recent = avg(pts.slice(-7)), prev = pts.length >= 10 ? avg(pts.slice(-14, -7)) : null;
+      const delta = prev != null ? recent - prev : null;
+      const dir = delta == null || Math.abs(delta) < m.eps ? 0 : Math.sign(delta);
+      const good = m.better === 0 || dir === 0 ? null : dir === m.better;
+      const arrow = dir === 0 ? "≈ estable" : `${dir > 0 ? "▲" : "▼"} ${m.fmt(Math.abs(delta))}`;
+      const W = 300, H = 74, P = 6, vs = pts.map((x) => x.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+      const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d) || t0 + 1;
+      const X = (d) => P + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (W - 2 * P), Y = (v) => P + (1 - (v - lo) / span) * (H - 2 * P);
+      const path = pts.map((x, i) => `${i ? "L" : "M"}${X(x.d).toFixed(1)},${Y(x.v).toFixed(1)}`).join("");
+      const dots = pts.map((x, i) => `<circle cx="${X(x.d).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2}" fill="var(--tone)" ${i === pts.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${x.d.slice(8, 10)}/${x.d.slice(5, 7)}: ${m.fmt(x.v)}</title></circle>`).join("");
+      const dm = (d) => `${+d.slice(8, 10)}/${+d.slice(5, 7)}`;
+      return `<div class="tr-panel" style="--tone:var(--t-${m.tone})">
+        <div class="tr-h"><b>${m.label}</b><span>${m.sub}</span></div>
+        <div class="tr-val"><span class="mono">${m.fmt(recent)}</span>${delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}</span>` : ""}</div>
+        <div class="tr-cmp">promedio de los últimos ${Math.min(7, pts.length)} días${prev != null ? ` · los 7 anteriores: ${m.fmt(prev)}` : ""}</div>
+        <div class="tr-spark"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${m.label} por día"><path d="${path}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>
+        <div class="tr-axis"><span>${dm(pts[0].d)}</span><span></span><span>${dm(pts[pts.length - 1].d)}</span></div></div>
+      </div>`;
+    }).join("");
+    if (note) note.textContent = days.length
+      ? "Cada día terminado queda guardado para siempre. Las noches en que el reloj perdió contacto con la muñeca no cuentan para el sueño ni la variabilidad."
+      : "Todavía no hay días guardados: se completan con cada sincronización.";
+  })();
+
   tipSafe("sec-trends", () => {
     const tips = [];
     const by = Object.fromEntries(trendModel.map((t) => [t.k, t]));
@@ -4472,7 +4551,8 @@ let SNAPSHOT_AT = 0;
 function isIncompleteNight(w) {
   return !!w && w.sleep_duration_s != null && w.sleep_duration_s >= 3 * 3600 && w.sleep_rem_s === 0;
 }
-let GEN_LABEL = ""; // "hoy 17:01": when the data last changed (set in main)
+let GEN_LABEL = "";
+let WELLNESS_DAYS = null; // { "YYYY-MM-DD": { steps, resting_hr, hrv, stress_avg, ... } } // "hoy 17:01": when the data last changed (set in main)
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
 function sendButtonHtml(w) {
