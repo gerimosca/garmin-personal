@@ -2389,16 +2389,23 @@ function render(DATA, GOALS) {
 
   const factors = []; // { label, pts (negative = penalty), note }
   const wT = DATA.wellness.today;
-  const hist = (DATA.wellness.history || []).filter((h) => h.date < todayStr);
+  // Nights where the watch lost contact (see isIncompleteNight) are left
+  // out of the baselines; tonight's, if incomplete, out of the score.
+  const hist = (DATA.wellness.history || []).filter((h) => h.date < todayStr && !h.incomplete);
+  const todayIncomplete = isIncompleteNight(wT);
+  const INCOMPLETE_NOTE = "lectura incompleta del reloj anoche: no se tiene en cuenta";
 
   // 1) Sleep
   // A sleep row without a sleep score is Garmin guessing on a night the
   // watch wasn't worn (seen as a flat ~11h) — not real data.
-  if (wT && wT.sleep_duration_s != null && wT.sleep_score != null) {
+  if (todayIncomplete) {
+    factors.push({ label: "Sueño", pts: 0, note: INCOMPLETE_NOTE });
+  } else if (wT && wT.sleep_duration_s != null && wT.sleep_score != null) {
     const h = wT.sleep_duration_s / 3600;
     let pts = -clamp(Math.round((7.5 - h) * 10), 0, 35);
     if (wT.sleep_score != null && wT.sleep_score < 60) pts -= 5;
-    factors.push({ label: "Sueño", pts, note: `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}m${wT.sleep_score != null ? ` · puntaje ${wT.sleep_score}` : ""}` });
+    const hh = Math.floor(h), mm = Math.round((h % 1) * 60);
+    factors.push({ label: "Sueño", pts, note: `${hh} ${hh === 1 ? "hora" : "horas"} ${mm} ${mm === 1 ? "minuto" : "minutos"}${wT.sleep_score != null ? ` · puntaje ${wT.sleep_score}` : ""}` });
   } else {
     factors.push({ label: "Sueño", pts: 0, note: "sin dato de anoche" });
   }
@@ -2428,18 +2435,21 @@ function render(DATA, GOALS) {
   const hrvBase = baseNights.filter((h) => h.hrv != null);
   const rhrBase = baseNights.filter((h) => h.resting_hr != null);
   const MIN_NIGHTS = 7;
-  if (wT && wT.hrv_last_night_avg != null && hrvBase.length >= MIN_NIGHTS) {
+  const hrvToday = todayIncomplete ? null : wT?.hrv_last_night_avg ?? null;
+  if (todayIncomplete) {
+    factors.push({ label: "Variabilidad cardíaca", pts: 0, note: INCOMPLETE_NOTE });
+  } else if (hrvToday != null && hrvBase.length >= MIN_NIGHTS) {
     const base = hrvBase.reduce((s, h) => s + h.hrv, 0) / hrvBase.length;
-    const ratio = wT.hrv_last_night_avg / base;
-    factors.push({ label: "HRV", pts: -clamp(Math.round((1 - ratio) * 100), 0, 25), note: `${wT.hrv_last_night_avg} ms vs tu base ${base.toFixed(0)} ms` });
+    const ratio = hrvToday / base;
+    factors.push({ label: "Variabilidad cardíaca", pts: -clamp(Math.round((1 - ratio) * 100), 0, 25), note: `${hrvToday} milisegundos, tu base es ${base.toFixed(0)}` });
   } else {
-    const n = hrvBase.length + (wT && wT.hrv_last_night_avg != null ? 1 : 0);
-    factors.push({ label: "HRV", pts: 0, note: `aprendiendo tu base (${Math.min(n, MIN_NIGHTS)}/${MIN_NIGHTS} noches)` });
+    const n = Math.min(hrvBase.length + (hrvToday != null ? 1 : 0), MIN_NIGHTS);
+    factors.push({ label: "Variabilidad cardíaca", pts: 0, note: `aprendiendo tu base: ${n} de ${MIN_NIGHTS} noches` });
   }
   if (wT && wT.resting_hr != null && rhrBase.length >= MIN_NIGHTS) {
     const base = rhrBase.reduce((s, h) => s + h.resting_hr, 0) / rhrBase.length;
     const diff = wT.resting_hr - base;
-    if (diff >= 3) factors.push({ label: "Frecuencia cardíaca en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${wT.resting_hr} ppm, +${diff.toFixed(0)} sobre tu base` });
+    if (diff >= 3) factors.push({ label: "Frecuencia cardíaca en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${wT.resting_hr} pulsaciones por minuto, ${diff.toFixed(0)} más que tu base` });
   }
 
   // 5) Body Battery peak (Garmin's own overnight recovery estimate)
@@ -2447,17 +2457,20 @@ function render(DATA, GOALS) {
     factors.push({ label: "Body Battery", pts: wT.body_battery_high < 35 ? -15 : -8, note: `máximo de hoy ${wT.body_battery_high}` });
   }
 
-  const calibNights = Math.min(MIN_NIGHTS, hrvBase.length + (wT && wT.hrv_last_night_avg != null ? 1 : 0));
+  const calibNights = Math.min(MIN_NIGHTS, hrvBase.length + (hrvToday != null ? 1 : 0));
   // New watch: say plainly that the numbers settle after ~2 weeks of nights.
+  // Only nights with a complete reading count toward it.
   {
     const CALIB_NIGHTS = 14;
-    const nights = hist.filter((h) => h.hrv != null && h.date !== wT?.date).length + (wT && wT.hrv_last_night_avg != null ? 1 : 0);
+    const nights = hist.filter((h) => h.hrv != null && h.date !== wT?.date).length + (hrvToday != null ? 1 : 0);
+    const skipped = (DATA.wellness.history || []).filter((h) => h.incomplete && h.date !== wT?.date).length + (todayIncomplete ? 1 : 0);
     const el = document.getElementById("calibNote");
     if (el && nights < CALIB_NIGHTS) {
       const left = CALIB_NIGHTS - nights;
       el.hidden = false;
-      el.textContent = `La app se está calibrando con tu reloj nuevo: llevás ${nights} ${nights === 1 ? "noche" : "noches"} de ${CALIB_NIGHTS}. ` +
-        `Hasta entonces, tomá el puntaje y las recomendaciones como orientativos: se vuelven confiables en ${left === 1 ? "1 noche más" : `unas ${left} noches más`}.`;
+      el.textContent = `La app se está calibrando con tu reloj nuevo: llevás ${nights} ${nights === 1 ? "noche válida" : "noches válidas"} de ${CALIB_NIGHTS}. ` +
+        `Hasta entonces, tomá el puntaje y las recomendaciones como orientativos: se vuelven confiables en ${left === 1 ? "1 noche más" : `unas ${left} noches más`}.` +
+        (skipped ? ` ${skipped === 1 ? "Una noche no cuenta porque" : `${skipped} noches no cuentan porque`} el reloj perdió contacto con la muñeca y la lectura quedó incompleta.` : "");
     }
   }
   const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
@@ -3386,9 +3399,11 @@ function render(DATA, GOALS) {
   const hrvPending = hasSleep && (!w.hrv_status || w.hrv_status === "NONE");
   setParas("wellnessCaption", !hasSleep
     ? ["Garmin todavía no tiene el sueño de anoche.", "Sincronizá el reloj con la app de Garmin Connect y después tocá “Sincronizar ahora”."]
-    : hrvPending
-      ? ["Sueño de anoche y datos de hoy.", "Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de HRV."]
-      : ["Sueño de anoche y datos de hoy."]);
+    : isIncompleteNight(w)
+      ? ["Sueño de anoche y datos de hoy.", "La lectura de anoche quedó incompleta: el reloj no registró ningún momento de sueño REM, algo que pasa cuando pierde contacto con la muñeca. Por eso el sueño y la variabilidad cardíaca de anoche no se usan para el puntaje de hoy.", "Para evitarlo, ajustá la malla un poco más para dormir, un dedo por encima del hueso de la muñeca."]
+      : hrvPending
+        ? ["Sueño de anoche y datos de hoy.", "Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de la variabilidad cardíaca."]
+        : ["Sueño de anoche y datos de hoy."]);
 
   // ---------- "Para mejorar y tener en cuenta": one short read per section ----------
   // Rule-based, computed only from your own data. Each tip is tagged
@@ -3467,18 +3482,22 @@ function render(DATA, GOALS) {
   tipSafe("sec-bienestar", () => {
     const tips = [];
     if (!w) return [["watch", "No hay datos de bienestar de hoy: sincronizá el reloj con Garmin Connect y tocá “Sincronizar ahora”."]];
-    if (w.sleep_score != null) {
+    // An incomplete night's score and stages are the watch's fault, not
+    // advice-worthy: one tip about the strap instead of three wrong ones.
+    const incomplete = isIncompleteNight(w);
+    if (incomplete) tips.push(["watch", "La lectura del sueño de anoche quedó incompleta. Para dormir, ajustá la malla un poco más, un dedo por encima del hueso de la muñeca."]);
+    if (!incomplete && w.sleep_score != null) {
       if (w.sleep_score >= 80) tips.push(["good", `Sueño de calidad (puntaje ${w.sleep_score}).`]);
       else if (w.sleep_score < 60) tips.push(["improve", `Puntaje de sueño ${w.sleep_score}: horarios regulares y nada de pantallas la última hora suelen subirlo.`]);
       else tips.push(["improve", `Puntaje de sueño ${w.sleep_score} (regular): con 30–45 min más de sueño suele pasar a “bueno”.`]);
     }
     const stagesTot = (w.sleep_deep_s || 0) + (w.sleep_rem_s || 0) + (w.sleep_light_s || 0);
-    if (stagesTot > 0 && w.sleep_deep_s != null) {
+    if (!incomplete && stagesTot > 0 && w.sleep_deep_s != null) {
       const deepPct = (w.sleep_deep_s / stagesTot) * 100;
       if (deepPct < 13) tips.push(["improve", `Poco sueño profundo (${deepPct.toFixed(0)}%, lo habitual es 13–23%): alcohol, cenas tardías o entrenar fuerte de noche lo reducen.`]);
       else tips.push(["good", `Buen sueño profundo (${deepPct.toFixed(0)}%): es la fase donde más se recupera el músculo.`]);
     }
-    if (w.sleep_awake_s != null && w.sleep_awake_s > 40 * 60) tips.push(["watch", `Estuviste despierto ${Math.round(w.sleep_awake_s / 60)} min durante la noche.`]);
+    if (w.sleep_awake_s != null && w.sleep_awake_s > 40 * 60) tips.push(["watch", `Estuviste despierto ${Math.round(w.sleep_awake_s / 60)} minutos durante la noche.`]);
     if (w.stress_avg != null) {
       if (w.stress_avg > 50) tips.push(["watch", `Estrés alto (${w.stress_avg}): un día liviano, una caminata o respiración lenta ayudan a bajarlo.`]);
       else if (w.stress_avg <= 25) tips.push(["good", `Estrés bajo (${w.stress_avg}).`]);
@@ -3839,8 +3858,8 @@ function render(DATA, GOALS) {
       if (m.restDays != null && m.restDays >= 14) F("watch", `Volviste tras ${m.restDays} días sin correr: las primeras 2 semanas, volumen bajo y ritmo cómodo.`);
       else if (m.restDays === 1 && m.type !== "Rodaje suave") F("watch", "Corriste dos días seguidos: alterná días fuertes con suaves para asimilar la carga.");
       if (m.base4Km > 3 && m.weekKm + a.distanceKm > m.base4Km * 1.5) F("watch", `Con esta carrera la semana suma ${kmR(m.weekKm + a.distanceKm)} km, bastante más que tu promedio (${kmR(m.base4Km)} km/semana). Ojo con el salto.`);
-      const night = (DATA.wellness.history || []).find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr } : null);
-      m.night = night && (night.sleep_duration_s || night.hrv || night.resting_hr) ? night : null;
+      const night = (DATA.wellness.history || []).find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr, incomplete: isIncompleteNight(DATA.wellness.today) } : null);
+      m.night = night && !night.incomplete && (night.sleep_duration_s || night.hrv || night.resting_hr) ? night : null;
       if (m.night && m.night.sleep_duration_s && m.night.sleep_duration_s < 6 * 3600) F("watch", `La noche anterior dormiste ${fmtHm(m.night.sleep_duration_s)}: con poco sueño el mismo ritmo cuesta más, tenelo en cuenta al leer esta carrera.`);
 
       // Watch-measured dynamics (Forerunner 265): shown when present, vs your own median.
@@ -4427,6 +4446,12 @@ let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
 let GEAR = null; // [{ name, status, km, runs, maxKm, maxFromGarmin, since, until }] from docs/data/gear.json
 let PLAN_MATCH = new Map(); // activity id → the plan session it fulfilled (this week)
 let SNAPSHOT_AT = 0;
+// 3+ hours of sleep with zero REM: the watch lost contact with the wrist
+// and Garmin couldn't stage the night (01/12/26: score 39, variability 24
+// against 65–79). Same rule as isIncompleteNight in exportSnapshot.ts.
+function isIncompleteNight(w) {
+  return !!w && w.sleep_duration_s != null && w.sleep_duration_s >= 3 * 3600 && w.sleep_rem_s === 0;
+}
 let GEN_LABEL = ""; // "hoy 17:01": when the data last changed (set in main)
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }

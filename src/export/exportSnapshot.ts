@@ -88,6 +88,18 @@ export interface WellnessHistoryRow {
   sleep_score: number | null;
   hrv: number | null;
   resting_hr: number | null;
+  /** The watch lost contact overnight: its sleep and HRV aren't trustworthy. */
+  incomplete?: boolean;
+}
+
+/**
+ * A night of 3+ hours with zero REM doesn't happen in real sleep: it's the
+ * watch losing skin contact and Garmin failing to stage it (seen 01/12/26:
+ * score 39, REM 0, HRV 24 against 65–79 the nights around it). Those nights
+ * are flagged so the dashboard leaves them out of scores and baselines.
+ */
+export function isIncompleteNight(r: { sleep_duration_s: number | null; sleep_rem_s: number | null }): boolean {
+  return r.sleep_duration_s != null && r.sleep_duration_s >= 3 * 3600 && r.sleep_rem_s === 0;
 }
 
 const WELLNESS_HISTORY_DAYS = 120;
@@ -109,16 +121,20 @@ function mergeWellnessHistory(prev: WellnessHistoryRow[], today: string): Wellne
   const byDate = new Map(prev.map((r) => [r.date, real(r)]));
   const rows = getDb()
     .prepare(
-      `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr
+      `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr, sleep_rem_s
        FROM daily_wellness`,
     )
-    .all() as unknown as WellnessHistoryRow[];
+    .all() as unknown as (WellnessHistoryRow & { sleep_rem_s: number | null })[];
   for (const r of rows) {
     const cur = byDate.get(r.date) ?? { date: r.date, sleep_duration_s: null, sleep_score: null, hrv: null, resting_hr: null };
     if (r.sleep_score != null) cur.sleep_duration_s = r.sleep_duration_s ?? cur.sleep_duration_s;
     cur.sleep_score = r.sleep_score ?? cur.sleep_score;
     cur.hrv = r.hrv ?? cur.hrv;
     cur.resting_hr = r.date === today ? cur.resting_hr : (r.resting_hr ?? cur.resting_hr);
+    if (r.sleep_score != null) {
+      if (isIncompleteNight(r)) cur.incomplete = true;
+      else delete cur.incomplete;
+    }
     byDate.set(r.date, cur);
   }
   const cutoff = toDateStr(addDays(new Date(), -WELLNESS_HISTORY_DAYS));
