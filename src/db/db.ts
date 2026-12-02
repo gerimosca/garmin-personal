@@ -52,6 +52,8 @@ function migrate(db: DatabaseSync): void {
       db.exec(`ALTER TABLE activities ADD COLUMN ${name} ${type}`);
     }
   }
+  const wcols = (db.prepare(`PRAGMA table_info(daily_wellness)`).all() as { name: string }[]).map((c) => c.name);
+  if (!wcols.includes("sleep_incomplete")) db.exec(`ALTER TABLE daily_wellness ADD COLUMN sleep_incomplete INTEGER`);
 }
 
 export function closeDb(): void {

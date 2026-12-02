@@ -11,6 +11,8 @@ interface MergedDay {
   sleepLightS: number | null;
   sleepRemS: number | null;
   sleepAwakeS: number | null;
+  /** 1 = the watch stopped measuring for a long stretch of the night (see sleepHasGaps). */
+  sleepIncomplete: number | null;
   hrvAvg: number | null;
   hrvStatus: string | null;
   stressAvg: number | null;
@@ -36,6 +38,7 @@ async function fetchDay(gc: Awaited<ReturnType<typeof getGarminClient>>, date: s
     sleepLightS: null,
     sleepRemS: null,
     sleepAwakeS: null,
+    sleepIncomplete: null,
     hrvAvg: null,
     hrvStatus: null,
     stressAvg: null,
@@ -74,6 +77,7 @@ async function fetchDay(gc: Awaited<ReturnType<typeof getGarminClient>>, date: s
       result.sleepRemS = dto?.remSleepSeconds ?? null;
       result.sleepAwakeS = dto?.awakeSleepSeconds ?? null;
       result.sleepScore = dto?.sleepScores?.overall?.value ?? null;
+      result.sleepIncomplete = sleepHasGaps(dto, (sleep as { sleepHeartRate?: { startGMT?: number }[] }).sleepHeartRate) ? 1 : 0;
     } else if (dto?.sleepTimeSeconds) {
       raw.sleepIgnored = "not measured by the watch (default bedtime window)";
     }
@@ -134,6 +138,29 @@ async function fetchDay(gc: Awaited<ReturnType<typeof getGarminClient>>, date: s
   return result;
 }
 
+/**
+ * A night is incomplete only when data is really missing: the watch takes
+ * the heart rate every ~2 minutes while you sleep, so more than 30 minutes
+ * without a sample inside the sleep window (or no samples at all) means it
+ * stopped measuring. A bad night — few or no REM, many awakenings, low
+ * variability — is NOT incomplete: it's real information about recovery.
+ * (The old rule, "3+ hours with zero REM", wrongly discarded the 30/11→1/12
+ * night, which had continuous heart rate and was simply a poor night.)
+ */
+export const MAX_SLEEP_GAP_MIN = 30;
+export function sleepHasGaps(
+  dto: { sleepStartTimestampGMT?: number | null; sleepEndTimestampGMT?: number | null } | null | undefined,
+  hr: { startGMT?: number }[] | null | undefined,
+): boolean {
+  const start = dto?.sleepStartTimestampGMT, end = dto?.sleepEndTimestampGMT;
+  if (start == null || end == null || end <= start) return false; // no window: nothing to judge
+  const ts = (hr ?? []).map((x) => x.startGMT).filter((t): t is number => typeof t === "number" && t >= start && t <= end).sort((a, b) => a - b);
+  if (!ts.length) return true;
+  const points = [start, ...ts, end];
+  for (let i = 1; i < points.length; i++) if ((points[i] - points[i - 1]) / 60000 > MAX_SLEEP_GAP_MIN) return true;
+  return false;
+}
+
 function asNumber(v: unknown): number | null {
   return typeof v === "number" ? v : null;
 }
@@ -182,8 +209,8 @@ export async function syncWellness(start: string, end: string): Promise<{ synced
       date, steps, resting_hr, sleep_score, sleep_duration_s, sleep_deep_s,
       sleep_light_s, sleep_rem_s, sleep_awake_s, hrv_last_night_avg, hrv_status,
       stress_avg, body_battery_high, body_battery_low, spo2_avg, respiration_avg,
-      weight_kg, raw_json, synced_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      weight_kg, raw_json, synced_at, sleep_incomplete
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(date) DO UPDATE SET
       steps=excluded.steps, resting_hr=excluded.resting_hr, sleep_score=excluded.sleep_score,
       sleep_duration_s=excluded.sleep_duration_s, sleep_deep_s=excluded.sleep_deep_s,
@@ -192,7 +219,8 @@ export async function syncWellness(start: string, end: string): Promise<{ synced
       hrv_status=excluded.hrv_status, stress_avg=excluded.stress_avg,
       body_battery_high=excluded.body_battery_high, body_battery_low=excluded.body_battery_low,
       spo2_avg=excluded.spo2_avg, respiration_avg=excluded.respiration_avg,
-      weight_kg=excluded.weight_kg, raw_json=excluded.raw_json, synced_at=excluded.synced_at
+      weight_kg=excluded.weight_kg, raw_json=excluded.raw_json, synced_at=excluded.synced_at,
+      sleep_incomplete=excluded.sleep_incomplete
   `);
 
   let synced = 0;
@@ -218,6 +246,7 @@ export async function syncWellness(start: string, end: string): Promise<{ synced
       day.weightKg,
       JSON.stringify(day.raw),
       new Date().toISOString(),
+      day.sleepIncomplete,
     );
     synced++;
   }

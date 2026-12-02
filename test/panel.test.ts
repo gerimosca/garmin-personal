@@ -67,9 +67,11 @@ test("changing the distance rescales a distance-only workout", () => {
   assert.equal(out[0].pace, EASY.steps[0].pace);
 });
 
-test("incomplete nights: same rule as the server", () => {
-  assert.equal(calc.isIncompleteNight({ sleep_duration_s: 19500, sleep_rem_s: 0 }), true);
-  assert.equal(calc.isIncompleteNight({ sleep_duration_s: 21420, sleep_rem_s: 2340 }), false);
+test("incomplete nights: only what the sync flagged, never a poor night with data", () => {
+  assert.equal(calc.isIncompleteNight({ sleep_incomplete: 1 }), true); // today's row
+  assert.equal(calc.isIncompleteNight({ incomplete: true }), true); // history / archive rows
+  assert.equal(calc.isIncompleteNight({ sleep_duration_s: 19500, sleep_rem_s: 0, sleep_incomplete: 0 }), false); // 30/11→1/12
+  assert.equal(calc.isIncompleteNight(null), false);
 });
 
 // ---- The published data the page reads ----

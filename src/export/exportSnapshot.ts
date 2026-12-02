@@ -93,13 +93,13 @@ export interface WellnessHistoryRow {
 }
 
 /**
- * A night of 3+ hours with zero REM doesn't happen in real sleep: it's the
- * watch losing skin contact and Garmin failing to stage it (seen 01/12/26:
- * score 39, REM 0, HRV 24 against 65–79 the nights around it). Those nights
- * are flagged so the dashboard leaves them out of scores and baselines.
+ * A night is incomplete only when the watch stopped measuring (more than 30
+ * minutes without heart rate while asleep; decided at sync time, see
+ * sleepHasGaps in syncWellness.ts). Those nights are left out of scores and
+ * baselines. A poor night with real data (no REM, low variability) counts.
  */
-export function isIncompleteNight(r: { sleep_duration_s: number | null; sleep_rem_s: number | null }): boolean {
-  return r.sleep_duration_s != null && r.sleep_duration_s >= 3 * 3600 && r.sleep_rem_s === 0;
+export function isIncompleteNight(r: { sleep_incomplete?: number | null }): boolean {
+  return r.sleep_incomplete === 1;
 }
 
 const WELLNESS_HISTORY_DAYS = 120;
@@ -121,10 +121,10 @@ function mergeWellnessHistory(prev: WellnessHistoryRow[], today: string): Wellne
   const byDate = new Map(prev.map((r) => [r.date, real(r)]));
   const rows = getDb()
     .prepare(
-      `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr, sleep_rem_s
+      `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr, sleep_incomplete
        FROM daily_wellness`,
     )
-    .all() as unknown as (WellnessHistoryRow & { sleep_rem_s: number | null })[];
+    .all() as unknown as (WellnessHistoryRow & { sleep_incomplete: number | null })[];
   for (const r of rows) {
     const cur = byDate.get(r.date) ?? { date: r.date, sleep_duration_s: null, sleep_score: null, hrv: null, resting_hr: null };
     if (r.sleep_score != null) cur.sleep_duration_s = r.sleep_duration_s ?? cur.sleep_duration_s;
@@ -283,7 +283,7 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
   const wellnessToday = db
     .prepare(
       `SELECT date, steps, resting_hr, stress_avg, body_battery_high, body_battery_low, respiration_avg,
-              sleep_score, sleep_duration_s, sleep_deep_s, sleep_light_s, sleep_rem_s, sleep_awake_s,
+              sleep_score, sleep_duration_s, sleep_deep_s, sleep_light_s, sleep_rem_s, sleep_awake_s, sleep_incomplete,
               hrv_last_night_avg, hrv_status
        FROM daily_wellness WHERE date = ?`,
     )

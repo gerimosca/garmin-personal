@@ -3,11 +3,13 @@
 // comes in as arguments, so they can run in Node as well as in the browser.
 // Loaded as a classic script, so each function is a global for the page.
 
-// 3+ hours of sleep with zero REM: the watch lost contact with the wrist
-// and Garmin couldn't stage the night (01/12/26: score 39, variability 24
-// against 65–79). Same rule as isIncompleteNight in exportSnapshot.ts.
+// The watch stopped measuring for a long stretch of the night (more than 30
+// minutes without heart rate while asleep; decided by the sync, see
+// sleepHasGaps in syncWellness.ts). Today's row carries sleep_incomplete,
+// history and archive rows carry incomplete. A poor night with real data
+// (no REM, low variability) is NOT incomplete: it counts.
 function isIncompleteNight(w) {
-  return !!w && w.sleep_duration_s != null && w.sleep_duration_s >= 3 * 3600 && w.sleep_rem_s === 0;
+  return !!w && (w.incomplete === true || w.sleep_incomplete === 1);
 }
 
 // Weather (Garmin's own record at the start of the run; see syncWeather.ts).

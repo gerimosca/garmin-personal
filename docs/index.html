@@ -2429,7 +2429,7 @@ function render(DATA, GOALS) {
 
   const factors = []; // { label, pts (negative = penalty), note }
   const wT = DATA.wellness.today;
-  // Nights where the watch lost contact (see isIncompleteNight) are left
+  // Nights where the watch stopped measuring (see isIncompleteNight) are left
   // out of the baselines; tonight's, if incomplete, out of the score.
   const hist = (DATA.wellness.history || []).filter((h) => h.date < todayStr && !h.incomplete);
   const todayIncomplete = isIncompleteNight(wT);
@@ -2510,7 +2510,7 @@ function render(DATA, GOALS) {
       el.hidden = false;
       el.textContent = `La app se está calibrando con tu reloj nuevo: llevás ${nights} ${nights === 1 ? "noche válida" : "noches válidas"} de ${CALIB_NIGHTS}. ` +
         `Hasta entonces, tomá el puntaje y las recomendaciones como orientativos: se vuelven confiables en ${left === 1 ? "1 noche más" : `unas ${left} noches más`}.` +
-        (skipped ? ` ${skipped === 1 ? "Una noche no cuenta porque" : `${skipped} noches no cuentan porque`} el reloj perdió contacto con la muñeca y la lectura quedó incompleta.` : "");
+        (skipped ? ` ${skipped === 1 ? "Una noche no cuenta porque" : `${skipped} noches no cuentan porque`} el reloj dejó de medir durante un rato largo y la lectura quedó incompleta.` : "");
     }
   }
   const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
@@ -3474,7 +3474,7 @@ function render(DATA, GOALS) {
   setParas("wellnessCaption", !hasSleep
     ? ["Garmin todavía no tiene el sueño de anoche.", "Sincronizá el reloj con la app de Garmin Connect y después tocá “Sincronizar ahora”."]
     : isIncompleteNight(w)
-      ? ["Sueño de anoche y datos de hoy.", "La lectura de anoche quedó incompleta: el reloj no registró ningún momento de sueño REM, algo que pasa cuando pierde contacto con la muñeca. Por eso el sueño y la variabilidad cardíaca de anoche no se usan para el puntaje de hoy.", "Para evitarlo, ajustá la malla un poco más para dormir, un dedo por encima del hueso de la muñeca."]
+      ? ["Sueño de anoche y datos de hoy.", "La lectura de anoche quedó incompleta: el reloj estuvo más de media hora sin medir el pulso mientras dormías, algo que pasa cuando la malla queda floja o el reloj se corre. Por eso el sueño y la variabilidad cardíaca de anoche no se usan para el puntaje de hoy.", "Para evitarlo, ajustá la malla un poco más para dormir, un dedo por encima del hueso de la muñeca."]
       : hrvPending
         ? ["Sueño de anoche y datos de hoy.", "Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de la variabilidad cardíaca."]
         : ["Sueño de anoche y datos de hoy."]);
@@ -4232,7 +4232,7 @@ function render(DATA, GOALS) {
       </div>`;
     }).join("");
     if (note) note.textContent = days.length
-      ? "Cada día terminado queda guardado para siempre. Las noches en que el reloj perdió contacto con la muñeca no cuentan para el sueño ni la variabilidad."
+      ? "Cada día terminado queda guardado para siempre. Las noches en que el reloj dejó de medir más de media hora no cuentan para el sueño ni la variabilidad."
       : "Todavía no hay días guardados: se completan con cada sincronización.";
   })();
 

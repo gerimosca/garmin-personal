@@ -25,7 +25,7 @@ export interface WellnessDay {
   body_battery_low: number | null;
   spo2_avg: number | null;
   respiration_avg: number | null;
-  /** The watch lost contact overnight (see isIncompleteNight). */
+  /** The watch stopped measuring for a long stretch of the night (see isIncompleteNight). */
   incomplete?: boolean;
 }
 
@@ -59,10 +59,10 @@ export function updateWellnessArchive(): { days: number; changed: boolean } {
     .prepare(
       `SELECT date, steps, resting_hr, sleep_score, sleep_duration_s, sleep_deep_s, sleep_light_s, sleep_rem_s,
               sleep_awake_s, hrv_last_night_avg AS hrv, hrv_status, stress_avg, body_battery_high, body_battery_low,
-              spo2_avg, respiration_avg
+              spo2_avg, respiration_avg, sleep_incomplete
        FROM daily_wellness WHERE date <= ?`,
     )
-    .all(today) as unknown as ({ date: string } & WellnessDay)[];
+    .all(today) as unknown as ({ date: string; sleep_incomplete: number | null } & WellnessDay)[];
 
   for (const r of rows) {
     const isToday = r.date === today;
@@ -76,8 +76,10 @@ export function updateWellnessArchive(): { days: number; changed: boolean } {
     // A sleep duration without a score is Garmin's default bedtime window on
     // a night without the watch, not real sleep (see syncWellness).
     if (cur.sleep_score == null) cur.sleep_duration_s = null;
-    if (isIncompleteNight(cur)) cur.incomplete = true;
-    else delete cur.incomplete;
+    if (r.sleep_score != null) {
+      if (isIncompleteNight(r)) cur.incomplete = true;
+      else delete cur.incomplete;
+    }
     if (FIELDS.some((f) => cur[f] != null)) store[r.date] = cur;
   }
 

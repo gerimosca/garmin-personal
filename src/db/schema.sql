@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS daily_wellness (
   spo2_avg REAL,
   respiration_avg REAL,
   weight_kg REAL,
+  sleep_incomplete INTEGER,            -- 1 = >30 min without heart rate inside the sleep window
   raw_json TEXT,                       -- merged raw payloads, for debugging
   synced_at TEXT NOT NULL
 );

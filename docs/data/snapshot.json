@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T20:01:11.763Z",
+  "generatedAt": "2026-12-02T20:09:15.281Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 585.2,
@@ -8598,6 +8598,7 @@
       "sleep_light_s": 14820,
       "sleep_rem_s": 2340,
       "sleep_awake_s": 300,
+      "sleep_incomplete": 0,
       "hrv_last_night_avg": 79,
       "hrv_status": "NONE"
     },
@@ -8623,8 +8624,7 @@
         "sleep_duration_s": 19500,
         "sleep_score": 39,
         "hrv": 24,
-        "resting_hr": 52,
-        "incomplete": true
+        "resting_hr": 52
       },
       {
         "date": "2026-12-02",

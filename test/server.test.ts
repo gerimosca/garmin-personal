@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseSteps, toGarminSteps } from "../src/workouts/structured.js";
 import { hrTss } from "../src/sync/syncActivities.js";
 import { isIncompleteNight } from "../src/export/exportSnapshot.js";
+import { sleepHasGaps } from "../src/sync/syncWellness.js";
 
 // ---- Workouts sent to the watch (format confirmed against Garmin) ----
 
@@ -63,11 +64,27 @@ test("easier or shorter means less load; no heart rate means no load", () => {
   assert.equal(hrTss(3600, 50, ME), null);
 });
 
-// ---- Nights where the watch lost contact ----
+// ---- Nights where the watch stopped measuring ----
 
-test("3+ hours with zero REM is an incomplete night; real nights are not", () => {
-  assert.equal(isIncompleteNight({ sleep_duration_s: 19500, sleep_rem_s: 0 }), true); // 01/12/26
-  assert.equal(isIncompleteNight({ sleep_duration_s: 21420, sleep_rem_s: 2340 }), false); // 02/12/26
-  assert.equal(isIncompleteNight({ sleep_duration_s: 7200, sleep_rem_s: 0 }), false); // a nap
-  assert.equal(isIncompleteNight({ sleep_duration_s: null, sleep_rem_s: null }), false);
+const MIN = 60_000;
+const night = { sleepStartTimestampGMT: 0, sleepEndTimestampGMT: 374 * MIN }; // 6 h 14 min, like 30/11→1/12
+const every2min = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / 2) + 1 }, (_, i) => ({ startGMT: (from + i * 2) * MIN }));
+
+test("a night with heart rate every 2 minutes is complete, however bad it was", () => {
+  // 30/11→1/12: no REM, variability ~22, but continuous heart rate: it counts.
+  assert.equal(sleepHasGaps(night, every2min(0, 374)), false);
+});
+
+test("more than 30 minutes without heart rate while asleep is incomplete", () => {
+  assert.equal(sleepHasGaps(night, [...every2min(0, 100), ...every2min(140, 374)]), true); // 40 min hole
+  assert.equal(sleepHasGaps(night, every2min(60, 374)), true); // started measuring an hour late
+  assert.equal(sleepHasGaps(night, []), true);
+  assert.equal(sleepHasGaps(night, [...every2min(0, 100), ...every2min(125, 374)]), false); // 25 min: fine
+  assert.equal(sleepHasGaps(null, []), false); // no sleep window: nothing to judge
+});
+
+test("the export reads the flag the sync stored", () => {
+  assert.equal(isIncompleteNight({ sleep_incomplete: 1 }), true);
+  assert.equal(isIncompleteNight({ sleep_incomplete: 0 }), false);
+  assert.equal(isIncompleteNight({ sleep_incomplete: null }), false);
 });
