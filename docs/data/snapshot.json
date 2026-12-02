@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T04:57:49.047Z",
+  "generatedAt": "2026-12-02T06:43:05.956Z",
   "totals": {
     "activityCount": 97,
     "totalDistanceKm": 585.2,
@@ -8629,20 +8629,20 @@
   "wellness": {
     "today": {
       "date": "2026-12-02",
-      "steps": null,
-      "resting_hr": 49,
-      "stress_avg": 13,
-      "body_battery_high": 28,
+      "steps": 1086,
+      "resting_hr": 41,
+      "stress_avg": 9,
+      "body_battery_high": 78,
       "body_battery_low": 5,
-      "respiration_avg": 13,
-      "sleep_score": null,
-      "sleep_duration_s": null,
-      "sleep_deep_s": null,
-      "sleep_light_s": null,
-      "sleep_rem_s": null,
-      "sleep_awake_s": null,
-      "hrv_last_night_avg": null,
-      "hrv_status": null
+      "respiration_avg": 12,
+      "sleep_score": 75,
+      "sleep_duration_s": 21420,
+      "sleep_deep_s": 4260,
+      "sleep_light_s": 14820,
+      "sleep_rem_s": 2340,
+      "sleep_awake_s": 300,
+      "hrv_last_night_avg": 79,
+      "hrv_status": "NONE"
     },
     "hasMeaningfulHistory": false,
     "daysWithAnyWellnessSignal": 4,
@@ -8667,6 +8667,13 @@
         "sleep_score": 39,
         "hrv": 24,
         "resting_hr": 52
+      },
+      {
+        "date": "2026-12-02",
+        "sleep_duration_s": 21420,
+        "sleep_score": 75,
+        "hrv": 79,
+        "resting_hr": null
       }
     ]
   },
@@ -8676,6 +8683,15 @@
       "title": "Suave 5km",
       "workoutId": 1779062547,
       "scheduleId": 1858088022,
+      "sport": "running",
+      "distanceM": null,
+      "durationS": null
+    },
+    {
+      "date": "2026-12-03",
+      "title": "Ritmo 5:40",
+      "workoutId": 1780771463,
+      "scheduleId": 1859802788,
       "sport": "running",
       "distanceM": null,
       "durationS": null
