@@ -1,28 +1,21 @@
 {
-  "generatedAt": "2026-12-02T20:09:15.281Z",
+  "generatedAt": "2026-12-02T23:01:30.161Z",
   "totals": {
     "activityCount": 96,
     "totalDistanceKm": 585.2,
     "firstActivityDate": "2022-02-06",
     "lastActivityDate": "2026-11-30",
-    "daysSinceLastActivity": 2
+    "daysSinceLastActivity": 3
   },
   "trainingLoad": {
     "current": {
-      "date": "2026-12-02",
+      "date": "2026-12-03",
       "dailyTss": 0,
-      "ctl": 3.459884652997666,
-      "atl": 9.029827393776335,
-      "tsb": -6.990526542513806
+      "ctl": 3.377506446973912,
+      "atl": 7.739852051808287,
+      "tsb": -5.56994274077867
     },
     "history": [
-      {
-        "date": "2025-10-28",
-        "dailyTss": 0,
-        "ctl": 0.01990393793062799,
-        "atl": 7.131582410125367e-11,
-        "tsb": 0.02038939974817322
-      },
       {
         "date": "2025-10-29",
         "dailyTss": 0,
@@ -2822,6 +2815,13 @@
         "ctl": 3.459884652997666,
         "atl": 9.029827393776335,
         "tsb": -6.990526542513806
+      },
+      {
+        "date": "2026-12-03",
+        "dailyTss": 0,
+        "ctl": 3.377506446973912,
+        "atl": 7.739852051808287,
+        "tsb": -5.56994274077867
       }
     ]
   },
@@ -8585,22 +8585,22 @@
   ],
   "wellness": {
     "today": {
-      "date": "2026-12-02",
-      "steps": 5643,
-      "resting_hr": 41,
-      "stress_avg": 30,
-      "body_battery_high": 78,
-      "body_battery_low": 5,
-      "respiration_avg": 13,
-      "sleep_score": 75,
-      "sleep_duration_s": 21420,
-      "sleep_deep_s": 4260,
-      "sleep_light_s": 14820,
-      "sleep_rem_s": 2340,
-      "sleep_awake_s": 300,
-      "sleep_incomplete": 0,
-      "hrv_last_night_avg": 79,
-      "hrv_status": "NONE"
+      "date": "2026-12-03",
+      "steps": null,
+      "resting_hr": null,
+      "stress_avg": null,
+      "body_battery_high": null,
+      "body_battery_low": null,
+      "respiration_avg": null,
+      "sleep_score": null,
+      "sleep_duration_s": null,
+      "sleep_deep_s": null,
+      "sleep_light_s": null,
+      "sleep_rem_s": null,
+      "sleep_awake_s": null,
+      "sleep_incomplete": null,
+      "hrv_last_night_avg": null,
+      "hrv_status": null
     },
     "hasMeaningfulHistory": false,
     "daysWithAnyWellnessSignal": 4,
@@ -8631,7 +8631,7 @@
         "sleep_duration_s": 21420,
         "sleep_score": 75,
         "hrv": 79,
-        "resting_hr": null
+        "resting_hr": 41
       }
     ]
   },
