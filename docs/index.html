@@ -474,9 +474,6 @@
   .plan-total .mono { font-size: 1.7rem; font-weight: 700; }
   .plan-total small { color: var(--ink-muted); font-size: .85rem; }
   .plan-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .8rem; color: var(--ink-muted); }
-  .plan-intensity { margin: 8px 0 4px; font-size: .86rem; color: var(--ink-muted); }
-  .plan-intensity.watch b { color: var(--warning, inherit); }
-  .plan-intensity.good b { color: var(--good, inherit); }
   .plan-list { display: flex; flex-direction: column; gap: 8px; }
   .plan-row {
     display: grid; grid-template-columns: 3.4em minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px;
@@ -981,7 +978,6 @@
       <span class="hint" id="planHint"></span>
     </div>
     <div class="plan-sum" id="planSum"></div>
-    <p class="plan-intensity" id="planIntensity" hidden></p>
     <div class="plan-list" id="planList"></div>
     <details class="fold-more">
       <summary>Cómo funciona el plan</summary>
@@ -1340,14 +1336,6 @@ function render(DATA, GOALS) {
   GARMIN_SCHED = Array.isArray(DATA.scheduledWorkouts) ? DATA.scheduledWorkouts : null;
   PLAN_MATCH = new Map();
   SNAPSHOT_AT = Date.parse(DATA.generatedAt) || 0;
-  {
-    // Low: floor of zone 2. High: 89% of the lactate threshold (the top of
-    // the aerobic zone in threshold-based zones), never above zone 4's floor.
-    const z = DATA.hrZones, f = z && Array.isArray(z.floors) ? z.floors : null;
-    EASY_HR = f && f[1] && f[3]
-      ? { low: f[1], high: z.lactateThreshold ? Math.min(f[3], Math.round(z.lactateThreshold * 0.89)) : f[3] }
-      : null;
-  }
   const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", year: "numeric" });
   const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
   const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -2560,8 +2548,7 @@ function render(DATA, GOALS) {
   // Pace ranges in min/km from your usual pace: the watch alerts outside them.
   const pr = (slow, fast) => ({ slow: Math.round(Math.min(15, slow) * 100) / 100, fast: Math.round(Math.max(2.5, fast) * 100) / 100 });
   const EASY_PACE = pr(habit + 1.5, habit + 0.35);
-  const EASY_TARGET = EASY_HR ? { hr: EASY_HR } : { pace: EASY_PACE };
-  const easySteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, ...EASY_TARGET, note }];
+  const easySteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, pace: EASY_PACE, note }];
   const cool = { kind: "cooldown", end: { type: "lap" }, note: "Trote suave. Apretá LAP para terminar." };
   const warm = { kind: "warmup", end: { type: "time", s: 600 }, note: "Trote suave para entrar en calor" };
   const QSTEPS = {
@@ -2569,13 +2556,13 @@ function render(DATA, GOALS) {
       { kind: "run", end: { type: "time", s: 60 }, pace: pr(habit - 0.35, habit - 0.75), note: "Rápido pero controlado" },
       { kind: "recovery", end: { type: "time", s: 120 }, note: "Trote suave" } ] }, cool],
     Progresivo: (km) => [
-      { kind: "run", end: { type: "distance", m: Math.round(km * 667) }, ...EASY_TARGET, note: "Arrancá suave" },
+      { kind: "run", end: { type: "distance", m: Math.round(km * 667) }, pace: EASY_PACE, note: "Arrancá suave" },
       { kind: "run", end: { type: "distance", m: Math.round(km * 333) }, pace: pr(habit - 0.1, habit - 0.45), note: "Ritmo firme, sin llegar al máximo" }],
     Cuestas: () => [warm, { kind: "repeat", times: 6, steps: [
       { kind: "run", end: { type: "time", s: 45 }, note: "Subida a buen ritmo, pasos cortos" },
       { kind: "recovery", end: { type: "time", s: 90 }, note: "Bajá al trote" } ] }, cool],
     Rectas: (km) => [
-      { kind: "run", end: { type: "distance", m: Math.max(1000, Math.round(km * 1000 - 800)) }, ...EASY_TARGET, note: "Suave" },
+      { kind: "run", end: { type: "distance", m: Math.max(1000, Math.round(km * 1000 - 800)) }, pace: EASY_PACE, note: "Suave" },
       { kind: "repeat", times: 6, steps: [
         { kind: "run", end: { type: "time", s: 20 }, note: "Rápido y relajado" },
         { kind: "recovery", end: { type: "time", s: 60 }, note: "Caminá" } ] }, cool],
@@ -2589,14 +2576,12 @@ function render(DATA, GOALS) {
   const q = QUALITY[lighter ? 3 : (((weekNo % 4) + 4) % 4) % 3]; // rotates fartlek → progresivo → cuestas; rectas on light weeks
   const weekendCount = (d) => activities.filter((a) => dayIdxOf(a.date) === d).length;
   const longDay = weekendCount(5) > weekendCount(6) ? 5 : 6;
-  const easyHow = EASY_HR
-    ? `Pulso entre ${EASY_HR.low} y ${EASY_HR.high} ppm: tenés que poder hablar. Va a ser más lento de lo que acostumbrás; si en una subida pasás de ${EASY_HR.high}, caminá hasta que baje.`
-    : `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
+  const easyHow = `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
   const plan = [
     { key: "easy", day: 1, kind: "Suave", tone: "teal", km: easyKm, name: `Suave ${fmtKm(easyKm)} km`, how: easyHow, steps: easySteps(easyKm, "Suave: tenés que poder hablar") },
     { key: "qual", day: 3, kind: q.kind, tone: "coral", km: qualKm, name: `${q.short} · ${fmtKm(qualKm)} km`, how: q.how, steps: QSTEPS[q.kind](qualKm) },
     { key: "long", day: longDay, kind: "Larga", tone: "violet", km: longKm, name: `Larga ${fmtKm(longKm)} km`,
-      how: EASY_HR ? `La más larga de la semana, siempre suave: pulso por debajo de ${EASY_HR.high} ppm. Si cuesta, caminá 1' cada 10'.` : `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga suave. Si cuesta, caminá 1' cada 10'") },
+      how: `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga suave. Si cuesta, caminá 1' cada 10'") },
   ];
   const planTotal = plan.reduce((s, x) => s + x.km, 0);
 
@@ -2756,28 +2741,6 @@ function render(DATA, GOALS) {
         .then((d) => { const el = document.querySelector(`.plan-check[data-act="${s.done.id}"]`); if (d && el) el.outerHTML = planCheckHtml(planCheck(s, s.done, d), s.done.id); })
         .catch(() => {});
     }
-    // Suave vs fuerte over the last 4 weeks, from each run's heart rate
-    // stream: endurance training works best with ~80% of the time easy.
-    if (EASY_HR) {
-      const recent = activities.filter((a) => a.hasDetail && daysAgo(a.date) < 28);
-      Promise.all(recent.map((a) => fetch(`./data/details/${a.id}.json`, { cache: "force-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
-        .then((details) => {
-          let tot = 0, easyT = 0, n = 0;
-          for (const d of details) {
-            const pts = (d?.streams || []).filter((x) => x.hr != null);
-            if (pts.length < 10) continue;
-            n++;
-            for (let i = 1; i < pts.length; i++) { const dt = Math.max(0, pts[i].t - pts[i - 1].t); tot += dt; if (pts[i].hr <= EASY_HR.high) easyT += dt; }
-          }
-          const el = document.getElementById("planIntensity");
-          if (!el || !n || tot < 600) return;
-          const pct = Math.round((easyT / tot) * 100);
-          el.innerHTML = `<b>Últimas 4 semanas: ${pct}% del tiempo en suave</b> (pulso hasta ${EASY_HR.high} ppm, en ${n} ${n === 1 ? "carrera" : "carreras"} con pulso). ` +
-            (pct >= 70 ? "Bien: la meta es alrededor del 80%." : "La meta es alrededor del 80%: casi todo tiene que ser suave para que el cuerpo construya base sin lesionarse.");
-          el.className = "plan-intensity " + (pct >= 70 ? "good" : "watch");
-          el.hidden = false;
-        });
-    }
     {
       const box = document.getElementById("garminCal");
       if (GARMIN_SCHED) {
@@ -2791,7 +2754,6 @@ function render(DATA, GOALS) {
     }
     setParas("planCaption", [
       `Plan de base para volver a la constancia: 3 salidas por semana (suave, calidad y larga).`,
-      EASY_HR ? `"Suave" se mide por pulso, no por ritmo: entre ${EASY_HR.low} y ${EASY_HR.high} ppm, calculado con tus zonas y tu umbral de lactato de Garmin. El reloj te avisa si te pasás.` : "",
       `Cada semana sube alrededor de un 10% sobre lo que venís corriendo, y 1 de cada 4 semanas es más liviana para asimilar.`,
       `Si corrés otro día, la salida se cuenta igual.`,
       `"Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el Forerunner 265, en "Entrenamientos", cuando el reloj sincroniza con el teléfono.`,
@@ -3788,7 +3750,7 @@ function render(DATA, GOALS) {
       if (a.trainingEffectLabel && TE_LABEL[a.trainingEffectLabel]) m.type = TE_LABEL[a.trainingEffectLabel];
       else if (a.avgHr && maxHrRef) {
         const r = a.avgHr / maxHrRef;
-        m.type = (EASY_HR ? a.avgHr <= EASY_HR.high : r < 0.75) ? "Rodaje suave" : r < 0.82 ? "Rodaje aeróbico" : r < 0.88 ? "Tempo" : "Intensa";
+        m.type = r < 0.75 ? "Rodaje suave" : r < 0.82 ? "Rodaje aeróbico" : r < 0.88 ? "Tempo" : "Intensa";
         m.hrPct = r;
       } else if (simPace != null) {
         const d = p - simPace;
@@ -4490,10 +4452,6 @@ let SNAPSHOT_AT = 0;
 function isIncompleteNight(w) {
   return !!w && w.sleep_duration_s != null && w.sleep_duration_s >= 3 * 3600 && w.sleep_rem_s === 0;
 }
-// Easy = heart rate, not pace: { low, high } in beats per minute, from
-// Garmin's zones (set in render). Your usual pace was already hard (most
-// runs above 82% of max), so "usual pace + 20 seconds" wasn't easy at all.
-let EASY_HR = null;
 let GEN_LABEL = ""; // "hoy 17:01": when the data last changed (set in main)
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
@@ -4547,28 +4505,7 @@ function planCheck(ses, a, detail) {
   const splits = (detail?.splits || []).filter((x) => x.paceMinPerKm > 2.5 && x.paceMinPerKm < 15 && x.distanceM >= 400);
   const runSteps = (ses.steps || []).flatMap((x) => (x.kind === "repeat" ? x.steps : [x])).filter((x) => x.kind === "run" && x.pace);
   const easy = ses.key !== "qual" || ses.kind === "Suave";
-  // Easy days are judged by heart rate: average, and (once the run's detail
-  // is loaded) the share of time above the easy ceiling.
-  const hrCap = easy && EASY_HR ? EASY_HR.high : null;
-  if (hrCap != null && a.avgHr != null) {
-    const pts = (detail?.streams || []).filter((x) => x.hr != null);
-    let over = null;
-    if (pts.length >= 10) {
-      let tot = 0, hi = 0;
-      for (let i = 1; i < pts.length; i++) { const dt = Math.max(0, pts[i].t - pts[i - 1].t); tot += dt; if (pts[i].hr > hrCap) hi += dt; }
-      if (tot > 0) over = hi / tot;
-    }
-    const overTxt = over != null ? `, ${Math.round(over * 100)}% del tiempo por encima de ${hrCap}` : "";
-    if (a.avgHr > hrCap + 5 || (over != null && over > 0.4)) {
-      notes.push(`pulso medio ${Math.round(a.avgHr)} ppm${overTxt}: fue una salida fuerte, no suave. Bajá el ritmo hasta quedar por debajo de ${hrCap}, aunque tengas que caminar en las subidas`);
-      worse("watch");
-    } else if (a.avgHr > hrCap || (over != null && over > 0.2)) {
-      notes.push(`pulso medio ${Math.round(a.avgHr)} ppm${overTxt}: un poco por encima de suave`);
-      worse("improve");
-    } else notes.push(`pulso medio ${Math.round(a.avgHr)} ppm, dentro de suave ✓`);
-  } else if (hrCap != null) {
-    notes.push("esta carrera no tiene pulso, así que no se puede saber si fue suave");
-  } else if (easy && runSteps.length) {
+  if (easy && runSteps.length) {
     const r = runSteps[0].pace, p = a.paceMinPerKm;
     if (p < r.fast - 0.17) { notes.push(`ritmo ${pc(p)}: ${sec(r.fast - p)} más rápido que el tope de suave (${pc(r.fast)}). Los días suaves tienen que ser suaves`); worse("watch"); }
     else if (p < r.fast) notes.push(`ritmo ${pc(p)}, apenas por encima del tope de suave (${pc(r.fast)}): bien`);
@@ -4602,7 +4539,7 @@ function stepsText(steps) {
   const one = (x) => {
     const base = x.kind === "warmup" ? `${dur(x.end)} calentamiento` : x.kind === "cooldown" ? (x.end.type === "lap" ? "vuelta a la calma (LAP)" : `${dur(x.end)} vuelta a la calma`)
       : x.kind === "recovery" ? `${dur(x.end)} trote` : dur(x.end);
-    return x.hr ? `${base} con pulso ${x.hr.low}–${x.hr.high}` : x.pace ? `${base} a ${p(x.pace.slow)}–${p(x.pace.fast)}` : base;
+    return x.pace ? `${base} a ${p(x.pace.slow)}–${p(x.pace.fast)}` : base;
   };
   return "Guiado: " + steps.map((x) => x.kind === "repeat" ? `${x.times} × (${x.steps.map(one).join(" + ")})` : one(x)).join(" · ");
 }
