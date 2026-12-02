@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T00:01:14.758Z",
+  "generatedAt": "2026-12-02T02:01:11.289Z",
   "totals": {
     "activityCount": 97,
     "totalDistanceKm": 585.2,
@@ -8630,11 +8630,11 @@
     "today": {
       "date": "2026-12-02",
       "steps": null,
-      "resting_hr": null,
-      "stress_avg": null,
-      "body_battery_high": null,
-      "body_battery_low": null,
-      "respiration_avg": null,
+      "resting_hr": 49,
+      "stress_avg": 13,
+      "body_battery_high": 28,
+      "body_battery_low": 5,
+      "respiration_avg": 13,
       "sleep_score": null,
       "sleep_duration_s": null,
       "sleep_deep_s": null,
@@ -8645,7 +8645,7 @@
       "hrv_status": null
     },
     "hasMeaningfulHistory": false,
-    "daysWithAnyWellnessSignal": 3,
+    "daysWithAnyWellnessSignal": 4,
     "history": [
       {
         "date": "2026-11-29",
