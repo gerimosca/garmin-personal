@@ -1,6 +1,7 @@
 import { getGarminClient, rawGet, rawPost, rawDelete, RAW_ENDPOINTS } from "../garmin/client.js";
 import { getDb } from "../db/db.js";
 import { toGarminSteps, type StepSpec } from "./structured.js";
+import type { WorkoutRequest } from "./request.js";
 
 /**
  * Builds a running workout for Garmin Connect. With `steps`, a step-by-step
@@ -22,28 +23,74 @@ export function buildRunningWorkout(opts: { name: string; distanceMeters: number
   };
 }
 
-/** Creates the workout and schedules it on a date, so it syncs to the watch on its next Garmin Connect sync. */
-export async function pushRunningWorkout(opts: {
-  name: string;
-  distanceMeters: number;
-  description?: string;
-  date: string; // YYYY-MM-DD
-  steps?: StepSpec[];
-}): Promise<{ workoutId: string; scheduledDate: string }> {
+/** What scheduling a workout needs from Garmin (injected, so it can be tested without Garmin). */
+export interface WorkoutOps {
+  findOnDate(date: string): Promise<{ title: string }[]>;
+  create(workout: ReturnType<typeof buildRunningWorkout>): Promise<string>; // the new workoutId
+  schedule(workoutId: string, date: string): Promise<void>;
+  remove(workoutId: string): Promise<void>;
+}
+
+export type PushResult = { status: "already-scheduled"; scheduledDate: string } | { status: "scheduled"; workoutId: string; scheduledDate: string };
+
+/**
+ * Puts a workout on the Garmin calendar exactly once:
+ * - the same name on the same date already there (the button pressed twice,
+ *   or from two devices) → nothing to do;
+ * - if the calendar can't be read after a few tries, nothing is sent: sending
+ *   blind is how duplicates happen;
+ * - if creating works but scheduling fails, the new workout is deleted, so no
+ *   orphan is left in Garmin Connect taking space on the watch.
+ */
+export async function scheduleWorkoutOnce(req: WorkoutRequest, ops: WorkoutOps, retry = { tries: 3, waitMs: 1500 }): Promise<PushResult> {
+  let existing: { title: string }[] | undefined;
+  let lastError: unknown;
+  for (let i = 0; i < retry.tries && !existing; i++) {
+    try {
+      existing = await ops.findOnDate(req.date);
+    } catch (err) {
+      lastError = err;
+      if (i < retry.tries - 1) await new Promise((r) => setTimeout(r, retry.waitMs * (i + 1)));
+    }
+  }
+  if (!existing) {
+    throw new Error(`Could not read the Garmin calendar, so nothing was sent (sending anyway could duplicate it): ${(lastError as Error)?.message}`);
+  }
+  if (existing.some((w) => w.title.trim() === req.name)) return { status: "already-scheduled", scheduledDate: req.date };
+
+  const workoutId = await ops.create(buildRunningWorkout(req));
+  try {
+    await ops.schedule(workoutId, req.date);
+  } catch (err) {
+    try {
+      await ops.remove(workoutId);
+    } catch (cleanupErr) {
+      throw new Error(`Scheduling failed (${(err as Error).message}) and workout ${workoutId} could not be deleted: delete it in Garmin Connect (${(cleanupErr as Error).message})`);
+    }
+    throw new Error(`Scheduling failed; the new workout was deleted, so nothing is left half-done: ${(err as Error).message}`);
+  }
+  return { status: "scheduled", workoutId, scheduledDate: req.date };
+}
+
+/** Creates the workout and schedules it on a date (once), so it syncs to the watch on its next Garmin Connect sync. */
+export async function pushRunningWorkout(req: WorkoutRequest): Promise<PushResult> {
   const gc = await getGarminClient();
-  const created = (await gc.addWorkout(buildRunningWorkout(opts) as never)) as unknown as { workoutId: number | string };
-  const workoutId = String(created.workoutId);
-
-  await rawPost(gc, RAW_ENDPOINTS.scheduleWorkout(workoutId), { date: opts.date });
-
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO pushed_workouts (workout_id, name, scheduled_date, pushed_at, trained)
-     VALUES (?, ?, ?, ?, 0)
-     ON CONFLICT(workout_id) DO UPDATE SET scheduled_date=excluded.scheduled_date, pushed_at=excluded.pushed_at`,
-  ).run(workoutId, opts.name, opts.date, new Date().toISOString());
-
-  return { workoutId, scheduledDate: opts.date };
+  const result = await scheduleWorkoutOnce(req, {
+    findOnDate: (date) => listCalendarWorkouts(date, date),
+    create: async (workout) => String(((await gc.addWorkout(workout as never)) as unknown as { workoutId: number | string }).workoutId),
+    schedule: async (workoutId, date) => { await rawPost(gc, RAW_ENDPOINTS.scheduleWorkout(workoutId), { date }); },
+    remove: async (workoutId) => { await gc.deleteWorkout({ workoutId }); },
+  });
+  if (result.status === "scheduled") {
+    getDb()
+      .prepare(
+        `INSERT INTO pushed_workouts (workout_id, name, scheduled_date, pushed_at, trained)
+         VALUES (?, ?, ?, ?, 0)
+         ON CONFLICT(workout_id) DO UPDATE SET scheduled_date=excluded.scheduled_date, pushed_at=excluded.pushed_at`,
+      )
+      .run(result.workoutId, req.name, req.date, new Date().toISOString());
+  }
+  return result;
 }
 
 export interface CalendarWorkout {

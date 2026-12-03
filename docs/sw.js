@@ -27,7 +27,7 @@ self.addEventListener("install", (event) => {
     // cdnjs serves CORS headers, so these come back as normal (non-opaque) responses.
     await Promise.allSettled(CDN_FILES.map(async (u) => { const r = await fetch(u, { mode: "cors" }); if (r.ok) await st.put(u, r); }));
     const data = await caches.open(DATA);
-    await Promise.allSettled(["./data/snapshot.json", "./data/goals.json"].map((u) => data.add(new Request(u, { cache: "reload" }))));
+    await Promise.allSettled(["./data/snapshot.json", "./data/goals.json", "./data/wellness.json", "./data/gear.json"].map((u) => data.add(new Request(u, { cache: "reload" }))));
     await self.skipWaiting();
   })());
 });

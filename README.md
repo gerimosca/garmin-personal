@@ -36,9 +36,13 @@ usuario/contraseña.
 npm run sync                  # últimos 14 días de bienestar + hasta 500 actividades, recalcula CTL/ATL/TSB
 npm run sync -- 60 500        # día/actividades explícitos
 npm run status                 # muestra CTL/ATL/TSB actual y tendencias de sueño/HRV/estrés
-npm run cli -- export-pages    # regenera docs/data/snapshot.json para el panel (local o GitHub Pages)
+npm run cli -- enrich 8        # detalle por carrera (recorrido GPS, series, parciales, zonas) → docs/data/details/
+npm run cli -- weather 40      # clima de Garmin al empezar cada carrera → docs/data/weather.json
+npm run cli -- gear            # zapatillas registradas en Garmin Connect → docs/data/gear.json
+npm run cli -- export-pages    # regenera snapshot.json y wellness.json para el panel
+npm run cli -- push-workout "Suave 5 km" 5000 2026-12-05   # agenda un entrenamiento (lo usa el botón del panel)
 npm run cli -- backfill-location  # completa lat/lon/lugar en actividades ya sincronizadas, sin llamar a Garmin
-npm test                       # pruebas: formato de entrenamientos, carga, cálculos del panel y datos publicados
+npm test                       # pruebas: entrenamientos, carga, puntaje del día, cálculos del panel y datos publicados
 ```
 
 ## Panel web (GitHub Pages, se sincroniza solo)
@@ -56,24 +60,34 @@ redespliega Pages solo.
 
 ### Poner esto en GitHub
 
-1. **Repo privado.** Importante: ⚠️ aunque el repo sea privado, GitHub Pages en
-   cuentas gratuitas publica el sitio en una URL pública sin login
-   (`tuusuario.github.io/repo`) — "no listada" pero no protegida. No
-   compartas ese link. Si tu plan permite restringir la visibilidad de Pages
-   (Settings → Pages), activalo.
+1. **Visibilidad.** ⚠️ Este repo hoy es **público**, y GitHub Pages publica
+   el panel en una URL sin login (`tuusuario.github.io/repo`). Todo lo que
+   está en `docs/data/` (recorridos GPS, sueño, variabilidad, pulso) es
+   visible para cualquiera, y queda en el historial de git. Con un repo
+   privado, Pages en cuentas gratuitas sigue siendo una URL pública "no
+   listada"; restringirla requiere un plan pago (Settings → Pages).
 2. **Secrets** (Settings → Secrets and variables → Actions → *Secrets*):
    `GARMIN_EMAIL`, `GARMIN_PASSWORD`.
 3. **Variables** (misma pantalla, pestaña *Variables*, opcionales):
    `GARMIN_DOMAIN`, `HR_MAX`, `HR_REST`.
 4. **Pages**: Settings → Pages → Source: *Deploy from a branch* → Branch:
-   `main`, carpeta `/docs`.
+   `master`, carpeta `/docs`.
 5. Primera corrida manual: Actions → *Sync Garmin data* → *Run workflow*
    (no hace falta esperar la hora en punto).
+6. **Botones del panel** ("Sincronizar ahora", "Enviar al reloj", "Armar otro
+   entrenamiento"): lanzan los workflows `sync.yml` y `push-workout.yml` con
+   un token *fine-grained* de GitHub, solo para este repo, con permiso
+   **Actions: Read and write**. Se pega una vez en el panel y queda guardado
+   solo en ese navegador.
+7. **Disparo externo (opcional).** GitHub a veces atrasa o saltea el cron en
+   repos chicos, así que un servicio externo (cron-job.org) también lanza
+   `sync.yml` cada hora con `scheduled=true` (se comporta como el cron: solo
+   commitea si algo cambió). Usa otro token con el mismo permiso.
 
 ### Cambiar la frecuencia
 
-Editá el `cron` en `.github/workflows/sync.yml` (`0 * * * *` = cada hora en
-punto). GitHub Actions no garantiza el minuto exacto bajo carga, y bajar de
+Editá el `cron` en `.github/workflows/sync.yml` (`17 * * * *` = cada hora,
+a los 17 minutos: la hora en punto es el horario más congestionado de GitHub). GitHub Actions no garantiza el minuto exacto bajo carga, y bajar de
 ~15 minutos no suma mucho dado que Garmin no actualiza más seguido que eso
 de todos modos.
 
@@ -133,28 +147,44 @@ pedirle a Claude cosas como:
 
 ## Cómo se calcula la carga de entrenamiento
 
-Para cada actividad se usa el `activityTrainingLoad` que Garmin ya calcula
-(Firstbeat) cuando está disponible; si no, se estima un TRIMP (Banister) a
-partir de la FC promedio, duración y tus `HR_MAX`/`HR_REST` del `.env`. Con
-ese TSS diario se corre el PMC estándar:
+Cada carrera tiene una carga en la escala estándar (una hora a tu umbral = 100):
+
+1. **Con pulso**: TRIMP de Banister a partir del pulso promedio y la duración,
+   con el pulso máximo, de reposo y de umbral que Garmin usa para tus zonas
+   (`HR_MAX`/`HR_REST` del `.env` son solo el respaldo). Se prefiere al
+   `activityTrainingLoad` de Garmin, que en el Forerunner 265 da el doble para
+   el mismo esfuerzo y mezclaría escalas entre relojes.
+2. **Sin pulso** (relojes viejos): minutos × tu carga por minuto habitual ×
+   (tu ritmo de referencia / ese ritmo)², entre 0,6 y 1,6.
+
+Solo cuentan las carreras de 2 minutos o más. Con la carga diaria se corre el
+modelo estándar, igual en el panel (`pmcSeries` en `docs/lib/calc.js`) y en
+el servidor para Claude (`src/analytics/trainingLoad.ts`); un test verifica
+que den lo mismo:
 
 ```
-CTL_t = CTL_{t-1} + (TSS_t - CTL_{t-1}) / 42
-ATL_t = ATL_{t-1} + (TSS_t - ATL_{t-1}) / 7
-TSB_t = CTL_{t-1} - ATL_{t-1}
+CTL_t = CTL_{t-1} + (TSS_t - CTL_{t-1}) / 42      estado físico
+ATL_t = ATL_{t-1} + (TSS_t - ATL_{t-1}) / 7       fatiga
+TSB_t = CTL_{t-1} - ATL_{t-1}                     forma: cómo llegás al día
 ```
 
 ## Entrenamientos estructurados (series, ritmos objetivo, etc.)
 
-`push_running_workout` solo crea entrenamientos simples por distancia (una
-meta de distancia, sin series). Garmin no documenta el formato de workouts
-con series/zonas objetivo, y los IDs internos (`stepType`, `endCondition`,
-`targetType`) no están confirmados acá. Para extenderlo:
+Los entrenamientos pueden ir paso a paso: calentamiento, bloques con un rango
+de ritmo (el reloj avisa si te salís), repeticiones, recuperaciones y vuelta a
+la calma. El formato de Garmin está confirmado y documentado en
+`src/workouts/structured.ts`; los objetivos son siempre por ritmo.
 
-1. Armá a mano un entrenamiento con series en la app o la web de Garmin Connect.
-2. Pedile a Claude (o corré `npm run cli -- inspect-workout <workoutId>`) que
-   lo inspeccione — vas a ver la estructura JSON exacta con los IDs reales.
-3. Replicá ese patrón en `src/workouts/push.ts`.
+- **Desde el panel**: cada sesión del plan tiene "Enviar al reloj", y
+  "Armar otro entrenamiento" deja elegir carrera, pasadas, ritmo sostenido,
+  progresivo, fartlek o cuestas (`buildCustomWorkout` en `docs/lib/calc.js`).
+- **Desde Claude**: `push_running_workout` acepta `steps` (JSON).
+
+Todo pasa por la misma validación (`src/workouts/request.ts`) y se agenda una
+sola vez: el mismo nombre el mismo día no se duplica, si el calendario de
+Garmin no responde no se envía a ciegas, y si agendar falla se borra el
+entrenamiento recién creado. Para ver la estructura cruda de uno armado a
+mano: `npm run cli -- inspect-workout <workoutId>`.
 
 ## Notas
 
@@ -165,6 +195,11 @@ con series/zonas objetivo, y los IDs internos (`stepType`, `endCondition`,
   para poder re-parsear si algún campo cambia de nombre.
 - Usa el módulo `node:sqlite` nativo de Node (experimental, pero sin
   dependencias de compilación nativa como `better-sqlite3`).
-- La base `data/garmin.db` queda en `.gitignore` — nunca se sube. Lo único
-  que viaja al repo es `docs/data/snapshot.json`, el resumen ya procesado
-  que lee el panel (sin credenciales, sin el `raw_json` crudo de Garmin).
+- La base `data/garmin.db` queda en `.gitignore` — nunca se sube. Al repo
+  (y por lo tanto a Pages) viaja `docs/data/`: `snapshot.json` (actividades,
+  bienestar de hoy, calendario de Garmin), `wellness.json` (cada noche y día
+  terminado: el único historial de bienestar), `details/` (recorrido GPS y
+  series de cada carrera), `weather.json` y `gear.json`. Sin credenciales
+  ni el `raw_json` crudo de Garmin.
+- El bot commitea a `master` cada hora: antes de trabajar en local, `git pull
+  --rebase`, y no commitees `docs/data/` generado en tu máquina.

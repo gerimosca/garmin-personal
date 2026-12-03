@@ -6,7 +6,7 @@ import { getAllTrends } from "./analytics/trends.js";
 import { getDb, closeDb } from "./db/db.js";
 import { inspectWorkout, pushRunningWorkout, listCalendarWorkouts } from "./workouts/push.js";
 import { addDays, toDateStr } from "./util/date.js";
-import { parseSteps, type StepSpec } from "./workouts/structured.js";
+import { checkWorkoutRequest } from "./workouts/request.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
 import { enrichActivityDetails } from "./sync/syncActivityDetails.js";
 import { syncRunWeather } from "./sync/syncWeather.js";
@@ -64,7 +64,7 @@ async function main() {
       const gc = await getGarminClient();
       const db = getDb();
       let ok = 0;
-      let failed: string[] = [];
+      const failed: string[] = [];
       for (const idStr of ids) {
         const id = Number(idStr);
         try {
@@ -91,7 +91,6 @@ async function main() {
         process.exit(1);
       }
       const gc = await getGarminClient();
-      const base = (gc as unknown as { client: { url: { GC_API: string } } }).client.url.GC_API;
       const paths: Record<string, string> = {
         full: `/activity-service/activity/${activityId}`,
         details: `/activity-service/activity/${activityId}/details?maxChartSize=2000&maxPolylineSize=4000`,
@@ -118,45 +117,20 @@ async function main() {
       // Called by .github/workflows/push-workout.yml (the PWA's "Enviar al
       // reloj" button). Inputs arrive as env vars — never interpolated into a
       // shell — and are validated here before anything touches Garmin.
-      const name = (process.env.WK_NAME ?? args[0] ?? "").trim();
-      const distanceMeters = Math.round(Number(process.env.WK_DISTANCE_M ?? args[1]));
-      const date = (process.env.WK_DATE ?? args[2] ?? "").trim();
-      const description = (process.env.WK_DESC ?? args[3] ?? "").trim();
-      const problems: string[] = [];
-      if (!name || name.length > 60) problems.push("name must be 1–60 chars");
-      // Optional step-by-step structure (JSON), validated field by field.
-      let steps: StepSpec[] | undefined;
-      const rawSteps = (process.env.WK_STEPS ?? "").trim();
-      if (rawSteps) {
-        try { steps = parseSteps(rawSteps); } catch (err) { problems.push((err as Error).message); }
-      }
-      // With steps the distance is only an estimate (0 for a workout that ends
-      // when you press LAP): the steps decide what the watch does.
-      if (rawSteps) {
-        if (!Number.isFinite(distanceMeters) || distanceMeters < 0 || distanceMeters > 100000) problems.push("distance must be 0–100000 m");
-      } else if (!Number.isFinite(distanceMeters) || distanceMeters < 500 || distanceMeters > 50000) problems.push("distance must be 500–50000 m");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T12:00:00Z"))) problems.push("date must be YYYY-MM-DD");
-      else {
-        const days = (Date.parse(date + "T12:00:00Z") - Date.now()) / 86400000;
-        if (days < -2 || days > 21) problems.push("date must be within the next 3 weeks");
-      }
-      if (description.length > 1000) problems.push("description too long");
-      if (problems.length) {
+      const { request, problems } = checkWorkoutRequest({
+        name: process.env.WK_NAME ?? args[0],
+        distanceMeters: process.env.WK_DISTANCE_M ?? args[1],
+        date: process.env.WK_DATE ?? args[2],
+        description: process.env.WK_DESC ?? args[3],
+        steps: process.env.WK_STEPS,
+      });
+      if (!request) {
         console.error("Invalid workout: " + problems.join("; "));
         process.exit(1);
       }
-      // Pressing the button twice (or from two devices) must not create two copies.
-      try {
-        const scheduled = await listCalendarWorkouts(date, date);
-        if (scheduled.some((w) => w.title.trim() === name)) {
-          console.log(`Already scheduled on ${date}: "${name}" — nothing to do.`);
-          break;
-        }
-      } catch (err) {
-        console.warn("Could not check existing schedule, pushing anyway:", (err as Error).message);
-      }
-      const res = await pushRunningWorkout({ name, distanceMeters, description, date, steps });
-      console.log(`Scheduled "${name}" (${steps ? steps.length + " steps" : distanceMeters + " m"}) on ${res.scheduledDate} — workout ${res.workoutId}.`);
+      const res = await pushRunningWorkout(request);
+      if (res.status === "already-scheduled") console.log(`Already scheduled on ${res.scheduledDate}: "${request.name}" — nothing to do.`);
+      else console.log(`Scheduled "${request.name}" (${request.steps ? request.steps.length + " steps" : request.distanceMeters + " m"}) on ${res.scheduledDate} — workout ${res.workoutId}.`);
       break;
     }
 
@@ -193,16 +167,6 @@ async function main() {
       const here = dirname(fileURLToPath(import.meta.url));
       const outPath = join(here, "..", "docs", "data", "snapshot.json");
       mkdirSync(dirname(outPath), { recursive: true });
-      // Carry the nightly wellness history forward from the last published
-      // snapshot (the CI DB only holds a few days — see mergeWellnessHistory).
-      let prevHistory = [];
-      if (existsSync(outPath)) {
-        try {
-          prevHistory = JSON.parse(readFileSync(outPath, "utf8"))?.wellness?.history ?? [];
-        } catch {
-          prevHistory = [];
-        }
-      }
       // Workouts on the Garmin calendar, last week to 4 weeks ahead. If Garmin
       // doesn't answer, keep the last published list instead of blanking it.
       let prevSnapshot: Record<string, unknown> = {};
@@ -212,21 +176,6 @@ async function main() {
         scheduledWorkouts = await listCalendarWorkouts(toDateStr(addDays(new Date(), -7)), toDateStr(addDays(new Date(), 28)));
       } catch (err) {
         console.warn("Could not read the Garmin calendar, keeping the previous list:", (err as Error).message);
-      }
-      // Garmin's heart rate zones (and measured lactate threshold): the plan
-      // defines "suave" by heart rate from these, not by your usual pace.
-      let hrZones: unknown = prevSnapshot.hrZones ?? null;
-      try {
-        const gc = await getGarminClient();
-        const all = await rawGet<Record<string, unknown>[]>(gc, "/biometric-service/heartRateZones");
-        const z = all?.find((x) => x.sport === "RUNNING") ?? all?.find((x) => x.sport === "DEFAULT") ?? all?.[0];
-        const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
-        const floors = [1, 2, 3, 4, 5].map((i) => n(z?.[`zone${i}Floor`]));
-        if (z && floors.every((f) => f != null)) {
-          hrZones = { max: n(z.maxHeartRateUsed), rest: n(z.restingHeartRateUsed), lactateThreshold: n(z.lactateThresholdHeartRateUsed), floors };
-        }
-      } catch (err) {
-        console.warn("Could not read Garmin heart rate zones, keeping the previous ones:", (err as Error).message);
       }
       // Garmin's own race predictions (Forerunner 265: from VO2 max, recent
       // runs and training history), in seconds per distance in km.
@@ -245,8 +194,8 @@ async function main() {
       }
       const archive = updateWellnessArchive();
       console.log(`Wellness archive: ${archive.days} days${archive.changed ? " (updated)" : ", no change"}.`);
-      const snapshot = { ...buildSnapshot(prevHistory), scheduledWorkouts, hrZones, racePredictions };
-      writeFileSync(outPath, JSON.stringify(snapshot, null, 2));
+      const snapshot = { ...buildSnapshot(), scheduledWorkouts, racePredictions };
+      writeFileSync(outPath, JSON.stringify(snapshot)); // minified: the page reads it, nobody edits it
       console.log(`Wrote ${outPath}`);
       break;
     }

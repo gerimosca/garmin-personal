@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSteps, toGarminSteps } from "../src/workouts/structured.js";
+import { pmcFromDailyLoad } from "../src/analytics/trainingLoad.js";
+import { dateRange } from "../src/util/date.js";
 
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "..", "docs");
 const read = (p: string) => readFileSync(join(DOCS, p), "utf8");
@@ -120,6 +122,73 @@ test("out-of-range choices are reported instead of sent", () => {
   assert.equal(calc.buildCustomWorkout({ type: "ritmo", warmMin: 10, blockBy: "time", min: 20, pace: "", coolMin: 0 }, BASE).problems.length, 1);
 });
 
+// ---- Time formatting ----
+
+test("seconds that round to 60 carry to the next minute", () => {
+  assert.equal(calc.paceText(5.999), "6:00");
+  assert.equal(calc.clockText(25.999), "26:00"); // a race prediction used to read "25:60"
+  assert.equal(calc.clockText(112.12), "1:52:07");
+  assert.equal(calc.hoursMinutesText(7 * 3600 + 59 * 60 + 50), "8h 00m");
+  assert.equal(calc.paceText(null), "—");
+});
+
+// ---- Training load: the dashboard and the sync (Claude's numbers) agree ----
+
+test("fitness, fatigue and form are the same in the dashboard and in the sync", () => {
+  const loads: Record<string, number> = { "2026-10-01": 50, "2026-10-03": 80, "2026-10-04": 30, "2026-10-10": 120, "2026-10-20": 60 };
+  const page = calc.pmcSeries(loads, "2026-10-01", "2026-10-25");
+  const sync = pmcFromDailyLoad(new Map(Object.entries(loads)), dateRange("2026-10-01", "2026-10-25"));
+  assert.equal(page.length, sync.length);
+  page.forEach((p: any, i: number) => {
+    assert.equal(p.date, sync[i].date);
+    for (const k of ["ctl", "atl", "tsb"] as const) assert.ok(Math.abs(p[k] - sync[i][k]) < 1e-9, `${p.date} ${k}`);
+  });
+  // Form is how you arrive at the day: a run today doesn't change it.
+  assert.equal(page[0].tsb, 0);
+});
+
+// ---- Today's score ----
+
+const DAY = "2026-12-20";
+const nightsBefore = (n: number, hrv: number, rhr = 50) =>
+  Array.from({ length: n }, (_, i) => { const d = new Date(DAY + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n + i); return { date: d.toISOString().slice(0, 10), hrv, resting_hr: rhr }; });
+const NO_LOAD = { day0: 0, day1: 0, day2: 0, day3: 0, week: 0, chronicWeekly: 100, typical: 60 };
+const GOOD = { sleep_duration_s: 8 * 3600, sleep_score: 85, hrv: 50, resting_hr: 50, body_battery_high: 90 };
+
+test("a rested day with good numbers scores 100", () => {
+  const r = calc.readiness({ todayStr: DAY, today: GOOD, nights: nightsBefore(28, 50), load: NO_LOAD });
+  assert.equal(r.score, 100);
+});
+
+test("one usual easy run yesterday doesn't cost points; a lot more than usual does", () => {
+  const usual = calc.readiness({ todayStr: DAY, today: GOOD, nights: nightsBefore(28, 50), load: { ...NO_LOAD, day1: 60 }, lastRunNote: "x" });
+  assert.equal(usual.score, 100);
+  const big = calc.readiness({ todayStr: DAY, today: GOOD, nights: nightsBefore(28, 50), load: { ...NO_LOAD, day1: 180 }, lastRunNote: "x" });
+  assert.equal(big.factors.find((f: any) => f.label === "Entrenamiento reciente").pts, -24);
+});
+
+test("one bad night takes at most 40 points, not 90", () => {
+  const awful = { sleep_duration_s: 4 * 3600, sleep_score: 40, hrv: 20, resting_hr: 60, body_battery_high: 20 };
+  const r = calc.readiness({ todayStr: DAY, today: awful, nights: nightsBefore(28, 50), load: NO_LOAD });
+  assert.equal(r.score, 60);
+  assert.ok(r.factors.some((f: any) => f.label === "Tope de una sola noche" && f.pts > 0));
+});
+
+test("variability: a week's average against the baseline, so one low night weighs less", () => {
+  // 6 normal nights this week + a low one today (35 against 50).
+  const r = calc.readiness({ todayStr: DAY, today: { ...GOOD, hrv: 35 }, nights: nightsBefore(28, 50), load: NO_LOAD });
+  const f = r.factors.find((x: any) => x.label === "Variabilidad cardíaca");
+  assert.ok(f.pts < 0 && f.pts > -10, `one night: ${f.pts}`); // was −30 → capped −25 with the night alone
+  // A whole week low is what counts.
+  const week = [...nightsBefore(28, 50).slice(0, 22), ...nightsBefore(6, 38)];
+  const w = calc.readiness({ todayStr: DAY, today: { ...GOOD, hrv: 38 }, nights: week, load: NO_LOAD });
+  assert.equal(w.factors.find((x: any) => x.label === "Variabilidad cardíaca").pts, -25);
+  // Until there are 14 nights it is still learning your baseline.
+  const early = calc.readiness({ todayStr: DAY, today: GOOD, nights: nightsBefore(5, 50), load: NO_LOAD });
+  assert.match(early.factors.find((x: any) => x.label === "Variabilidad cardíaca").note, /6 de 14 noches/);
+  assert.equal(early.hrvNights, 6);
+});
+
 test("incomplete nights: only what the sync flagged, never a poor night with data", () => {
   assert.equal(calc.isIncompleteNight({ sleep_incomplete: 1 }), true); // today's row
   assert.equal(calc.isIncompleteNight({ incomplete: true }), true); // history / archive rows
@@ -131,15 +200,13 @@ test("incomplete nights: only what the sync flagged, never a poor night with dat
 
 test("snapshot.json has what the page needs, with sane values", () => {
   const s = JSON.parse(read("data/snapshot.json"));
-  for (const k of ["generatedAt", "totals", "trainingLoad", "activities", "wellness"]) assert.ok(k in s, k);
+  for (const k of ["generatedAt", "totals", "activities", "wellness"]) assert.ok(k in s, k);
   assert.ok(!Number.isNaN(Date.parse(s.generatedAt)));
   for (const a of s.activities) {
     assert.ok(a.durationMin == null || a.durationMin >= 2, `accidental start ${a.id}`);
     assert.ok(a.paceMinPerKm == null || (a.paceMinPerKm > 2 && a.paceMinPerKm < 30), `pace ${a.id}`);
     assert.ok(a.tss == null || (a.tss >= 0 && a.tss < 1000), `load ${a.id}`);
   }
-  const dates = s.wellness.history.map((h: { date: string }) => h.date);
-  assert.deepEqual(dates, [...dates].sort());
 });
 
 test("wellness.json keeps one entry per finished day, in order", () => {
@@ -157,7 +224,7 @@ test("every factor of today's score has its own reason in the headline", () => {
   // Renaming a factor without its headline reason silently fell back to a
   // generic "Tu recuperación no está al 100%" (happened with "HRV").
   const html = read("index.html");
-  const labels = new Set([...html.matchAll(/factors\.push\(\{ label: "([^"]+)"/g)].map((m) => m[1]));
+  const labels = new Set([...read("lib/calc.js").matchAll(/factors\.push\(\{ label: "([^"]+)"/g)].map((m) => m[1]));
   const why = html.match(/const WHY = \{([\s\S]*?)\};/)![1];
   const keys = new Set([...why.matchAll(/"([^"]+)":/g)].map((m) => m[1]));
   assert.ok(labels.size >= 5);

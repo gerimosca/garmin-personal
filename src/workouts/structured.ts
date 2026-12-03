@@ -6,9 +6,9 @@
  * Garmin's workout format (confirmed against workouts stored in this account):
  *   stepType     warmup=1  cooldown=2  interval=3  recovery=4  repeat=6
  *   endCondition lap.button=1  time=2 (seconds)  distance=3 (meters)  iterations=7
- *   targetType   no.target=1  heart.rate.zone=4 (targetValueOne/Two in bpm,
- *                zoneNumber null = custom range; confirmed 02/12/26)
- *                pace.zone=6 (targetValueOne/Two in m/s)
+ *   targetType   no.target=1  pace.zone=6 (targetValueOne/Two in m/s)
+ *                (heart.rate.zone=4 also exists, in beats per minute; not
+ *                used: workouts here are by pace)
  * The step `description` is the note the watch shows on that step.
  */
 
@@ -18,8 +18,6 @@ export interface SimpleStep {
   end: StepEnd;
   /** Pace range in min/km: `slow` is the slower bound (bigger number). */
   pace?: { slow: number; fast: number };
-  /** Heart rate range in beats per minute. Wins over `pace` if both are set. */
-  hr?: { low: number; high: number };
   note?: string;
 }
 export interface RepeatStep {
@@ -52,11 +50,6 @@ function checkSimple(x: unknown, where: string): SimpleStep {
     const p = o.pace as Record<string, unknown>;
     if (!isNum(p.slow, 2.5, 15) || !isNum(p.fast, 2.5, 15) || (p.slow as number) < (p.fast as number)) fail(`${where}.pace`);
     step.pace = { slow: p.slow as number, fast: p.fast as number };
-  }
-  if (o.hr != null) {
-    const h = o.hr as Record<string, unknown>;
-    if (!isNum(h.low, 60, 220) || !isNum(h.high, 60, 220) || (h.low as number) >= (h.high as number)) fail(`${where}.hr`);
-    step.hr = { low: Math.round(h.low as number), high: Math.round(h.high as number) };
   }
   if (o.note != null) {
     if (typeof o.note !== "string" || o.note.length > 200) fail(`${where}.note`);
@@ -122,14 +115,12 @@ export function toGarminSteps(steps: StepSpec[]): unknown[] {
     endConditionValue: s.end.type === "time" ? s.end.s : s.end.type === "distance" ? s.end.m : null,
     endConditionCompare: null,
     endConditionZone: null,
-    targetType: s.hr
-      ? { workoutTargetTypeId: 4, workoutTargetTypeKey: "heart.rate.zone" }
-      : s.pace
-        ? { workoutTargetTypeId: 6, workoutTargetTypeKey: "pace.zone" }
-        : { workoutTargetTypeId: 1, workoutTargetTypeKey: "no.target" },
-    // Heart rate: low then high. Pace: slower bound first (lower speed), faster second.
-    targetValueOne: s.hr ? s.hr.low : s.pace ? speed(s.pace.slow) : null,
-    targetValueTwo: s.hr ? s.hr.high : s.pace ? speed(s.pace.fast) : null,
+    targetType: s.pace
+      ? { workoutTargetTypeId: 6, workoutTargetTypeKey: "pace.zone" }
+      : { workoutTargetTypeId: 1, workoutTargetTypeKey: "no.target" },
+    // Slower bound first (lower speed), faster second.
+    targetValueOne: s.pace ? speed(s.pace.slow) : null,
+    targetValueTwo: s.pace ? speed(s.pace.fast) : null,
     zoneNumber: null,
   });
   return steps.map((s) => {

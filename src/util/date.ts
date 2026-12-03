@@ -23,7 +23,3 @@ export function dateRange(start: string, end: string): string[] {
   }
   return out;
 }
-
-export function todayStr(): string {
-  return toDateStr(new Date());
-}

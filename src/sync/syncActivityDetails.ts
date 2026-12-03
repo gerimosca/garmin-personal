@@ -91,7 +91,7 @@ function extractStreams(details: ActivityDetailsResponse) {
  * git-committed and persists across CI runs even though the local SQLite DB
  * doesn't, so re-running never re-fetches an activity that's already cached.
  *
- * Only processes up to `limit` activities per call, oldest-missing-first
+ * Only processes up to `limit` activities per call, newest-missing-first
  * among the most recent ones, so a full backfill spreads across many runs
  * instead of hammering Garmin's API in one burst.
  */

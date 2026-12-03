@@ -2,16 +2,12 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDb } from "../db/db.js";
-import { getCurrentPmc, getPmcRange } from "../analytics/trainingLoad.js";
-import { addDays, toDateStr } from "../util/date.js";
+import { MIN_ACTIVITY_S } from "../analytics/trainingLoad.js";
+import { toDateStr } from "../util/date.js";
 import { readWeatherFile } from "../sync/syncWeather.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DETAILS_DIR = join(__dirname, "..", "..", "docs", "data", "details");
-
-// Accidental starts (a 6-second "Carrera" from 2022) skew counts and
-// averages; anything under 2 minutes is left out of the dashboard.
-const MIN_ACTIVITY_S = 120;
 
 interface ActivityRow {
   id: number;
@@ -76,23 +72,6 @@ function locationKey(lat: number | null, lon: number | null, locationName: strin
 }
 
 /**
- * Builds the full JSON snapshot consumed by the GitHub Pages dashboard
- * (docs/index.html, which fetches docs/data/snapshot.json at runtime). Ships
- * the FULL flat activity list — the page derives year/month/day drill-downs
- * and same-place comparisons from it client-side, rather than us
- * pre-aggregating views here.
- */
-export interface WellnessHistoryRow {
-  date: string;
-  sleep_duration_s: number | null;
-  sleep_score: number | null;
-  hrv: number | null;
-  resting_hr: number | null;
-  /** The watch lost contact overnight: its sleep and HRV aren't trustworthy. */
-  incomplete?: boolean;
-}
-
-/**
  * A night is incomplete only when the watch stopped measuring (more than 30
  * minutes without heart rate while asleep; decided at sync time, see
  * sleepHasGaps in syncWellness.ts). Those nights are left out of scores and
@@ -102,48 +81,14 @@ export function isIncompleteNight(r: { sleep_incomplete?: number | null }): bool
   return r.sleep_incomplete === 1;
 }
 
-const WELLNESS_HISTORY_DAYS = 120;
-
 /**
- * Rolling per-night history (sleep, overnight HRV, resting HR) for the
- * readiness score's personal baselines. The CI database is rebuilt every
- * run with only the last ~5 days of wellness, so the history is carried
- * forward through the published snapshot itself: the previous snapshot's
- * rows are merged with what the DB has now. Only overnight values are kept
- * — they settle once you wake up, so they don't churn hourly commits. Today's
- * resting HR is left out for that reason (Garmin keeps revising it all day).
+ * Builds the JSON snapshot the dashboard reads (docs/data/snapshot.json):
+ * totals, the full flat activity list (the page derives drill-downs and
+ * same-place comparisons from it) and today's wellness. The nightly history
+ * is docs/data/wellness.json, and the training load chart is computed by the
+ * page from the activities (pmcSeries in docs/lib/calc.js).
  */
-function mergeWellnessHistory(prev: WellnessHistoryRow[], today: string): WellnessHistoryRow[] {
-  // A night with a duration but no sleep score is Garmin's default bedtime
-  // window on a night without the watch (see syncWellness) — not real sleep.
-  // This also cleans rows already carried in older snapshots.
-  const real = (r: WellnessHistoryRow) => (r.sleep_score == null ? { ...r, sleep_duration_s: null } : { ...r });
-  const byDate = new Map(prev.map((r) => [r.date, real(r)]));
-  const rows = getDb()
-    .prepare(
-      `SELECT date, sleep_duration_s, sleep_score, hrv_last_night_avg AS hrv, resting_hr, sleep_incomplete
-       FROM daily_wellness`,
-    )
-    .all() as unknown as (WellnessHistoryRow & { sleep_incomplete: number | null })[];
-  for (const r of rows) {
-    const cur = byDate.get(r.date) ?? { date: r.date, sleep_duration_s: null, sleep_score: null, hrv: null, resting_hr: null };
-    if (r.sleep_score != null) cur.sleep_duration_s = r.sleep_duration_s ?? cur.sleep_duration_s;
-    cur.sleep_score = r.sleep_score ?? cur.sleep_score;
-    cur.hrv = r.hrv ?? cur.hrv;
-    cur.resting_hr = r.date === today ? cur.resting_hr : (r.resting_hr ?? cur.resting_hr);
-    if (r.sleep_score != null) {
-      if (isIncompleteNight(r)) cur.incomplete = true;
-      else delete cur.incomplete;
-    }
-    byDate.set(r.date, cur);
-  }
-  const cutoff = toDateStr(addDays(new Date(), -WELLNESS_HISTORY_DAYS));
-  return [...byDate.values()]
-    .filter((r) => r.date >= cutoff && (r.sleep_duration_s != null || r.hrv != null || r.resting_hr != null))
-    .sort((a, b) => a.date.localeCompare(b.date));
-}
-
-export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
+export function buildSnapshot() {
   const db = getDb();
 
   // Headline stats are running-only: this account also has Camino de
@@ -162,11 +107,6 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
   const daysSinceLast = totals.last
     ? Math.round((Date.parse(today) - Date.parse(totals.last.slice(0, 10))) / 86400000)
     : null;
-
-  // Training load: last 400 days, to cover the dashboard's "1 año" comparison range.
-  const tlStart = toDateStr(addDays(new Date(), -400));
-  const trainingLoadHistory = getPmcRange(tlStart, today);
-  const current = getCurrentPmc();
 
   const rows = db
     .prepare(
@@ -290,13 +230,6 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
     .get(today) as Record<string, unknown> | undefined;
 
 
-  const wellnessDaysWithData = db
-    .prepare(
-      `SELECT COUNT(*) as n FROM daily_wellness
-       WHERE resting_hr IS NOT NULL OR stress_avg IS NOT NULL OR body_battery_high IS NOT NULL`,
-    )
-    .get() as { n: number };
-
   return {
     generatedAt: new Date().toISOString(),
     totals: {
@@ -306,12 +239,7 @@ export function buildSnapshot(prevWellnessHistory: WellnessHistoryRow[] = []) {
       lastActivityDate: totals.last?.slice(0, 10) ?? null,
       daysSinceLastActivity: daysSinceLast,
     },
-    trainingLoad: { current, history: trainingLoadHistory },
     activities,
-    wellness: {
-      today: wellnessToday ?? null,
-      hasMeaningfulHistory: wellnessDaysWithData.n > 5,
-      daysWithAnyWellnessSignal: wellnessDaysWithData.n,
-      history: mergeWellnessHistory(prevWellnessHistory, today),    },
+    wellness: { today: wellnessToday ?? null },
   };
 }

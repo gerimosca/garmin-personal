@@ -4,6 +4,10 @@ import { dateRange, toDateStr } from "../util/date.js";
 const CTL_DAYS = 42; // ~fitness, "chronic" exponential time constant
 const ATL_DAYS = 7; // ~fatigue, "acute" exponential time constant
 
+// Accidental starts (a 6-second "Carrera" from 2022) skew counts, averages
+// and load; anything under 2 minutes is left out everywhere.
+export const MIN_ACTIVITY_S = 120;
+
 export interface PmcPoint {
   date: string;
   dailyTss: number;
@@ -13,46 +17,54 @@ export interface PmcPoint {
 }
 
 /**
- * Recomputes the full Performance Management Chart (CTL/ATL/TSB) from every
- * activity's resolved TSS, using the standard TrainingPeaks exponentially-
- * weighted moving average formulas:
+ * The standard TrainingPeaks exponentially-weighted moving averages:
  *   CTL_t = CTL_{t-1} + (TSS_t - CTL_{t-1}) / 42
  *   ATL_t = ATL_{t-1} + (TSS_t - ATL_{t-1}) / 7
- *   TSB_t = CTL_{t-1} - ATL_{t-1}   (yesterday's fitness minus yesterday's fatigue)
- * Starts from the date of the earliest synced activity through today, with
- * CTL/ATL seeded at 0.
+ *   TSB_t = CTL_{t-1} - ATL_{t-1}   (yesterday's fitness minus yesterday's fatigue:
+ *                                    how you arrive at the day)
+ * CTL/ATL seeded at 0. The dashboard runs the same formulas (pmcSeries in
+ * docs/lib/calc.js); test/panel.test.ts checks both give the same numbers.
  */
-export function recomputeTrainingLoad(): PmcPoint[] {
-  const db = getDb();
-
-  const earliest = db
-    .prepare(`SELECT MIN(substr(start_time, 1, 10)) AS d FROM activities`)
-    .get() as { d: string | null };
-  if (!earliest.d) return [];
-
-  const start = earliest.d;
-  const end = toDateStr(new Date());
-  const dates = dateRange(start, end);
-
-  const dailyTssRows = db
-    .prepare(
-      `SELECT substr(start_time, 1, 10) AS date, SUM(COALESCE(tss, 0)) AS tss
-       FROM activities GROUP BY date`,
-    )
-    .all() as { date: string; tss: number }[];
-  const tssByDate = new Map(dailyTssRows.map((r) => [r.date, r.tss]));
-
+export function pmcFromDailyLoad(tssByDate: Map<string, number>, dates: string[]): PmcPoint[] {
   const points: PmcPoint[] = [];
   let ctl = 0;
   let atl = 0;
-
   for (const date of dates) {
-    const tsb = ctl - atl; // form going into today, based on yesterday's fitness/fatigue
+    const tsb = ctl - atl;
     const dailyTss = tssByDate.get(date) ?? 0;
     ctl = ctl + (dailyTss - ctl) / CTL_DAYS;
     atl = atl + (dailyTss - atl) / ATL_DAYS;
     points.push({ date, dailyTss, ctl, atl, tsb });
   }
+  return points;
+}
+
+/**
+ * Recomputes the full Performance Management Chart from the runs' resolved
+ * load (heart-rate load, or the pace estimate for runs without heart rate),
+ * from the first run through today. Runs only, 2 minutes or more: the same
+ * activities the dashboard counts, so Claude and the dashboard agree.
+ */
+export function recomputeTrainingLoad(): PmcPoint[] {
+  const db = getDb();
+  const RUNS = `type = 'running' AND COALESCE(duration_s, 0) >= ${MIN_ACTIVITY_S}`;
+
+  const earliest = db
+    .prepare(`SELECT MIN(substr(start_time, 1, 10)) AS d FROM activities WHERE ${RUNS}`)
+    .get() as { d: string | null };
+  if (!earliest.d) return [];
+
+  const dates = dateRange(earliest.d, toDateStr(new Date()));
+  const dailyTssRows = db
+    .prepare(
+      `SELECT substr(start_time, 1, 10) AS date, SUM(COALESCE(tss, 0)) AS tss
+       FROM activities WHERE ${RUNS} GROUP BY date`,
+    )
+    .all() as { date: string; tss: number }[];
+  const points = pmcFromDailyLoad(new Map(dailyTssRows.map((r) => [r.date, r.tss])), dates);
+
+  // Rows from an older, wider definition (or before the first run) must not linger.
+  db.exec("DELETE FROM training_load");
 
   const upsert = db.prepare(`
     INSERT INTO training_load (date, daily_tss, ctl, atl, tsb, computed_at)
@@ -62,8 +74,13 @@ export function recomputeTrainingLoad(): PmcPoint[] {
       tsb=excluded.tsb, computed_at=excluded.computed_at
   `);
   const now = new Date().toISOString();
-  for (const p of points) {
-    upsert.run(p.date, p.dailyTss, p.ctl, p.atl, p.tsb, now);
+  db.exec("BEGIN");
+  try {
+    for (const p of points) upsert.run(p.date, p.dailyTss, p.ctl, p.atl, p.tsb, now);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
   }
 
   return points;

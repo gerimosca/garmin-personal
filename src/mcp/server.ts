@@ -2,6 +2,7 @@ import "dotenv/config";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { checkWorkoutRequest } from "../workouts/request.js";
 
 import { getDb } from "../db/db.js";
 import { syncAll } from "../sync/syncAll.js";
@@ -136,15 +137,25 @@ server.registerTool(
   {
     title: "Push a running workout to the watch",
     description:
-      "Creates a simple distance-goal running workout in Garmin Connect and schedules it on a date, so it syncs to the watch. For structured interval workouts, first call inspect_workout on a workout built by hand to learn the step format.",
+      "Creates a running workout in Garmin Connect and schedules it on a date (once: the same name on the same date is not sent twice), so it syncs to the watch. Without steps it is one distance step; with steps it is guided step by step. Targets are pace ranges in minutes per kilometre.",
     inputSchema: {
-      name: z.string(),
-      distanceMeters: z.number().positive(),
+      name: z.string().describe("Name shown on the watch, up to 60 characters"),
+      distanceMeters: z.number().min(0).describe("Distance in meters (500–50000 without steps; with steps only an estimate, 0 allowed)"),
       description: z.string().optional(),
-      date: z.string().describe("YYYY-MM-DD, the date to schedule it on"),
+      date: z.string().describe("YYYY-MM-DD, today to 3 weeks ahead"),
+      steps: z
+        .string()
+        .optional()
+        .describe(
+          'Optional JSON array of steps, e.g. [{"kind":"warmup","end":{"type":"time","s":600}},{"kind":"repeat","times":6,"steps":[{"kind":"run","end":{"type":"distance","m":400},"pace":{"slow":5.0,"fast":4.8}},{"kind":"recovery","end":{"type":"time","s":90}}]},{"kind":"cooldown","end":{"type":"lap"}}]. kind: warmup|run|recovery|cooldown|repeat; end: time (s) | distance (m) | lap; pace in minutes per kilometre, slow ≥ fast.',
+        ),
     },
   },
-  async (args) => textResult(await pushRunningWorkout(args)),
+  async (args) => {
+    const { request, problems } = checkWorkoutRequest(args);
+    if (!request) return textResult({ error: "Invalid workout", problems });
+    return textResult(await pushRunningWorkout(request));
+  },
 );
 
 server.registerTool(

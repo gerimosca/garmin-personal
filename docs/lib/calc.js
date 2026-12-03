@@ -12,6 +12,146 @@ function isIncompleteNight(w) {
   return !!w && (w.incomplete === true || w.sleep_incomplete === 1);
 }
 
+// ---------- Time formatting: the one place minutes and seconds are rounded ----------
+// Rounding the seconds can give 60 ("5:60"): it always carries to the minute.
+
+// 5.5 minutes per kilometre → "5:30"
+function paceText(m) {
+  if (m == null || !Number.isFinite(m)) return "—";
+  let mm = Math.floor(m), ss = Math.round((m - mm) * 60);
+  if (ss === 60) { mm++; ss = 0; }
+  return `${mm}:${String(ss).padStart(2, "0")}`;
+}
+
+// Minutes → "25:30", or "1:52:07" from an hour up.
+function clockText(min) {
+  if (min == null || !Number.isFinite(min)) return "—";
+  const total = Math.round(min * 60);
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+// Seconds → "7h 05m" (sleep and other long durations).
+function hoursMinutesText(sec) {
+  if (sec == null || !Number.isFinite(sec)) return "—";
+  const total = Math.round(sec / 60);
+  return `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, "0")}m`;
+}
+
+// ---------- Training load (fitness / fatigue / form) ----------
+// TrainingPeaks' formulas, the same as src/analytics/trainingLoad.ts (a test
+// checks both give the same numbers): fitness = 42-day and fatigue = 7-day
+// exponentially weighted averages of the daily load; form = yesterday's
+// fitness minus yesterday's fatigue, i.e. how you arrive at the day, so a run
+// today doesn't change today's form. loadByDay: { "YYYY-MM-DD": load }.
+function pmcSeries(loadByDay, first, last) {
+  const out = [];
+  let ctl = 0, atl = 0;
+  const d = new Date(first + "T12:00:00Z"), end = new Date(last + "T12:00:00Z");
+  while (d <= end) {
+    const date = d.toISOString().slice(0, 10), load = loadByDay[date] || 0;
+    const tsb = ctl - atl;
+    ctl += (load - ctl) / 42;
+    atl += (load - atl) / 7;
+    out.push({ date, load, ctl, atl, tsb });
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
+}
+
+// ---------- Today's score (0–100) ----------
+// in: {
+//   todayStr,
+//   today: { sleep_duration_s, sleep_score, hrv, resting_hr, body_battery_high, incomplete } or null,
+//   nights: finished nights before today with a complete reading, oldest first: [{ date, hrv, resting_hr }],
+//   load: { day0, day1, day2, day3 (load 0–3 days ago), week (last 7 days), chronicWeekly (weekly average of the 4 weeks before), typical (a usual run) },
+//   lastRunNote: what to say about the last run,
+// }
+// out: { score, factors: [{ label, pts (negative = penalty), note }], hrvNights }
+var NIGHT_CAP = -40; // sleep, variability, resting heart rate and Body Battery measure the same night
+var HRV_CALIB_NIGHTS = 14; // 7 for the baseline + the last week to compare with it
+function readiness(inp) {
+  const factors = [];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const avg = (l) => l.reduce((s, x) => s + x, 0) / l.length;
+  const t = inp.today || null;
+  const incomplete = isIncompleteNight(t);
+  const INCOMPLETE_NOTE = "lectura incompleta del reloj anoche: no se tiene en cuenta";
+  const nights = inp.nights || [];
+  const L = inp.load;
+
+  // 1) Sleep: 7.5 hours is the target; a poor score costs a little more.
+  if (incomplete) {
+    factors.push({ label: "Sueño", pts: 0, note: INCOMPLETE_NOTE });
+  } else if (t && t.sleep_duration_s != null && t.sleep_score != null) {
+    const h = t.sleep_duration_s / 3600;
+    let pts = -clamp(Math.round((7.5 - h) * 10), 0, 35);
+    if (t.sleep_score < 60) pts -= 5;
+    const total = Math.round(t.sleep_duration_s / 60), hh = Math.floor(total / 60), mm = total % 60;
+    factors.push({ label: "Sueño", pts, note: `${hh} ${hh === 1 ? "hora" : "horas"} ${mm} ${mm === 1 ? "minuto" : "minutos"} · puntaje ${t.sleep_score}` });
+  } else {
+    factors.push({ label: "Sueño", pts: 0, note: "sin dato de anoche" });
+  }
+
+  // 2) Recent training (yesterday full, 2 days ago half, 3 days ago a quarter,
+  // today half). Only what goes beyond one usual run counts: a normal easy run
+  // yesterday is part of training, not fatigue.
+  const recent = L.day1 + 0.5 * L.day2 + 0.25 * L.day3 + 0.5 * L.day0;
+  factors.push({
+    label: "Entrenamiento reciente",
+    pts: -clamp(Math.round((recent / L.typical - 1) * 12), 0, 30),
+    note: recent === 0 ? "sin carreras en los últimos 3 días" : inp.lastRunNote || "",
+  });
+
+  // 3) This week vs the 4 before. Only when the week itself was substantial:
+  // coming back from a break, two short runs would read as "4.8×".
+  if (L.week > L.typical * 3 && L.chronicWeekly > 0 && L.week / L.chronicWeekly > 1.5) {
+    factors.push({ label: "Carga de la semana", pts: L.week / L.chronicWeekly > 2 ? -15 : -8, note: `${(L.week / L.chronicWeekly).toFixed(1)}× tu promedio semanal` });
+  }
+
+  // 4) Variability: the average of the last 7 nights against your baseline
+  // (up to 28 nights before that). One night alone swings 10–15% for no
+  // reason; a week's average moving is what means something.
+  const todayHrv = incomplete || !t ? null : t.hrv ?? null;
+  const hrvNights = nights.filter((n) => n.hrv != null);
+  const cut = (() => { const d = new Date(inp.todayStr + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 6); return d.toISOString().slice(0, 10); })();
+  const recentHrv = [...hrvNights.filter((n) => n.date >= cut).map((n) => n.hrv), ...(todayHrv != null ? [todayHrv] : [])];
+  const baseHrv = hrvNights.filter((n) => n.date < cut).slice(-28).map((n) => n.hrv);
+  const totalHrv = hrvNights.length + (todayHrv != null ? 1 : 0);
+  if (incomplete) {
+    factors.push({ label: "Variabilidad cardíaca", pts: 0, note: INCOMPLETE_NOTE });
+  } else if (baseHrv.length >= 7 && recentHrv.length >= 3) {
+    const r = avg(recentHrv), b = avg(baseHrv);
+    factors.push({ label: "Variabilidad cardíaca", pts: -clamp(Math.round((1 - r / b) * 150), 0, 25),
+      note: `promedio de tus últimas ${recentHrv.length} noches ${Math.round(r)} milisegundos, tu base es ${Math.round(b)}` });
+  } else {
+    factors.push({ label: "Variabilidad cardíaca", pts: 0, note: `aprendiendo tu base: ${Math.min(totalHrv, HRV_CALIB_NIGHTS)} de ${HRV_CALIB_NIGHTS} noches` });
+  }
+
+  // 5) Resting heart rate vs the last 28 nights (needs 7).
+  const rhrBase = nights.slice(-28).filter((n) => n.resting_hr != null).map((n) => n.resting_hr);
+  if (t && t.resting_hr != null && rhrBase.length >= 7) {
+    const diff = t.resting_hr - avg(rhrBase);
+    if (diff >= 3) factors.push({ label: "Frecuencia cardíaca en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${t.resting_hr} pulsaciones por minuto, ${diff.toFixed(0)} más que tu base` });
+  }
+
+  // 6) Body Battery peak (Garmin's own overnight recovery estimate).
+  if (t && t.body_battery_high != null && t.body_battery_high < 60) {
+    factors.push({ label: "Body Battery", pts: t.body_battery_high < 35 ? -15 : -8, note: `máximo de hoy ${t.body_battery_high}` });
+  }
+
+  // 7) Those four come from the same night: one bad night alone can't take
+  // more than 40 points (before, it could take 90 and read as "Fatigado").
+  const NIGHT = ["Sueño", "Variabilidad cardíaca", "Frecuencia cardíaca en reposo", "Body Battery"];
+  const night = factors.filter((f) => NIGHT.includes(f.label)).reduce((s, f) => s + f.pts, 0);
+  if (night < NIGHT_CAP) {
+    factors.push({ label: "Tope de una sola noche", pts: NIGHT_CAP - night, note: "sueño, variabilidad, pulso en reposo y Body Battery miden la misma noche: juntos restan como máximo 40" });
+  }
+
+  const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
+  return { score, factors, hrvNights: totalHrv };
+}
+
 // Weather (Garmin's own record at the start of the run; see syncWeather.ts).
 // Heat cost: the classic temperature + dew point rule (both °F) — under ~100
 // it's free, above that pace slows progressively. Returns % slower (0 = none).
@@ -40,7 +180,7 @@ function weatherText(w, long = false) {
 // Returns { tone: good|improve|watch, short, text }.
 function planCheck(ses, a, detail) {
   const sec = (d) => `${Math.round(Math.abs(d) * 60)} s/km`;
-  const pc = (p) => { let mm = Math.floor(p), ss = Math.round((p - mm) * 60); if (ss === 60) { mm++; ss = 0; } return `${mm}:${String(ss).padStart(2, "0")}`; };
+  const pc = paceText;
   const notes = [];
   let tone = "good";
   const worse = (t) => { if (t === "watch" || tone === "good") tone = t; };
@@ -53,12 +193,17 @@ function planCheck(ses, a, detail) {
   const splits = (detail?.splits || []).filter((x) => x.paceMinPerKm > 2.5 && x.paceMinPerKm < 15 && x.distanceM >= 400);
   const runSteps = (ses.steps || []).flatMap((x) => (x.kind === "repeat" ? x.steps : [x])).filter((x) => x.kind === "run" && x.pace);
   const easy = ses.key !== "qual" || ses.kind === "Suave";
+  // Plain runs at your usual pace are judged against their range; only easy ones must stay easy.
+  const soft = ses.kind === "Suave" || ses.key === "long" || ses.key === "extra";
+  const top = soft ? "el tope de suave" : "el rango";
   if (easy && runSteps.length) {
-    const r = runSteps[0].pace, p = a.paceMinPerKm;
-    if (p < r.fast - 0.17) { notes.push(`ritmo ${pc(p)}: ${sec(r.fast - p)} más rápido que el tope de suave (${pc(r.fast)}). Los días suaves tienen que ser suaves`); worse("watch"); }
-    else if (p < r.fast) notes.push(`ritmo ${pc(p)}, apenas por encima del tope de suave (${pc(r.fast)}): bien`);
-    else if (p > r.slow) notes.push(`ritmo ${pc(p)}, más lento que el rango: está bien si te costó`);
-    else notes.push(`ritmo ${pc(p)} dentro de lo pedido (${pc(r.slow)}–${pc(r.fast)}) ✓`);
+    // On hilly routes the grade-adjusted pace (what it would be on the flat) is the fair one.
+    const gap = a.gapPaceMinPerKm > 2.5 && a.gapPaceMinPerKm < 15 ? a.gapPaceMinPerKm : null;
+    const r = runSteps[0].pace, p = gap || a.paceMinPerKm, what = gap ? "ritmo ajustado por desnivel" : "ritmo";
+    if (p < r.fast - 0.17) { notes.push(`${what} ${pc(p)}: ${sec(r.fast - p)} más rápido que ${top} (${pc(r.fast)})${soft ? ". Los días suaves tienen que ser suaves" : ""}`); worse(soft ? "watch" : "improve"); }
+    else if (p < r.fast) notes.push(`${what} ${pc(p)}, apenas por encima de ${top} (${pc(r.fast)}): bien`);
+    else if (p > r.slow) notes.push(`${what} ${pc(p)}, más lento que el rango: está bien si te costó`);
+    else notes.push(`${what} ${pc(p)} dentro de lo pedido (${pc(r.slow)}–${pc(r.fast)}) ✓`);
     if (splits.length >= 2 && splits[0].paceMinPerKm < r.fast - 0.17 && p >= r.fast - 0.17)
       { notes.push(`arrancaste ${sec(r.fast - splits[0].paceMinPerKm)} más rápido de lo pedido en el primer tramo`); worse("improve"); }
   } else if (ses.kind === "Progresivo") {
@@ -83,7 +228,7 @@ function planCheckHtml(c, actId) {
 // Human summary of a step list, e.g. "10' calentamiento · 6 × (1' a 5:15–4:55 + 2' trote) · final con LAP".
 function stepsText(steps) {
   if (!steps || !steps.length) return "";
-  const p = (m) => { const mm = Math.floor(m), ss = Math.round((m - mm) * 60); return ss === 60 ? `${mm + 1}:00` : `${mm}:${String(ss).padStart(2, "0")}`; };
+  const p = paceText;
   const dur = (e) => e.type === "time" ? (e.s % 60 ? `${e.s}"` : `${e.s / 60}'`) : e.type === "distance" ? (e.m < 1000 ? `${e.m} m` : `${String(Math.round(e.m / 100) / 10).replace(".", ",")} km`) : "hasta LAP";
   const one = (x) => {
     const base = x.kind === "warmup" ? `${dur(x.end)} calentamiento` : x.kind === "cooldown" ? (x.end.type === "lap" ? "vuelta a la calma (LAP)" : `${dur(x.end)} vuelta a la calma`)
@@ -114,13 +259,6 @@ function parsePace(s) {
   else if (/^\d{1,2}(?:,\d+)?$/.test(t)) v = Number(t.replace(",", "."));
   else return null;
   return v >= 2.5 && v <= 15 ? v : null;
-}
-
-// 5.5 → "5:30"
-function paceText(m) {
-  let mm = Math.floor(m), ss = Math.round((m - mm) * 60);
-  if (ss === 60) { mm++; ss = 0; }
-  return `${mm}:${String(ss).padStart(2, "0")}`;
 }
 
 // The watch alerts when you're more than 6 seconds per kilometre off the chosen pace.

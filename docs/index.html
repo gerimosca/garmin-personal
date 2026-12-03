@@ -1300,7 +1300,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03a"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03c"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -1370,13 +1370,11 @@ function render(DATA, GOALS) {
   function fmtDateShort(iso) { return fmtEsShort.format(new Date(iso.replace(" ", "T"))); }
   function fmtPace(p) {
     if (p == null) return "—";
-    const m = Math.floor(p), s = Math.round((p - m) * 60);
-    return m + ":" + String(s).padStart(2, "0") + "/km";
+    return paceText(p) + "/km";
   }
   function fmtDuration(min) {
     if (min == null) return "—";
-    const m = Math.floor(min), s = Math.round((min - m) * 60);
-    return m + ":" + String(s).padStart(2, "0");
+    return clockText(min);
   }
   function relDays(n) {
     if (n == null) return "—";
@@ -1433,6 +1431,14 @@ function render(DATA, GOALS) {
   // cycling/cardio sessions mixed into the activity list — every feature on
   // this page uses the running-only subset.
   const activities = DATA.activities.filter((a) => a.type === "running");
+  // Every finished night (sleep, variability, resting heart rate), oldest
+  // first, from docs/data/wellness.json: the one wellness history. Snapshots
+  // made before carried their own copy, used only if the archive didn't load.
+  const wellHist = WELLNESS_DAYS
+    ? Object.entries(WELLNESS_DAYS)
+        .map(([date, d]) => ({ date, sleep_duration_s: d.sleep_duration_s ?? null, sleep_score: d.sleep_score ?? null, hrv: d.hrv ?? null, resting_hr: d.resting_hr ?? null, ...(d.incomplete ? { incomplete: true } : {}) }))
+        .sort((a, b) => a.date.localeCompare(b.date))
+    : DATA.wellness.history || [];
 
   // ---------- Header & stats ----------
   // toLocaleString renders in the viewer's own device timezone, not the
@@ -1661,12 +1667,7 @@ function render(DATA, GOALS) {
     const extrapScore = Math.max(0, 55 - (ratio - 1) * 15);
     return Math.round(Math.min(95, Math.max(8, dataScore + extrapScore)));
   }
-  function fmtRaceTime(min) {
-    const h = Math.floor(min / 60);
-    const m = Math.floor(min % 60);
-    const s = Math.round((min % 1) * 60);
-    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
-  }
+  const fmtRaceTime = clockText;
 
   if (anchor || GARMIN_PRED) {
     const DISTANCES = [
@@ -2315,35 +2316,26 @@ function render(DATA, GOALS) {
   // (the old 920XT ones) get an estimate from duration × your own median
   // load-per-minute, instead of silently counting as zero.
   const loadPerMin = med(activities.filter((a) => a.tss != null && a.durationMin > 0).map((a) => a.tss / a.durationMin)) ?? 2;
-  const runLoad = (a) => a.tss != null ? a.tss : (a.durationMin || 0) * loadPerMin;
+  // Without heart rate: minutes × your median load-per-minute × (reference
+  // pace / pace)², so a fast 30' weighs more than an easy 30' (same formula as
+  // the sync, see estimateLoadFromPace in src/sync/syncActivities.ts).
+  const refPaceLoad = med(activities.filter((a) => a.tss != null).map((a) => a.paceMinPerKm)) || med(activities.map((a) => a.paceMinPerKm)) || 6;
+  const estLoad = (a) => a.tss != null ? a.tss
+    : (a.durationMin || 0) * loadPerMin * clamp(Math.pow(refPaceLoad / (a.paceMinPerKm || refPaceLoad), 2), 0.6, 1.6);
+  const runLoad = estLoad;
   const typicalLoad = med(activities.slice(0, 20).map(runLoad)) || 60;
   const loadOnDay = (n) => activities.filter((a) => daysAgo(a.date) === n).reduce((s, a) => s + runLoad(a), 0);
   const loadInWindow = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; }).reduce((s, a) => s + runLoad(a), 0);
 
   // ---------- Carga de entrenamiento (recomputed here, so runs without HR count) ----------
-  // Per run: Garmin's load (TSS from HR) when the run has it; otherwise
-  // minutes × your median load-per-minute × (reference pace / pace)², so a
-  // fast 30' weighs more than an easy 30'. Fitness (CTL) = 42-day weighted
-  // average of daily load, Fatiga (ATL) = 7-day, Forma (TSB) = CTL − ATL.
-  const refPaceLoad = med(activities.filter((a) => a.tss != null).map((a) => a.paceMinPerKm)) || med(activities.map((a) => a.paceMinPerKm)) || 6;
-  const estLoad = (a) => a.tss != null ? a.tss
-    : (a.durationMin || 0) * loadPerMin * clamp(Math.pow(refPaceLoad / (a.paceMinPerKm || refPaceLoad), 2), 0.6, 1.6);
+  // Per run: estLoad above. The series itself is pmcSeries() in lib/calc.js,
+  // the same formulas as the sync's (src/analytics/trainingLoad.ts).
   const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const pmcHist = (() => {
     if (!activities.length) return [];
-    const byDay = new Map();
-    for (const a of activities) { const k = a.date.slice(0, 10); byDay.set(k, (byDay.get(k) || 0) + estLoad(a)); }
-    const first = activities.map((a) => a.date.slice(0, 10)).sort()[0];
-    const out = [];
-    let ctl = 0, atl = 0;
-    const d = new Date(first + "T12:00:00"), end = new Date(todayStr + "T12:00:00");
-    while (d <= end) {
-      const k = isoDay(d), load = byDay.get(k) || 0;
-      ctl += (load - ctl) / 42; atl += (load - atl) / 7;
-      out.push({ date: k, load, ctl, atl, tsb: ctl - atl });
-      d.setDate(d.getDate() + 1);
-    }
-    return out;
+    const byDay = {};
+    for (const a of activities) { const k = a.date.slice(0, 10); byDay[k] = (byDay[k] || 0) + estLoad(a); }
+    return pmcSeries(byDay, activities.map((a) => a.date.slice(0, 10)).sort()[0], todayStr);
   })();
   const pmc = pmcHist.length ? pmcHist[pmcHist.length - 1] : null;
   const formState = (tsb, ctl) => {
@@ -2429,99 +2421,38 @@ function render(DATA, GOALS) {
           est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración y ritmo.` : "",
           `Estado físico: tu carga promedio de las últimas 6 semanas. Sube con la constancia.`,
           `Fatiga: tu carga promedio de la última semana.`,
-          `Forma: estado físico menos fatiga. Es negativa cuando venís cargado y positiva cuando estás descansado.`,
+          `Forma: estado físico menos fatiga hasta ayer, o sea cómo llegás al día. Es negativa cuando venís cargado y positiva cuando estás descansado.`,
           `Aumento de carga: esta semana comparada con tu promedio de las 4 anteriores. Entre 0,8 y 1,3 veces es la zona segura para progresar.`,
         ]
       : ["Sin carreras en los últimos 120 días."]);
   })();
 
-  const factors = []; // { label, pts (negative = penalty), note }
+  // Today's score: see readiness() in lib/calc.js (tested there).
   const wT = DATA.wellness.today;
-  // Nights where the watch stopped measuring (see isIncompleteNight) are left
-  // out of the baselines; tonight's, if incomplete, out of the score.
-  const hist = (DATA.wellness.history || []).filter((h) => h.date < todayStr && !h.incomplete);
   const todayIncomplete = isIncompleteNight(wT);
-  const INCOMPLETE_NOTE = "lectura incompleta del reloj anoche: no se tiene en cuenta";
-
-  // 1) Sleep
-  // A sleep row without a sleep score is Garmin guessing on a night the
-  // watch wasn't worn (seen as a flat ~11h) — not real data.
-  if (todayIncomplete) {
-    factors.push({ label: "Sueño", pts: 0, note: INCOMPLETE_NOTE });
-  } else if (wT && wT.sleep_duration_s != null && wT.sleep_score != null) {
-    const h = wT.sleep_duration_s / 3600;
-    let pts = -clamp(Math.round((7.5 - h) * 10), 0, 35);
-    if (wT.sleep_score != null && wT.sleep_score < 60) pts -= 5;
-    const hh = Math.floor(h), mm = Math.round((h % 1) * 60);
-    factors.push({ label: "Sueño", pts, note: `${hh} ${hh === 1 ? "hora" : "horas"} ${mm} ${mm === 1 ? "minuto" : "minutos"}${wT.sleep_score != null ? ` · puntaje ${wT.sleep_score}` : ""}` });
-  } else {
-    factors.push({ label: "Sueño", pts: 0, note: "sin dato de anoche" });
-  }
-
-  // 2) Recent load (yesterday counts full, 2 days ago half, 3 days ago a quarter)
-  const recent = loadOnDay(1) + 0.5 * loadOnDay(2) + 0.25 * loadOnDay(3) + 0.5 * loadOnDay(0);
-  const recentPts = -clamp(Math.round((recent / typicalLoad) * 12), 0, 30);
   const lastRun = activities[0];
-  factors.push({
-    label: "Entrenamiento reciente",
-    pts: recentPts,
-    note: recent === 0 ? "sin carreras en los últimos 3 días" : `${lastRun ? `última: ${lastRun.distanceKm.toFixed(1)} km hace ${daysAgo(lastRun.date)} día${daysAgo(lastRun.date) === 1 ? "" : "s"}` : ""}`,
+  const { score, factors, hrvNights } = readiness({
+    todayStr,
+    today: wT ? { sleep_duration_s: wT.sleep_duration_s, sleep_score: wT.sleep_score, hrv: wT.hrv_last_night_avg, resting_hr: wT.resting_hr, body_battery_high: wT.body_battery_high, incomplete: todayIncomplete } : null,
+    // Nights where the watch stopped measuring are left out of the baselines.
+    nights: wellHist.filter((h) => h.date < todayStr && !h.incomplete),
+    load: { day0: loadOnDay(0), day1: loadOnDay(1), day2: loadOnDay(2), day3: loadOnDay(3), week: loadInWindow(0, 6), chronicWeekly: loadInWindow(7, 34) / 4, typical: typicalLoad },
+    lastRunNote: lastRun ? `última: ${lastRun.distanceKm.toFixed(1)} km hace ${daysAgo(lastRun.date)} día${daysAgo(lastRun.date) === 1 ? "" : "s"}` : "",
   });
 
-  // 3) Acute vs chronic (last 7 days vs weekly average of the 4 weeks before)
-  const acute = loadInWindow(0, 6);
-  const chronicWeekly = loadInWindow(7, 34) / 4;
-  // Only when the week itself was substantial (> 3 typical runs): coming back
-  // from a break, chronic is near zero, so two short easy runs read as "4.8×"
-  // — a real injury-risk signal (shown in Carga y forma), but not fatigue today.
-  if (acute > typicalLoad * 3 && chronicWeekly > 0 && acute / chronicWeekly > 1.5) {
-    factors.push({ label: "Carga de la semana", pts: acute / chronicWeekly > 2 ? -15 : -8, note: `${(acute / chronicWeekly).toFixed(1)}× tu promedio semanal` });
-  }
-
-  // 4) HRV + resting HR vs personal baseline (last 28 tracked nights, needs ≥7)
-  const baseNights = hist.slice(-28);
-  const hrvBase = baseNights.filter((h) => h.hrv != null);
-  const rhrBase = baseNights.filter((h) => h.resting_hr != null);
-  const MIN_NIGHTS = 7;
-  const hrvToday = todayIncomplete ? null : wT?.hrv_last_night_avg ?? null;
-  if (todayIncomplete) {
-    factors.push({ label: "Variabilidad cardíaca", pts: 0, note: INCOMPLETE_NOTE });
-  } else if (hrvToday != null && hrvBase.length >= MIN_NIGHTS) {
-    const base = hrvBase.reduce((s, h) => s + h.hrv, 0) / hrvBase.length;
-    const ratio = hrvToday / base;
-    factors.push({ label: "Variabilidad cardíaca", pts: -clamp(Math.round((1 - ratio) * 100), 0, 25), note: `${hrvToday} milisegundos, tu base es ${base.toFixed(0)}` });
-  } else {
-    const n = Math.min(hrvBase.length + (hrvToday != null ? 1 : 0), MIN_NIGHTS);
-    factors.push({ label: "Variabilidad cardíaca", pts: 0, note: `aprendiendo tu base: ${n} de ${MIN_NIGHTS} noches` });
-  }
-  if (wT && wT.resting_hr != null && rhrBase.length >= MIN_NIGHTS) {
-    const base = rhrBase.reduce((s, h) => s + h.resting_hr, 0) / rhrBase.length;
-    const diff = wT.resting_hr - base;
-    if (diff >= 3) factors.push({ label: "Frecuencia cardíaca en reposo", pts: -clamp(Math.round(diff * 2), 0, 15), note: `${wT.resting_hr} pulsaciones por minuto, ${diff.toFixed(0)} más que tu base` });
-  }
-
-  // 5) Body Battery peak (Garmin's own overnight recovery estimate)
-  if (wT && wT.body_battery_high != null && wT.body_battery_high < 60) {
-    factors.push({ label: "Body Battery", pts: wT.body_battery_high < 35 ? -15 : -8, note: `máximo de hoy ${wT.body_battery_high}` });
-  }
-
-  const calibNights = Math.min(MIN_NIGHTS, hrvBase.length + (hrvToday != null ? 1 : 0));
   // New watch: say plainly that the numbers settle after ~2 weeks of nights.
   // Only nights with a complete reading count toward it.
   {
-    const CALIB_NIGHTS = 14;
-    const nights = hist.filter((h) => h.hrv != null && h.date !== wT?.date).length + (hrvToday != null ? 1 : 0);
-    const skipped = (DATA.wellness.history || []).filter((h) => h.incomplete && h.date !== wT?.date).length + (todayIncomplete ? 1 : 0);
+    const skipped = wellHist.filter((h) => h.incomplete && h.date !== wT?.date).length + (todayIncomplete ? 1 : 0);
     const el = document.getElementById("calibNote");
-    if (el && nights < CALIB_NIGHTS) {
-      const left = CALIB_NIGHTS - nights;
+    if (el && hrvNights < HRV_CALIB_NIGHTS) {
+      const left = HRV_CALIB_NIGHTS - hrvNights;
       el.hidden = false;
-      el.textContent = `La app se está calibrando con tu reloj nuevo: llevás ${nights} ${nights === 1 ? "noche válida" : "noches válidas"} de ${CALIB_NIGHTS}. ` +
+      el.textContent = `La app se está calibrando con tu reloj nuevo: llevás ${hrvNights} ${hrvNights === 1 ? "noche válida" : "noches válidas"} de ${HRV_CALIB_NIGHTS}. ` +
         `Hasta entonces, tomá el puntaje y las recomendaciones como orientativos: se vuelven confiables en ${left === 1 ? "1 noche más" : `unas ${left} noches más`}.` +
         (skipped ? ` ${skipped === 1 ? "Una noche no cuenta porque" : `${skipped} noches no cuentan porque`} el reloj dejó de medir durante un rato largo y la lectura quedó incompleta.` : "");
     }
   }
-  const score = clamp(100 + factors.reduce((s, f) => s + f.pts, 0), 0, 100);
   const readinessPill = score >= 75 ? "good" : score >= 50 ? "warning" : "critical";
   const readinessLabel = score >= 75 ? "Recuperado" : score >= 50 ? "Recuperación parcial" : "Fatigado";
   document.getElementById("todayReadinessValue").innerHTML =
@@ -2537,7 +2468,7 @@ function render(DATA, GOALS) {
       : "Nada te resta puntos hoy.";
   }
   document.getElementById("todayReadinessSub").innerHTML = factors
-    .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts === 0 ? "0" : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
+    .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts > 0 ? "+" + f.pts : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
     .join("");
 
   function mondayOfWeek(d) {
@@ -2563,7 +2494,7 @@ function render(DATA, GOALS) {
   const shortSleep = wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
   const isWeekend = [0, 6].includes(new Date().getDay());
   const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
-  // ---------- Plan de la semana: base, 3 salidas (suave · calidad · larga) ----------
+  // ---------- Plan de la semana: 3 carreras (una más larga) + 1 opcional, sin días fijos ----------
   // Volume: +10% over your recent weekly km (the larger of the last-4-weeks
   // and last-2-weeks averages, so a comeback counts), at most +3 km/week, and
   // every 4th week 20% lighter to absorb the load. The long run grows at most
@@ -2583,13 +2514,16 @@ function render(DATA, GOALS) {
   const half = (x) => Math.round(x * 2) / 2;
   const fmtKm = (x) => String(half(x)).replace(".", ",");
   let planKm = lighter ? Math.max(9, baseKm * 0.8) : Math.max(9, Math.min(baseKm * 1.1, baseKm + 3));
+  // You run about 5 km every time (your choice): no session of the plan is
+  // shorter, and the long one is a bit longer, except on light weeks.
+  const RUN_KM = 5;
   const longest4 = Math.max(0, ...prev4.map((a) => a.distanceKm || 0));
   const wantLong = planKm * 0.4;
-  const longKm = half(Math.max(4, lighter ? Math.min(wantLong, longest4 || wantLong)
+  const longKm = half(Math.max(lighter ? RUN_KM : RUN_KM + 0.5, lighter ? Math.min(wantLong, longest4 || wantLong)
     : longest4 > 0 ? Math.min(Math.max(wantLong, longest4 + 0.5), longest4 + 1.5) : wantLong));
   const restKm = planKm - longKm;
-  const qualKm = half(Math.max(3, restKm * 0.5));
-  const easyKm = half(Math.max(4, restKm - qualKm)); // at least 4 km: shorter barely counts as a run (user choice)
+  const qualKm = half(Math.max(RUN_KM, restKm * 0.5));
+  const easyKm = half(Math.max(RUN_KM, restKm - qualKm));
   const habit = easyPace || 6;
   const pc = (p) => fmtPace(p).replace("/km", "");
   // Step-by-step structure sent to the watch (see src/workouts/structured.ts).
@@ -2599,40 +2533,24 @@ function render(DATA, GOALS) {
   const easySteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, pace: EASY_PACE, note }];
   const cool = { kind: "cooldown", end: { type: "lap" }, note: "Trote suave. Apretá LAP para terminar." };
   const warm = { kind: "warmup", end: { type: "time", s: 600 }, note: "Trote suave para entrar en calor" };
-  const QSTEPS = {
-    Fartlek: () => [warm, { kind: "repeat", times: 6, steps: [
-      { kind: "run", end: { type: "time", s: 60 }, pace: pr(habit - 0.35, habit - 0.75), note: "Rápido pero controlado" },
-      { kind: "recovery", end: { type: "time", s: 120 }, note: "Trote suave" } ] }, cool],
-    Progresivo: (km) => [
-      { kind: "run", end: { type: "distance", m: Math.round(km * 667) }, pace: EASY_PACE, note: "Arrancá suave" },
-      { kind: "run", end: { type: "distance", m: Math.round(km * 333) }, pace: pr(habit - 0.1, habit - 0.45), note: "Ritmo firme, sin llegar al máximo" }],
-    Cuestas: () => [warm, { kind: "repeat", times: 6, steps: [
-      { kind: "run", end: { type: "time", s: 45 }, note: "Subida a buen ritmo, pasos cortos" },
-      { kind: "recovery", end: { type: "time", s: 90 }, note: "Bajá al trote" } ] }, cool],
-    Rectas: (km) => [
-      { kind: "run", end: { type: "distance", m: Math.max(1000, Math.round(km * 1000 - 800)) }, pace: EASY_PACE, note: "Suave" },
-      { kind: "repeat", times: 6, steps: [
-        { kind: "run", end: { type: "time", s: 20 }, note: "Rápido y relajado" },
-        { kind: "recovery", end: { type: "time", s: 60 }, note: "Caminá" } ] }, cool],
-  };
-  const QUALITY = [
-    { kind: "Fartlek", short: "Fartlek 6x1'", how: `10' suaves + 6 × 1' rápido (≈${pc(habit - 0.5)}/km) con 2' de trote entre cada uno + el resto suave.` },
-    { kind: "Progresivo", short: "Progresivo", how: `Arrancá suave y en el último tercio subí a ritmo firme (≈${pc(habit - 0.25)}/km), sin llegar al máximo.` },
-    { kind: "Cuestas", short: "Cuestas 6x45\"", how: `10' suaves + 6 × 45" en subida a buen ritmo, bajando al trote + el resto suave. Fuerza y técnica.` },
-    { kind: "Rectas", short: "Suave + rectas", how: `Todo suave y al final 6 × 20" rápidos y relajados, con 1' caminando entre cada uno.` },
-  ];
-  const q = QUALITY[lighter ? 3 : (((weekNo % 4) + 4) % 4) % 3]; // rotates fartlek → progresivo → cuestas; rectas on light weeks
-  const weekendCount = (d) => activities.filter((a) => dayIdxOf(a.date) === d).length;
-  const longDay = weekendCount(5) > weekendCount(6) ? 5 : 6;
+  // Your runs have real climbs (50–70 m in 5 km): the pace range is wide on
+  // the slow side, so the watch doesn't nag you on every uphill.
+  const RUN_PACE = pr(habit + 1, habit - 0.25);
+  const runHow = `A tu ritmo de siempre (≈${pc(habit)}/km), cómodo. En las subidas está bien ir más lento: guiate por el esfuerzo, no por el ritmo.`;
+  const runSteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, pace: RUN_PACE, note }];
   const easyHow = `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
   BUILDER_BASE = { habit, easy: EASY_PACE }; // "Armar otro entrenamiento" starts from your own paces
+  // No fixed days: run whenever suits you; each run fills the next session.
   const plan = [
-    { key: "easy", day: 1, kind: "Suave", tone: "teal", km: easyKm, name: `Suave ${fmtKm(easyKm)} km`, how: easyHow, steps: easySteps(easyKm, "Suave: tenés que poder hablar") },
-    { key: "qual", day: 3, kind: q.kind, tone: "coral", km: qualKm, name: `${q.short} · ${fmtKm(qualKm)} km`, how: q.how, steps: QSTEPS[q.kind](qualKm) },
-    { key: "long", day: longDay, kind: "Larga", tone: "violet", km: longKm, name: `Larga ${fmtKm(longKm)} km`,
-      how: `La más larga de la semana, siempre suave (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga suave. Si cuesta, caminá 1' cada 10'") },
+    { key: "run1", order: 0, kind: "Carrera", tone: "teal", km: easyKm, name: `Carrera ${fmtKm(easyKm)} km`, how: runHow, steps: runSteps(easyKm, "A tu ritmo, cómodo") },
+    { key: "run2", order: 1, kind: "Carrera", tone: "teal", km: qualKm, name: `Carrera ${fmtKm(qualKm)} km`, how: runHow, steps: runSteps(qualKm, "A tu ritmo, cómodo") },
+    { key: "long", order: 2, kind: "Carrera larga", tone: "violet", km: longKm, name: `Carrera larga ${fmtKm(longKm)} km`,
+      how: `La más larga de la semana, tranquila (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga tranquila. Si cuesta, caminá 1' cada 10'") },
+    { key: "extra", order: 3, optional: true, kind: "Opcional", tone: "blue", km: RUN_KM, name: `Opcional ${fmtKm(RUN_KM)} km`,
+      how: `Una cuarta carrera si tenés ganas y te sentís bien, tranquila. ${easyHow} Si no salís, la semana igual queda cumplida.`, steps: easySteps(RUN_KM, "Opcional: tranquila") },
   ];
-  const planTotal = plan.reduce((s, x) => s + x.km, 0);
+  const fixed = plan.filter((s) => !s.optional), extra = plan.find((s) => s.optional);
+  const planTotal = fixed.reduce((s, x) => s + x.km, 0); // the goal: the 3 fixed sessions; the optional one adds on top
   {
     // Automatic goals (see MONTHLY_AUTO): this week's plan × the weeks in the
     // month, rounded to 5 km; and the year-end total if you keep the plan.
@@ -2654,27 +2572,34 @@ function render(DATA, GOALS) {
   // (a Monday 5 km fills Tuesday's easy run, not Saturday's long one);
   // otherwise the earliest session still pending.
   {
-    const pend = new Set(plan);
+    const pend = new Set(fixed);
     for (const a of [...thisWeekActs].sort((x, y) => x.date.localeCompare(y.date))) {
-      if (!pend.size) break;
-      const d = dayIdxOf(a.date), lg = plan[2];
-      let pick = [...pend].find((s) => s.day === d);
-      if (!pick && pend.has(lg) && d >= lg.day - 1 && a.distanceKm >= lg.km * 0.85) pick = lg;
-      if (!pick) pick = [...pend].filter((s) => s !== lg || pend.size === 1).sort((x, y) => x.day - y.day)[0] || [...pend][0];
+      if (!pend.size) {
+        if (!extra.done) { extra.done = a; PLAN_MATCH.set(a.id, extra); }
+        continue;
+      }
+      const lg = plan[2];
+      const pick = pend.has(lg) && a.distanceKm >= lg.km - 0.25 ? lg : [...pend].filter((s) => s !== lg).sort((x, y) => x.order - y.order)[0] || lg;
       pick.done = a;
       PLAN_MATCH.set(a.id, pick);
       pend.delete(pick);
     }
   }
   const tIdx = (now.getDay() + 6) % 7;
-  const pendingS = plan.filter((s) => !s.done).sort((a, b) => a.day - b.day);
+  const pendingS = fixed.filter((s) => !s.done).sort((a, b) => a.order - b.order);
   const dateOfDay = (d) => { const x = new Date(weekStart); x.setDate(x.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  // A day between runs is ideal; after running yesterday, today is rest unless
+  // the runs left don't fit in the days left that way.
+  const ranYesterday = loadOnDay(1) > 0;
+  const restFits = pendingS.length <= Math.ceil((6 - tIdx) / 2);
   let todaySession = null;
-  if (!ranToday) {
-    todaySession = pendingS.find((s) => s.day === tIdx) || null;
-    const overdue = pendingS.find((s) => s.day < tIdx);
-    if (!todaySession && overdue && (pendingS.length >= 7 - tIdx || loadOnDay(1) === 0)) todaySession = overdue;
+  if (!ranToday && pendingS.length && (!ranYesterday || !restFits)) {
+    const lg = plan[2];
+    const plain = pendingS.find((s) => s !== lg);
+    // The long one on the weekend if you can, or when it's the only one left.
+    todaySession = !plain || (pendingS.includes(lg) && isWeekend) ? lg : plain;
   }
+  const nextRunDate = ranToday || (!todaySession && ranYesterday) ? (tIdx < 6 ? dateOfDay(tIdx + 1) : todayStr) : todayStr;
 
   let suggestion;
   let sendable = null; // { name, km, how, date }
@@ -2684,33 +2609,29 @@ function render(DATA, GOALS) {
     suggestion = "Ya corriste hoy — el resto del día, descanso y buena hidratación.";
   } else if (score < 50) {
     suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave." +
-      (todaySession ? ` La sesión de hoy (${todaySession.kind.toLowerCase()} ${fmtKm(todaySession.km)} km) pasa a ${tIdx < 6 ? "mañana" : "la semana que viene"}.` : "");
+      (todaySession ? ` La carrera de hoy (${fmtKm(todaySession.km)} km) queda para ${tIdx < 6 ? "mañana" : "la semana que viene"}.` : "");
   } else if (!todaySession) {
-    const next = pendingS.find((s) => s.day > tIdx);
-    suggestion = !pendingS.length ? "Semana cumplida: hiciste las 3 salidas del plan. Hoy, descanso o caminata."
-      : next ? `Hoy toca descanso según el plan. La próxima: el ${DOW_LONG[next.day]}, ${next.kind.toLowerCase()} de ${fmtKm(next.km)} km.`
-      : "Hoy descanso; mañana retomás la sesión pendiente del plan.";
-    // Several days without running: offer moving the next session up to today.
-    if (next && daysSince >= 3 && next.day - tIdx >= 1) {
-      suggestion += ` Si hoy tenés ganas, podés adelantarla${next.key === "qual" ? " (en versión suave)" : ""}.`;
-      sendable = next.key === "qual" ? { name: `Suave ${fmtKm(next.km)} km`, km: next.km, how: easyHow, steps: easySteps(next.km, "Suave: tenés que poder hablar"), date: todayStr } : { name: next.name, km: next.km, how: next.how, steps: next.steps, date: todayStr };
-    }
+    suggestion = !pendingS.length
+        ? (extra.done ? "Semana cumplida, con la opcional incluida. Hoy, descanso o caminata."
+          : `Semana cumplida: hiciste las 3 salidas del plan. Si hoy tenés ganas, la cuarta es opcional: ${fmtKm(extra.km)} km suaves.`)
+      : `Hoy descanso: ayer corriste, y lo ideal es dejar un día entre carreras. ${pendingS.length === 1 ? "Te queda 1" : `Te quedan ${pendingS.length}`} de 3 esta semana; la próxima, mañana: ${pendingS[0].kind.toLowerCase()} de ${fmtKm(pendingS[0].km)} km.`;
+    if (!pendingS.length && !extra.done) sendable = { name: extra.name, km: extra.km, how: extra.how, steps: extra.steps, date: todayStr };
   } else {
     const s = todaySession;
     const tired = score < 75 || hardYesterday || shortSleep;
-    if (s.key === "qual" && (tired || daysSince >= 5)) {
-      const why = daysSince >= 5 ? `Hace ${daysSince} días que no corrés` : shortSleep ? "Dormiste poco" : hardYesterday ? "Ayer fue exigente" : "Tu recuperación no está al 100%";
-      suggestion = `${why}: hoy hacé la sesión suave (${fmtKm(s.km)} km). ${easyHow} La calidad la dejamos para la próxima.`;
-      sendable = { name: `Suave ${fmtKm(s.km)} km`, km: s.km, how: easyHow, steps: easySteps(s.km, "Suave: tenés que poder hablar") };
+    if (s.key !== "long" && tired) {
+      const why = shortSleep ? "Dormiste poco" : hardYesterday ? "Ayer fue exigente" : "Tu recuperación no está al 100%";
+      suggestion = `${why}: hoy la carrera (${fmtKm(s.km)} km), más tranquila que de costumbre. ${easyHow}`;
+      sendable = { name: `Carrera tranquila ${fmtKm(s.km)} km`, km: s.km, how: easyHow, steps: easySteps(s.km, "Hoy más tranquila: tenés que poder hablar") };
     } else if (s.key === "long" && (tired || daysSince >= 5)) {
       const km = half(Math.max(3, s.km * 0.75));
       suggestion = `Larga recortada: ${fmtKm(km)} km suaves (tu recuperación no está al 100%). ${easyHow}`;
-      sendable = { name: `Larga suave ${fmtKm(km)} km`, km, how: easyHow, steps: easySteps(km, "Larga recortada, todo suave") };
+      sendable = { name: `Carrera larga ${fmtKm(km)} km`, km, how: easyHow, steps: easySteps(km, "Larga recortada, todo tranquilo") };
     } else {
       suggestion = `${s.kind}: ${fmtKm(s.km)} km. ${s.how}`;
       sendable = { name: s.name, km: s.km, how: s.how, steps: s.steps };
     }
-    if (shortSleep && s.key !== "qual") suggestion = "Dormiste poco: sin intensidad. " + suggestion;
+    if (shortSleep && s.key === "long") suggestion = "Dormiste poco: sin apurar. " + suggestion;
     sendable.date = todayStr;
   }
   document.getElementById("todaySuggestion").textContent = suggestion;
@@ -2724,7 +2645,7 @@ function render(DATA, GOALS) {
     const WHY = {
       "Sueño": "Dormiste poco", "Body Battery": "Tenés poca energía", "Carga de la semana": "Venís con mucha carga esta semana",
       "Entrenamiento reciente": "Todavía estás asimilando lo último que corriste", "Variabilidad cardíaca": "Tu cuerpo todavía se está recuperando",
-      "Frecuencia cardíaca en reposo": "Tu frecuencia cardíaca en reposo está alta",
+      "Frecuencia cardíaca en reposo": "Tu frecuencia cardíaca en reposo está alta", "Tope de una sola noche": "Tu recuperación no está al 100%",
     };
     const state = worst && score < 75 ? WHY[worst.label] || "Tu recuperación no está al 100%" : score >= 75 ? "Estás recuperado" : "";
     const ses = (s) => `${s.kind.toLowerCase()} de ${fmtKm(s.km)} km`;
@@ -2735,11 +2656,11 @@ function render(DATA, GOALS) {
     else if (score < 50) {
       todo = "hoy descanso";
       next = todaySession && tIdx < 6 ? `Mañana, ${ses(todaySession)}` : null;
-    } else if (todaySession) todo = sendable ? `hoy toca ${sendable.name.split(/\s/)[0].toLowerCase()} de ${fmtKm(sendable.km)} km` : `hoy toca ${ses(todaySession)}`;
-    else todo = pendingS.length ? "hoy descanso según el plan" : "semana cumplida, hoy descanso";
+    } else if (todaySession) todo = `hoy toca ${sendable ? sendable.name.replace(/ \d.*$/, "").toLowerCase() : todaySession.kind.toLowerCase()} de ${fmtKm((sendable || todaySession).km)} km`;
+    else todo = pendingS.length ? "hoy descanso, ayer corriste" : extra.done ? "semana cumplida, hoy descanso" : "semana cumplida; si tenés ganas, la opcional";
     if (!next && !(todaySession && !ranToday && score >= 50)) {
-      const n = pendingS.find((s) => s.day > tIdx && s !== todaySession);
-      if (n) next = `${dayName(n.day)[0].toUpperCase()}${dayName(n.day).slice(1)}, ${ses(n)}`;
+      const n = pendingS.find((s) => s !== todaySession);
+      if (n) next = `${pendingS.length === 1 ? "Te queda 1" : `Te quedan ${pendingS.length}`} de 3: ${ses(n)}`;
     }
     const first = [state, todo].filter(Boolean).join(": ");
     const el = document.getElementById("todayHeadline");
@@ -2758,7 +2679,7 @@ function render(DATA, GOALS) {
       <div class="plan-total"><span class="mono">${fmtKm(doneKm)}</span><small> / ${fmtKm(planTotal)} km</small></div>
       <div class="plan-meta">
         <span class="pill ${lighter ? "warning" : "good"}">${lighter ? "semana liviana" : "semana de progresión"}</span>
-        <span>${plan.filter((s) => s.done).length} de 3 salidas · tu base reciente: ${fmtKm(baseKm)} km/semana</span>
+        <span>${fixed.filter((s) => s.done).length} de 3 carreras${extra.done ? " + la opcional" : " · la cuarta es opcional"} · tu base reciente: ${fmtKm(baseKm)} km/semana</span>
       </div>
       <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, (doneKm / planTotal) * 100).toFixed(0)}%"></div></div>`;
     // When "¿Qué entrenar hoy?" says rest, the plan must say the same: today's
@@ -2768,20 +2689,21 @@ function render(DATA, GOALS) {
     // Compact rows: day · session · km · state. Only the next pending session
     // starts unfolded (with its instructions and "Enviar al reloj"); tap any
     // other row to unfold it.
-    const sortedPlan = plan.slice().sort((a, b) => a.day - b.day);
-    const firstOpen = sortedPlan.find((s) => !s.done);
+    const sortedPlan = plan.slice().sort((a, b) => (a.done ? 0 : a === todaySession ? 1 : 2) - (b.done ? 0 : b === todaySession ? 1 : 2) || (a.done && b.done ? a.done.date.localeCompare(b.done.date) : a.order - b.order));
+    const firstOpen = sortedPlan.find((s) => !s.done && !s.optional) || sortedPlan.find((s) => !s.done);
+
     document.getElementById("planList").innerHTML = sortedPlan.map((s) => {
       const open = s === firstOpen;
       const moved = restToday && !s.done && s === todaySession;
-      const state = s.done ? "done" : moved ? "next" : s === todaySession ? "today" : s.day < tIdx ? "missed" : "next";
-      const date = moved && tomorrow ? tomorrow : s.day < tIdx ? todayStr : dateOfDay(s.day);
+      const state = s.done ? "done" : moved ? "next" : s === todaySession ? "today" : "next";
+      const date = moved && tomorrow ? tomorrow : s === todaySession ? todayStr : nextRunDate;
       const right = s.done
-        ? `<span class="plan-ok">✓ ${String(Math.round(s.done.distanceKm * 10) / 10).replace(".", ",")} km · ${DOW_SHORT[dayIdxOf(s.done.date)].toLowerCase()}</span>`
+        ? `<span class="plan-ok">✓ ${String(Math.round(s.done.distanceKm * 10) / 10).replace(".", ",")} km</span>`
         : sendButtonHtml({ name: s.name, km: s.km, how: s.how, steps: s.steps, date }, s.key);
       const tag = moved ? `<span class="plan-flag rest">hoy descanso · ${tomorrow ? "pasa a mañana" : "pendiente"}</span>`
-        : state === "today" ? `<span class="plan-flag">hoy</span>` : state === "missed" ? `<span class="plan-flag miss">pendiente</span>` : "";
+        : state === "today" ? `<span class="plan-flag">hoy</span>` : s.optional && !s.done ? `<span class="plan-flag">si tenés ganas</span>` : "";
       return `<div class="plan-row ${state}${open ? " open" : ""}" style="--tone:var(--t-${s.tone})" tabindex="0" aria-expanded="${open}">
-        <div class="plan-day"><b>${DOW_SHORT[s.day]}</b><small>${fmtD(dateOfDay(s.day))}</small></div>
+        <div class="plan-day">${s.done ? `<b>${DOW_SHORT[dayIdxOf(s.done.date)]}</b><small>${fmtD(s.done.date.slice(0, 10))}</small>` : state === "today" ? "<b>Hoy</b>" : "<b>Cuando quieras</b>"}</div>
         <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><div class="plan-more"><p>${s.how}</p>${s.done ? planCheckHtml(planCheck(s, s.done, null), s.done.id) : `<p class="plan-steps">⌚ ${stepsText(s.steps)}</p>`}</div></div>
         <div class="plan-act">${right}</div>
       </div>`;
@@ -2817,9 +2739,10 @@ function render(DATA, GOALS) {
       } else box.hidden = true;
     }
     setParas("planCaption", [
-      `Plan de base para volver a la constancia: 3 salidas por semana (suave, calidad y larga).`,
-      `Cada semana sube alrededor de un 10% sobre lo que venís corriendo, y 1 de cada 4 semanas es más liviana para asimilar.`,
-      `Si corrés otro día, la salida se cuenta igual.`,
+      `Plan de base para volver a la constancia: 3 carreras por semana de ${fmtKm(RUN_KM)} kilómetros o más, una de ellas un poco más larga, y una cuarta opcional. La meta de la semana se cumple con las 3; la opcional suma por encima.`,
+      `No hay días fijos: corrés cuando te queda bien y cada carrera completa la siguiente. Una carrera tan larga como la larga cuenta como la larga. Lo ideal es dejar un día entre carreras.`,
+      `Cuando lo que venís corriendo supere eso, la semana sube alrededor de un 10%, y 1 de cada 4 semanas es más liviana para asimilar.`,
+      `Como tus recorridos tienen subidas, el ritmo se juzga con el ritmo ajustado por desnivel de Garmin (lo que habrías corrido en llano), cuando está.`,
       `"Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el Forerunner 265, en "Entrenamientos", cuando el reloj sincroniza con el teléfono.`,
       `"Armar otro entrenamiento" te deja mandar lo que vos quieras, fuera del plan: una carrera, pasadas, ritmo sostenido, progresivo, fartlek o cuestas.`,
     ]);
@@ -2864,7 +2787,7 @@ function render(DATA, GOALS) {
     const ss = wToday?.sleep_score;
     const bb = wToday?.body_battery_high;
     const metrics = [
-      { label: "Sueño", value: sleepOk && sl != null ? `${Math.floor(sl / 3600)}h ${String(Math.round((sl % 3600) / 60)).padStart(2, "0")}m` : "—",
+      { label: "Sueño", value: sleepOk && sl != null ? hoursMinutesText(sl) : "—",
         sub: sleepOk ? st(ss >= 80 ? "good" : ss >= 60 ? "warning" : "critical", `puntaje ${ss}`) : "sin dato de anoche" },
       { label: "Body Battery máx.", value: bb != null ? `${bb}` : "—",
         sub: bb != null ? st(bb >= 75 ? "good" : bb >= 50 ? "warning" : "critical", bb >= 75 ? "recargado" : bb >= 50 ? "a medias" : "bajo") : "" },
@@ -3284,7 +3207,7 @@ function render(DATA, GOALS) {
     const recentStart = recent[0].t;
     let prev = hrRuns.filter((r) => r.t < recentStart && recentStart - r.t <= 180 * DAY);
     if (prev.length < 3) prev = hrRuns.filter((r) => r.t < recentStart).slice(-15);
-    const sPace = (p) => { const m = Math.floor(p); let s = Math.round((p - m) * 60); return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, "0")}`; };
+    const sPace = paceText;
 
     // Matched comparison: each recent run vs earlier runs within ±3 ppm.
     const matches = recent.map((r) => {
@@ -3414,7 +3337,7 @@ function render(DATA, GOALS) {
     const Y = (v) => f.M.t + ((v - y0) / (y1 - y0)) * f.ih; // faster (smaller) pace at top
     const yt = [0, 1, 2, 3, 4].map((i) => y0 + ((y1 - y0) * i) / 4);
     const xt = [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
-    const sP = (p) => { const m = Math.floor(p); const s = Math.round((p - m) * 60); return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, "0")}`; };
+    const sP = paceText;
     const grid = yt.map((v) => `<line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
     const axis = yt.map((v) => `<text x="${f.M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${sP(v)}</text>`).join("") +
       xt.map((v) => `<text x="${X(v)}" y="${f.H - 18}" text-anchor="middle">${Math.round(v)}</text>`).join("") +
@@ -3440,7 +3363,7 @@ function render(DATA, GOALS) {
   // Garmin's own sleep-score bands: 90+ excelente, 80–89 bueno, 60–79 regular, <60 malo.
   const sleepLabel = (s) => s == null ? "" : s >= 90 ? "excelente" : s >= 80 ? "bueno" : s >= 60 ? "regular" : "malo";
   const sleepSemaphore = (s) => s == null ? null : s >= 80 ? "good" : s >= 60 ? "warning" : "critical";
-  const fmtHm = (sec) => sec == null ? "—" : `${Math.floor(sec / 3600)}h ${String(Math.round((sec % 3600) / 60)).padStart(2, "0")}m`;
+  const fmtHm = hoursMinutesText;
   const fmtMin = (sec) => sec == null ? "—" : Math.round(sec / 60) + " min";
   const hasSleep = w && w.sleep_duration_s != null;
   if (w) {
@@ -3559,8 +3482,6 @@ function render(DATA, GOALS) {
     const dayIdx = (now.getDay() + 6) % 7;
     if (dayIdx >= 3 && weeklyAvgKm > 0 && kmThisWeek < weeklyAvgKm * 0.5)
       tips.push(["improve", `Esta semana llevás ${kmTxt(kmThisWeek)} de tus ~${kmTxt(weeklyAvgKm)} habituales y quedan ${plural(6 - dayIdx + 1, "día", "días")}.`]);
-    const hrvF = factors.find((f) => f.label === "HRV" && /aprendiendo/.test(f.note));
-    if (hrvF) tips.push(["good", `Tu HRV se está calibrando (${hrvF.note.replace(/^aprendiendo tu base \((.*)\)$/, "$1")}): seguí durmiendo con el reloj y desde la 7ª noche empieza a contar en el puntaje.`]);
     return tips;
   });
 
@@ -3591,7 +3512,7 @@ function render(DATA, GOALS) {
       if (w.body_battery_high < 50) tips.push(["watch", `El Body Battery no pasó de ${w.body_battery_high}: la noche no alcanzó para recargar.`]);
       else if (w.body_battery_high >= 75) tips.push(["good", `El Body Battery recargó hasta ${w.body_battery_high}.`]);
     }
-    const rhr = (DATA.wellness.history || []).filter((h) => h.date < todayStr && h.resting_hr != null).slice(-28);
+    const rhr = wellHist.filter((h) => h.date < todayStr && h.resting_hr != null).slice(-28);
     if (w.resting_hr != null && rhr.length >= 7) {
       const base = rhr.reduce((s, h) => s + h.resting_hr, 0) / rhr.length;
       if (w.resting_hr - base >= 3) tips.push(["watch", `Frecuencia cardíaca en reposo ${w.resting_hr} ppm, ${(w.resting_hr - base).toFixed(0)} por encima de tu base: puede ser cansancio, estrés o algo que se está incubando.`]);
@@ -3944,7 +3865,7 @@ function render(DATA, GOALS) {
       if (m.restDays != null && m.restDays >= 14) F("watch", `Volviste tras ${m.restDays} días sin correr: las primeras 2 semanas, volumen bajo y ritmo cómodo.`);
       else if (m.restDays === 1 && m.type !== "Rodaje suave") F("watch", "Corriste dos días seguidos: alterná días fuertes con suaves para asimilar la carga.");
       if (m.base4Km > 3 && m.weekKm + a.distanceKm > m.base4Km * 1.5) F("watch", `Con esta carrera la semana suma ${kmR(m.weekKm + a.distanceKm)} km, bastante más que tu promedio (${kmR(m.base4Km)} km/semana). Ojo con el salto.`);
-      const night = (DATA.wellness.history || []).find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr, incomplete: isIncompleteNight(DATA.wellness.today) } : null);
+      const night = wellHist.find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr, incomplete: isIncompleteNight(DATA.wellness.today) } : null);
       m.night = night && !night.incomplete && (night.sleep_duration_s || night.hrv || night.resting_hr) ? night : null;
       if (m.night && m.night.sleep_duration_s && m.night.sleep_duration_s < 6 * 3600) F("watch", `La noche anterior dormiste ${fmtHm(m.night.sleep_duration_s)}: con poco sueño el mismo ritmo cuesta más, tenelo en cuenta al leer esta carrera.`);
 

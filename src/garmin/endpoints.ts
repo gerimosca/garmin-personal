@@ -8,17 +8,8 @@
  * Call them via GarminClient#rawGet() in client.ts.
  */
 export const RAW_ENDPOINTS = {
-  /** GET .../hrv-service/hrv/daily/{start}/{end} */
-  hrvRange: (start: string, end: string) => `/hrv-service/hrv/daily/${start}/${end}`,
-  /** GET .../hrv-service/hrv/{date} */
-  hrvDay: (date: string) => `/hrv-service/hrv/${date}`,
-
   /** GET .../wellness-service/wellness/dailyStress/{date} */
   stressDay: (date: string) => `/wellness-service/wellness/dailyStress/${date}`,
-
-  /** GET .../usersummary-service/stats/stress/daily/{start}/{end} */
-  stressRange: (start: string, end: string) =>
-    `/usersummary-service/stats/stress/daily/${start}/${end}`,
 
   /** GET .../usersummary-service/stats/bodybattery/daily/{start}/{end} */
   bodyBatteryRange: (start: string, end: string) =>
@@ -30,23 +21,6 @@ export const RAW_ENDPOINTS = {
 
   /** GET .../wellness-service/wellness/daily/spo2/{date} */
   spo2Day: (date: string) => `/wellness-service/wellness/daily/spo2/${date}`,
-
-  /** GET .../metrics-service/metrics/trainingreadiness/{date} */
-  trainingReadinessDay: (date: string) => `/metrics-service/metrics/trainingreadiness/${date}`,
-
-  /** GET .../metrics-service/metrics/trainingstatus/aggregated/{date} */
-  trainingStatusDay: (date: string) => `/metrics-service/metrics/trainingstatus/aggregated/${date}`,
-
-  /** GET .../metrics-service/metrics/maxmet/latest/{date}  (VO2max) */
-  maxMetLatest: (date: string) => `/metrics-service/metrics/maxmet/latest/${date}`,
-
-  /** GET .../usersummary-service/usersummary/daily/{displayName}?calendarDate= */
-  dailySummary: (displayName: string, date: string) =>
-    `/usersummary-service/usersummary/daily/${displayName}?calendarDate=${date}`,
-
-  /** GET .../wellness-service/wellness/dailyHeartRate/{displayName}?date= (resting HR etc.) */
-  dailyHeartRate: (displayName: string, date: string) =>
-    `/wellness-service/wellness/dailyHeartRate/${displayName}?date=${date}`,
 
   /** POST .../workout-service/schedule/{workoutId}  body: { date: 'YYYY-MM-DD' } */
   scheduleWorkout: (workoutId: string | number) => `/workout-service/schedule/${workoutId}`,
