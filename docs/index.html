@@ -1307,7 +1307,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03g"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03h"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -3120,376 +3120,10 @@ function renderImproving(ctx) {
   // via a straight-line fit on up to 60 prior runs (2 years), turned into a
   // z-score and then 0–100 with 50 = your usual. Components the watch didn't
   // record are skipped and their weight redistributed — never penalized.
-  renderImprovement();
-  function renderImprovement() {
-    const DAY = 864e5;
-    const nowT = Date.now();
-    const effRuns = activities
-      .filter((a) => (a.distanceKm || 0) >= 2 && (a.durationMin || 0) >= 10 && a.paceMinPerKm >= 3 && a.paceMinPerKm <= 12)
-      .map((a) => {
-        // Heat: the same effort is slower when it's hot and humid, so the
-        // speed is credited back by heatCost (% slower from temperature +
-        // dew point). Without it a summer run read as lost fitness.
-        const heat = heatCost(a.weather);
-        const pace = (a.gapPaceMinPerKm ?? a.paceMinPerKm) / (1 + heat / 100);
-        return { ...a, t: Date.parse(a.date.replace(" ", "T")), pace, heat, speed: 1000 / pace }; // speed in m/min, heat-adjusted
-      })
-      .sort((x, y) => x.t - y.t);
-    const paceOk = (r) => r.gapPaceMinPerKm != null || flatEnough(r);
-
-    const COMPS = [
-      { key: "ef", label: "Ritmo vs frecuencia cardíaca", w: 0.35, x: (r) => r.avgHr, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual frecuencia cardíaca" },
-      { key: "power", label: "Ritmo vs potencia", w: 0.2, x: (r) => r.avgPower, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual potencia" },
-      { key: "cadence", label: "Cadencia", w: 0.08, x: (r) => r.speed, y: (r) => r.avgCadence, better: 1, unit: "pasos/min", at: "a igual ritmo" },
-      { key: "gct", label: "Tiempo de contacto", w: 0.08, x: (r) => r.speed, y: (r) => r.gctMs, better: -1, unit: "ms", at: "a igual ritmo" },
-      { key: "vo", label: "Oscilación vertical", w: 0.05, x: (r) => r.speed, y: (r) => r.verticalOscCm, better: -1, unit: "cm", at: "a igual ritmo" },
-      { key: "vr", label: "Ratio vertical", w: 0.05, x: (r) => r.speed, y: (r) => r.verticalRatio, better: -1, unit: "%", at: "a igual ritmo" },
-      { key: "stride", label: "Longitud de zancada", w: 0.04, x: (r) => r.avgHr, y: (r) => r.avgStrideM, better: 1, unit: "cm", at: "a igual frecuencia cardíaca" },
-    ];
-    const ROUTE = { key: "route", label: "Recorrido comparable", w: 0.15 };
-    const ALL = [...COMPS, ROUTE];
-    const has = (c, r) => c.x(r) != null && c.y(r) != null && (!c.needPace || paceOk(r));
-
-    function fit(base, c, r) {
-      const pts = base.map((b) => [c.x(b), c.y(b)]);
-      const n = pts.length;
-      if (n < 6) return null;
-      const mx = pts.reduce((s, p) => s + p[0], 0) / n;
-      const my = pts.reduce((s, p) => s + p[1], 0) / n;
-      let sxx = 0, sxy = 0;
-      for (const [x, y] of pts) { sxx += (x - mx) ** 2; sxy += (x - mx) * (y - my); }
-      const slope = sxx > 1e-9 ? sxy / sxx : 0;
-      const pred = (x) => my + slope * (x - mx);
-      const sd = Math.sqrt(pts.reduce((s, [x, y]) => s + (y - pred(x)) ** 2, 0) / Math.max(1, n - 2));
-      if (!(sd > 0)) return null;
-      const resid = c.y(r) - pred(c.x(r));
-      return { z: clamp((c.better * resid) / sd, -3, 3), resid: c.better * resid };
-    }
-    function routeFit(r, prior) {
-      if (!r.locationKey) return null;
-      const same = prior.filter((p) => p.locationKey === r.locationKey && Math.abs(p.distanceKm - r.distanceKm) / r.distanceKm <= 0.2);
-      const useHr = r.avgHr != null && same.filter((p) => p.avgHr != null).length >= 2;
-      const pool = useHr ? same.filter((p) => p.avgHr != null) : same;
-      if (pool.length < 2) return null;
-      const val = (p) => (useHr ? p.speed / p.avgHr : p.speed);
-      const pct = (val(r) / median(pool.map(val)) - 1) * 100;
-      return { z: clamp(pct / 3, -3, 3), resid: pct, useHr, n: pool.length };
-    }
-
-    // Each watch measures heart rate, cadence and power its own way, so a run
-    // is compared with runs from the SAME watch when there are enough (6);
-    // otherwise with all of them, at half weight and flagged as mixed.
-    const scored = [];
-    effRuns.forEach((r, i) => {
-      const prior = effRuns.slice(Math.max(0, i - 60), i).filter((p) => r.t - p.t <= 730 * DAY);
-      const comps = [];
-      for (const c of COMPS) {
-        if (!has(c, r)) continue;
-        const withData = prior.filter((p) => has(c, p));
-        const same = withData.filter((p) => p.device === r.device);
-        const mixed = same.length < 6;
-        const f = fit(mixed ? withData : same, c, r);
-        if (f) comps.push({ ...f, key: c.key, w: mixed ? c.w / 2 : c.w, mixed, score: clamp(50 + 15 * f.z, 0, 100) });
-      }
-      const rf = routeFit(r, prior);
-      // Without HR a faster time on the same route may just mean you pushed
-      // harder, so it only counts half.
-      if (rf) comps.push({ ...rf, key: "route", w: rf.useHr ? ROUTE.w : ROUTE.w / 2, score: clamp(50 + 15 * rf.z, 0, 100) });
-      if (!comps.length) return;
-      const W = comps.reduce((s, c) => s + c.w, 0);
-      scored.push({ ...r, comps, W, score: Math.round(comps.reduce((s, c) => s + c.w * c.score, 0) / W) });
-    });
-
-    const $ = (id) => document.getElementById(id);
-    const compLabel = (k) => ALL.find((c) => c.key === k).label;
-    const fmtD = (t) => fmtEs.format(new Date(t));
-
-    // --- Headline score ---
-    const last = scored[scored.length - 1];
-    if (!last) {
-      $("effScoreSub").textContent = "Todavía no hay suficientes carreras comparables (hacen falta al menos 6 previas con el mismo dato).";
-    } else {
-      const conf = last.W >= 0.6 ? ["alta", "good"] : last.W >= 0.3 ? ["media", "warning"] : ["baja", "critical"];
-      const lvl = last.score >= 60 ? ["Mejor que tu habitual", "good"] : last.score >= 40 ? ["En tu nivel habitual", "warning"] : ["Por debajo de tu habitual", "critical"];
-      $("effScoreNum").textContent = last.score;
-      $("effScoreLabel").innerHTML = `<span class="pill ${lvl[1]}">${lvl[0]}</span> <span class="pill ${conf[1]}">confianza ${conf[0]}</span>`;
-      $("effScoreSub").textContent = `Última carrera evaluable: ${fmtD(last.t)} · ${last.distanceKm.toFixed(1)} km · basado en ${last.comps.map((c) => compLabel(c.key).toLowerCase()).join(", ")}.`;
-    }
-
-    // --- 30/60/90-day averages ---
-    const winAvg = (days) => {
-      const l = scored.filter((s) => nowT - s.t <= days * DAY);
-      return l.length ? { v: l.reduce((s, x) => s + x.score, 0) / l.length, n: l.length } : null;
-    };
-    $("effWindows").innerHTML = [30, 60, 90].map((d) => {
-      const a = winAvg(d);
-      let delta = "";
-      if (a && last) {
-        const diff = last.score - a.v;
-        const cls = Math.abs(diff) < 2 ? "flat" : diff > 0 ? "good" : "bad";
-        delta = `<span class="delta ${cls}">última ${diff >= 0 ? "+" : ""}${diff.toFixed(0)} vs promedio</span>`;
-      }
-      return `<div class="evo-tile"><span class="label">Promedio ${d} días</span><span class="value">${a ? a.v.toFixed(0) : "—"}</span>${a ? delta : `<span class="delta flat">sin carreras evaluables</span>`}</div>`;
-    }).join("");
-
-    // --- Explanation of the latest score ---
-    if (last) {
-      const contrib = last.comps.map((c) => ({ ...c, pts: ((c.score - 50) * c.w) / last.W })).sort((a, b) => b.pts - a.pts);
-      const cl = (c) => compLabel(c.key).toLowerCase() + (c.key === "route" && !c.useHr ? " (solo ritmo, sin frecuencia cardíaca)" : "");
-      const plus = contrib.filter((c) => c.pts >= 1).map((c) => `${cl(c)} (+${c.pts.toFixed(0)})`);
-      const minus = contrib.filter((c) => c.pts <= -1).reverse().map((c) => `${cl(c)} (${c.pts.toFixed(0)})`);
-      const parts = [];
-      if (plus.length) parts.push(`Lo que más sumó: ${plus.join(", ")}.`);
-      if (minus.length) parts.push(`Lo que más restó: ${minus.join(", ")}.`);
-      if (!parts.length) parts.push("Todos los componentes estuvieron cerca de tu nivel habitual.");
-      if (last.W < 0.3) {
-        // Say what is really missing: the run's own heart rate, or older runs with heart rate to compare it against.
-        const hasEf = last.comps.some((c) => c.key === "ef");
-        parts.push(last.avgHr == null
-          ? "Esta carrera no tiene frecuencia cardíaca ni potencia, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
-          : hasEf
-            ? "Todavía hay pocas carreras con frecuencia cardíaca para comparar, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
-            : "Esta carrera tiene frecuencia cardíaca, pero casi no hay otras con frecuencia cardíaca para compararla: tus carreras anteriores no la registraron. El puntaje se apoya en pocos datos: tomalo como orientativo. Se vuelve más preciso a medida que sumes carreras con el reloj nuevo.");
-      }
-      if (last.comps.some((c) => c.mixed)) parts.push(`Todavía hay pocas carreras con tu ${last.device || "reloj actual"} para compararla, así que se compara también con las de tus relojes anteriores, que miden distinto: esos datos cuentan la mitad.`);
-      if (last.heat >= 1) parts.push(`Hizo calor (${weatherText(last.weather)}): el ritmo se corrigió un ${last.heat.toFixed(0)}% a favor, porque con calor el mismo esfuerzo sale más lento.`);
-      const age = Math.round((nowT - last.t) / DAY);
-      if (age > 30) parts.push(`Ojo: la última carrera evaluable es de hace ${age} días.`);
-      setParas("effExplain", parts);
-    }
-
-    // --- Score chart ---
-    const pts = scored.slice(-80);
-    if (pts.length >= 2) {
-      const roll = pts.map((p, i) => { const win = pts.slice(Math.max(0, i - 4), i + 1); return win.reduce((s, x) => s + x.score, 0) / win.length; });
-      $("effChart").innerHTML = lineScatterSvg({
-        xs: pts.map((p) => p.t), ys: pts.map((p) => p.score), line: roll, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100],
-        ref: { y: 50, label: "tu habitual" },
-        tip: (i) => `<b>${fmtD(pts[i].t)}</b><br>${pts[i].distanceKm.toFixed(1)} km · puntaje ${pts[i].score}<br>promedio móvil ${roll[i].toFixed(0)}`,
-      });
-    } else {
-      $("effChart").innerHTML = "";
-    }
-
-    // --- Per-variable trend: recent vs earlier, in natural units ---
-    const typicalSpeed = median(effRuns.slice(-20).map((r) => r.speed)) || 180;
-    const paceDeltaS = (dv) => 60000 / typicalSpeed - 60000 / (typicalSpeed + dv); // seconds/km faster
-    // { answer: the change in plain units, at: under which comparison }
-    const UNIT_WORDS = { "pasos/min": "pasos por minuto", ms: "milisegundos", cm: "centímetros", "%": "puntos" };
-    const natural = (key, d) => {
-      const c = COMPS.find((x) => x.key === key);
-      const dec = (x, n) => x.toFixed(n).replace(".", ",");
-      if (key === "route") return { answer: `${d >= 0 ? "+" : ""}${dec(d, 1)}% en tus recorridos repetidos`, at: "" };
-      if (c.unit === "pace") {
-        const s = paceDeltaS(d);
-        const n = Math.round(Math.abs(s));
-        return { answer: n < 1 ? "Mismo ritmo" : `${n} ${n === 1 ? "segundo" : "segundos"} por kilómetro ${s >= 0 ? "más rápido" : "más lento"}`, at: c.at };
-      }
-      const raw0 = d * c.better; const raw = Math.abs(raw0) < 0.05 ? 0 : raw0; // back to the metric's own sign
-      const n = c.unit === "%" || c.unit === "cm" ? dec(raw, 1) : raw.toFixed(0);
-      return { answer: /^0(,0)?$/.test(n) ? "Sin cambio" : `${raw >= 0 ? "+" : ""}${n} ${UNIT_WORDS[c.unit] || c.unit}`, at: c.at };
-    };
-    const varCards = [];
-    const neverSeen = [];
-    for (const c of ALL) {
-      const series = scored.flatMap((s) => s.comps.filter((x) => x.key === c.key).map((x) => ({ t: s.t, ...x })));
-      if (!series.length) {
-        const anyRaw = c.key === "route" ? false : effRuns.some((r) => c.x(r) != null && c.y(r) != null);
-        neverSeen.push({ label: c.label, anyRaw });
-        continue;
-      }
-      let recent = series.filter((s) => nowT - s.t <= 90 * DAY);
-      let recentDesc = "últimos 90 días";
-      // Same fallback rule as the pace-vs-HR analysis below, so both parts of
-      // the card always talk about the same "recent" runs.
-      if (recent.length < 3) { recent = series.slice(-Math.max(2, Math.min(8, Math.floor(series.length / 2)))); recentDesc = `tus últimas ${recent.length} carreras con este dato (desde ${fmtD(recent[0].t)})`; }
-      const prev = series.filter((s) => s.t < recent[0].t).slice(-15);
-      if (prev.length < 2) {
-        varCards.push({ c, status: ["Sin referencia", "warning"], answer: "", why: "Todavía hay pocas carreras con este dato para comparar." });
-        continue;
-      }
-      const mz = (l) => l.reduce((s, x) => s + x.z, 0) / l.length;
-      const mr = (l) => l.reduce((s, x) => s + x.resid, 0) / l.length;
-      const dz = mz(recent) - mz(prev);
-      const status = dz > 0.4 ? ["Mejoró", "good"] : dz < -0.4 ? ["Necesita atención", "critical"] : ["Estable", "warning"];
-      const nat = natural(c.key, mr(recent) - mr(prev));
-      const why = `${nat.at ? nat.at[0].toUpperCase() + nat.at.slice(1) + ", c" : "C"}omparando ${recentDesc.startsWith("últimos") ? "los " : ""}${recentDesc} con las ${prev.length} anteriores.`;
-      varCards.push({ c, status, answer: nat.answer, why });
-    }
-    // Grouped: what improved first, on its own; then what holds; then what needs attention.
-    // In each card the answer (the number) goes first and stands out; the explanation after.
-    const card = (v) => `<div class="eff-var ${v.status[1]}"><span class="name">${v.c.label}<span class="pill ${v.status[1]}">${v.status[0]}</span></span>${v.answer ? `<span class="answer">${v.answer}</span>` : ""}<span class="why">${v.why}</span></div>`;
-    const GROUPS = [["Mejoró", "good", "Lo que mejoró"], ["Estable", "warning", "Lo que se mantiene"], ["Necesita atención", "critical", "Lo que necesita atención"], ["Sin referencia", "warning", "Todavía sin referencia"]];
-    $("effVars").innerHTML = varCards.length
-      ? GROUPS.map(([st, tone, title]) => { const l = varCards.filter((v) => v.status[0] === st); return l.length ? `<div class="eff-group ${tone}"><div class="eff-gh">${title}</div><div class="eff-vars">${l.map(card).join("")}</div></div>` : ""; }).join("")
-      : `<p class="caption">Sin datos suficientes todavía.</p>`;
-    const notRecorded = neverSeen.filter((n) => !n.anyRaw).map((n) => n.label.toLowerCase());
-    const tooFew = neverSeen.filter((n) => n.anyRaw).map((n) => n.label.toLowerCase());
-    const miss = [];
-    if (notRecorded.length) miss.push(`Sin registrar en tus carreras hasta ahora (no restan puntos): ${notRecorded.join(", ")}. El Forerunner 265 mide la potencia desde la muñeca; tiempo de contacto, oscilación y ratio vertical necesitan una banda de pecho compatible (HRM-Pro, HRM 600) o el Running Dynamics Pod.`);
-    if (tooFew.length) miss.push(`Con dato pero todavía sin suficientes carreras para comparar: ${tooFew.join(", ")}.`);
-    $("effMissing").textContent = miss.join(" ");
-
-    // ---------- B. Ritmo vs frecuencia cardíaca ----------
-    const hrRuns = effRuns.filter((r) => r.avgHr != null && paceOk(r));
-    if (hrRuns.length < 4) {
-      $("phInsight").textContent = "Hacen falta al menos 4 carreras con frecuencia cardíaca (y sin mucho desnivel) para analizar esta relación.";
-      return;
-    }
-    // Recent window: last 60 days; if there aren't 3 HR runs there, fall
-    // back to your most recent HR runs and say so — never a silent blank.
-    let recent = hrRuns.filter((r) => nowT - r.t <= 60 * DAY);
-    let recentName = "los últimos 60 días";
-    if (recent.length < 3) {
-      recent = hrRuns.slice(-Math.min(8, Math.floor(hrRuns.length / 2)));
-      recentName = `tus últimas ${recent.length} carreras con frecuencia cardíaca (desde ${fmtD(recent[0].t)})`;
-    }
-    const recentStart = recent[0].t;
-    let prev = hrRuns.filter((r) => r.t < recentStart && recentStart - r.t <= 180 * DAY);
-    if (prev.length < 3) prev = hrRuns.filter((r) => r.t < recentStart).slice(-15);
-    const sPace = paceText;
-
-    // Matched comparison: each recent run vs earlier runs within ±3 ppm.
-    const matches = recent.map((r) => {
-      const m = prev.filter((p) => Math.abs(p.avgHr - r.avgHr) <= 3);
-      return m.length ? { dPace: (median(m.map((p) => p.pace)) - r.pace) * 60, dHr: r.avgHr - m.reduce((s, p) => s + p.avgHr, 0) / m.length } : null;
-    }).filter(Boolean);
-    if (matches.length) {
-      const dP = matches.reduce((s, m) => s + m.dPace, 0) / matches.length;
-      const dH = matches.reduce((s, m) => s + m.dHr, 0) / matches.length;
-      const h = Math.round(Math.abs(dH));
-      const hrSame = h < 1 ? "con la misma frecuencia cardíaca" : `con ${h} ${h === 1 ? "pulsación" : "pulsaciones"} por minuto ${dH > 0 ? "más" : "menos"}`;
-      const s = Math.round(Math.abs(dP));
-      const n = matches.length;
-      const base = `En ${recentName}: ${n} ${n === 1 ? "carrera comparada" : "carreras comparadas"} con otras anteriores de frecuencia cardíaca parecida (3 pulsaciones por minuto más o menos).`;
-      $("phInsight").innerHTML = Math.abs(dP) < 4
-        ? insightHtml(`Mismo ritmo, ${hrSame}`, "", `${base} Tu eficiencia aeróbica no cambió de forma apreciable.`)
-        : dP > 0
-          ? insightHtml(`${s} segundos por kilómetro más rápido, ${hrSame}`, "good", `${base} Sugiere una mejora de tu eficiencia aeróbica.`)
-          : insightHtml(`${s} segundos por kilómetro más lento, ${hrSame}`, "critical", `${base} Puede ser fatiga, calor o pérdida de forma: vale la pena mirarlo en las próximas semanas.`);
-    } else {
-      $("phInsight").textContent = `En ${recentName} no hay carreras previas con una frecuencia cardíaca parecida (±3 ppm) para comparar ritmo a igual esfuerzo.`;
-    }
-
-    // Scatter: per run or per lap (laps loaded lazily from the detail files).
-    const recentIds = new Set(recent.map((r) => r.id));
-    let phMode = "run";
-    $("phModePills").innerHTML = `<button data-m="run" class="active">Por carrera</button><button data-m="lap">Por parcial</button>`;
-    $("phLegend").innerHTML = `<span style="--dot:var(--accent)">Recientes: ${recentName}</span><span style="--dot:var(--ink-faint)">Anteriores</span>`;
-    async function drawScatter() {
-      let items;
-      if (phMode === "run") {
-        items = hrRuns.map((r) => ({ x: r.avgHr, y: r.pace, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b><br>${r.distanceKm.toFixed(1)} km · ${sPace(r.gapPaceMinPerKm ?? r.paceMinPerKm)}/km${r.heat >= 1 ? ` (${sPace(r.pace)}/km corregido por calor)` : ""} · ${Math.round(r.avgHr)} ppm` }));
-      } else {
-        $("phScatter").innerHTML = `<p class="caption">Cargando parciales…</p>`;
-        items = [];
-        for (const r of hrRuns.filter((x) => x.hasDetail).slice(-60)) {
-          let d = detailCache.get(r.id);
-          if (!d) {
-            try { const res = await fetch(`./data/details/${r.id}.json`, { cache: "force-cache" }); if (!res.ok) continue; d = await res.json(); detailCache.set(r.id, d); } catch { continue; }
-          }
-          for (const s of d.splits || []) {
-            const p = s.gapPaceMinPerKm ?? s.paceMinPerKm;
-            if (s.avgHr && p && s.distanceM >= 800 && p >= 3 && p <= 12) items.push({ x: s.avgHr, y: p, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b> · parcial ${s.index}<br>${sPace(p)}/km · ${Math.round(s.avgHr)} ppm` });
-          }
-        }
-        if (!items.length) { $("phScatter").innerHTML = `<p class="caption">No hay parciales con frecuencia cardíaca en las carreras con detalle descargado.</p>`; return; }
-      }
-      $("phScatter").innerHTML = scatterSvg(items, { xLabel: "Frecuencia cardíaca media (ppm)", yLabel: "ritmo (min/km) · más arriba = más rápido" });
-    }
-    document.querySelectorAll("#phModePills button").forEach((b) => b.addEventListener("click", () => {
-      phMode = b.dataset.m;
-      document.querySelectorAll("#phModePills button").forEach((x) => x.classList.toggle("active", x === b));
-      drawScatter();
-    }));
-    drawScatter();
-
-    // Pace at a fixed reference HR, month by month (fit on the prior 120 days).
-    const refHr = Math.round(median(hrRuns.map((r) => r.avgHr)));
-    const trend = [];
-    const firstM = new Date(hrRuns[0].t); firstM.setDate(1);
-    for (let m = new Date(firstM); m.getTime() <= nowT; m.setMonth(m.getMonth() + 1)) {
-      const end = new Date(m); end.setMonth(end.getMonth() + 1);
-      const endT = end.getTime();
-      if (!hrRuns.some((r) => r.t >= m.getTime() && r.t < endT)) continue;
-      const win = hrRuns.filter((r) => r.t < endT && endT - r.t <= 120 * DAY);
-      if (win.length < 4) continue;
-      const mx = win.reduce((s, r) => s + r.avgHr, 0) / win.length, my = win.reduce((s, r) => s + r.pace, 0) / win.length;
-      let sxx = 0, sxy = 0; for (const r of win) { sxx += (r.avgHr - mx) ** 2; sxy += (r.avgHr - mx) * (r.pace - my); }
-      const slope = sxx > 1e-9 ? sxy / sxx : 0;
-      const p = my + slope * (refHr - mx);
-      if (p >= 3 && p <= 12) trend.push({ t: new Date(m.getFullYear(), m.getMonth(), 15).getTime(), p, n: win.length });
-    }
-    if (trend.length >= 2) {
-      const lo = Math.min(...trend.map((x) => x.p)), hi = Math.max(...trend.map((x) => x.p));
-      const pad = Math.max(0.1, (hi - lo) * 0.15);
-      // Pace is plotted with faster (lower min/km) at the top.
-      $("phTrend").innerHTML = lineScatterSvg({
-        xs: trend.map((x) => x.t), ys: trend.map((x) => -x.p), line: trend.map((x) => -x.p),
-        yMin: -(hi + pad), yMax: -(lo - pad), yFmt: (v) => sPace(-v),
-        tip: (i) => `<b>${new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(new Date(trend[i].t))}</b><br>${sPace(trend[i].p)}/km a ${refHr} ppm<br>${trend[i].n} carreras en la ventana de 120 días`,
-      });
-      const histMed = median(trend.slice(0, -1).map((x) => x.p));
-      const d = (histMed - trend[trend.length - 1].p) * 60;
-      setParas("phTrendNote", [`Ritmo estimado a ${refHr} ppm (tu frecuencia cardíaca media típica), ajustando una recta ritmo↔frecuencia cardíaca a las carreras de los 120 días previos a cada mes.`, `Más arriba en el gráfico significa más rápido al mismo esfuerzo.`, `Último valor (${new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(new Date(trend[trend.length - 1].t))}): ${sPace(trend[trend.length - 1].p)}/km, ${Math.abs(d) < 4 ? "en línea con" : `${Math.abs(d).toFixed(0)} s/km ${d >= 0 ? "más rápido que" : "más lento que"}`} tu mediana histórica (${sPace(histMed)}/km) a la misma frecuencia cardíaca.`]);
-    } else {
-      $("phTrend").innerHTML = "";
-      setParas("phTrendNote", ["Todavía no hay suficientes meses con carreras con frecuencia cardíaca para trazar la evolución."]);
-    }
-
-    // Similar-intensity comparison: 10-bpm bands, recent vs earlier.
-    const band = (hr) => Math.floor(hr / 10) * 10;
-    const bands = [...new Set([...recent, ...prev].map((r) => band(r.avgHr)))].sort((a, b) => a - b);
-    const rows = bands.map((b) => {
-      const rc = recent.filter((r) => band(r.avgHr) === b), pv = prev.filter((r) => band(r.avgHr) === b);
-      const mr = rc.length ? median(rc.map((r) => r.pace)) : null, mp = pv.length ? median(pv.map((r) => r.pace)) : null;
-      const d = mr != null && mp != null ? (mp - mr) * 60 : null;
-      const cls = d == null ? "" : Math.abs(d) < 4 ? "" : d > 0 ? "color:var(--good)" : "color:var(--critical)";
-      return `<tr><td>${b}–${b + 9} ppm</td><td class="mono">${mr != null ? sPace(mr) + "/km" : "—"} <span style="color:var(--ink-faint)">(${rc.length})</span></td><td class="mono">${mp != null ? sPace(mp) + "/km" : "—"} <span style="color:var(--ink-faint)">(${pv.length})</span></td><td class="mono" style="${cls}">${d == null ? "—" : (d >= 0 ? "−" : "+") + Math.abs(d).toFixed(0) + " s/km"}</td></tr>`;
-    });
-    $("phBands").innerHTML = `<thead><tr><th>Frecuencia cardíaca media</th><th>Reciente</th><th>Anterior</th><th>Cambio de ritmo</th></tr></thead><tbody>${rows.join("")}</tbody>`;
-    setParas("phBandsNote", [`Reciente: ${recentName}. Anterior: ${prev.length} carreras previas.`, `Cada fila es la mediana de ritmo para esa franja de frecuencia cardíaca; entre paréntesis, la cantidad de carreras.`, `Un cambio con “−” significa más rápido al mismo esfuerzo.`]);
-  }
-
-  // Shared SVG helpers for the improvement module (hand-rolled like the rest
-  // of the page; hover/tap tooltips via [data-tip]).
-  function svgFrame(W, H, M) { return { W, H, M, iw: W - M.l - M.r, ih: H - M.t - M.b }; }
-  function lineScatterSvg({ xs, ys, line, yMin, yMax, yTicks, yFmt = (v) => v.toFixed(0), ref, tip }) {
-    const f = svgFrame(640, 240, { l: 44, r: 14, t: 12, b: 26 });
-    const x0 = Math.min(...xs), x1 = Math.max(...xs);
-    const X = (t) => f.M.l + (x1 === x0 ? f.iw / 2 : ((t - x0) / (x1 - x0)) * f.iw);
-    const Y = (v) => f.M.t + (1 - (v - yMin) / (yMax - yMin)) * f.ih;
-    const ticks = yTicks || [0, 1, 2, 3, 4].map((i) => yMin + ((yMax - yMin) * i) / 4);
-    const span = x1 - x0;
-    const xt = [0, 0.25, 0.5, 0.75, 1].map((p) => x0 + span * p);
-    const xf = new Intl.DateTimeFormat("es-AR", span > 400 * 864e5 ? { month: "numeric", year: "numeric" } : { day: "numeric", month: "numeric" });
-    const grid = ticks.map((v) => `<line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
-    const yl = ticks.map((v) => `<text x="${f.M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${yFmt(v)}</text>`).join("");
-    const xl = xt.map((t) => `<text x="${X(t)}" y="${f.H - 6}" text-anchor="middle">${xf.format(new Date(t))}</text>`).join("");
-    const path = line ? `<path d="${line.map((v, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join("")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>` : "";
-    const refLine = ref ? `<g class="ref"><line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(ref.y)}" y2="${Y(ref.y)}"/><text x="${f.W - f.M.r}" y="${Y(ref.y) - 4}" text-anchor="end">${ref.label}</text></g>` : "";
-    const dots = ys.map((v, i) => `<circle cx="${X(xs[i])}" cy="${Y(v)}" r="4" fill="var(--accent)" fill-opacity=".45" stroke="var(--surface)" stroke-width="2"/><circle class="hit" cx="${X(xs[i])}" cy="${Y(v)}" r="11" data-tip="${encodeURIComponent(tip(i))}"/>`).join("");
-    return `<svg viewBox="0 0 ${f.W} ${f.H}" role="img"><g class="grid">${grid}</g><g class="axis">${yl}${xl}</g>${refLine}${path}${dots}</svg>`;
-  }
-  function scatterSvg(items, { xLabel, yLabel }) {
-    const f = svgFrame(640, 280, { l: 44, r: 14, t: 18, b: 34 });
-    const xsA = items.map((i) => i.x), ysA = items.map((i) => i.y);
-    const x0 = Math.floor(Math.min(...xsA) / 5) * 5 - 2, x1 = Math.ceil(Math.max(...xsA) / 5) * 5 + 2;
-    const y0 = Math.min(...ysA) - 0.15, y1 = Math.max(...ysA) + 0.15;
-    const X = (v) => f.M.l + ((v - x0) / (x1 - x0)) * f.iw;
-    const Y = (v) => f.M.t + ((v - y0) / (y1 - y0)) * f.ih; // faster (smaller) pace at top
-    const yt = [0, 1, 2, 3, 4].map((i) => y0 + ((y1 - y0) * i) / 4);
-    const xt = [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
-    const sP = paceText;
-    const grid = yt.map((v) => `<line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
-    const axis = yt.map((v) => `<text x="${f.M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${sP(v)}</text>`).join("") +
-      xt.map((v) => `<text x="${X(v)}" y="${f.H - 18}" text-anchor="middle">${Math.round(v)}</text>`).join("") +
-      `<text x="${f.M.l + f.iw / 2}" y="${f.H - 3}" text-anchor="middle">${xLabel}</text><text x="${f.M.l}" y="11">${yLabel}</text>`;
-    // Older points first so the highlighted recent ones paint on top.
-    const ordered = [...items].sort((a, b) => a.hi - b.hi);
-    const dots = ordered.map((i) => `<circle cx="${X(i.x)}" cy="${Y(i.y)}" r="${i.hi ? 5 : 4}" fill="${i.hi ? "var(--accent)" : "var(--ink-faint)"}" fill-opacity="${i.hi ? 0.9 : 0.45}" stroke="var(--surface)" stroke-width="2"/><circle class="hit" cx="${X(i.x)}" cy="${Y(i.y)}" r="10" data-tip="${encodeURIComponent(i.tip)}"/>`).join("");
-    return `<svg viewBox="0 0 ${f.W} ${f.H}" role="img"><g class="grid">${grid}</g><g class="axis">${axis}</g>${dots}</svg>`;
-  }
+  const model = scoreEfficiency(activities, flatEnough, clamp);
+  renderEfficiencyScore(model);
+  renderEfficiencyChanges(model);
+  renderPaceVsHeartRate(model, detailCache);
   document.getElementById("improveCard").addEventListener("mouseover", (e) => {
     const t = e.target.closest("[data-tip]");
     if (t) showTooltip(t, decodeURIComponent(t.dataset.tip)); else hideTooltip();
@@ -3499,6 +3133,395 @@ function renderImproving(ctx) {
     const t = e.target.closest("[data-tip]");
     if (t) showTooltip(t, decodeURIComponent(t.dataset.tip)); else hideTooltip();
   });
+}
+
+// ---------- ¿Estás mejorando como corredor?: the pieces ----------
+// Scores every run against what your own previous runs predict for the same
+// effort; the three functions after it draw the card's parts from that model.
+function scoreEfficiency(activities, flatEnough, clamp) {
+  const DAY = 864e5;
+  const nowT = Date.now();
+  const effRuns = activities
+    .filter((a) => (a.distanceKm || 0) >= 2 && (a.durationMin || 0) >= 10 && a.paceMinPerKm >= 3 && a.paceMinPerKm <= 12)
+    .map((a) => {
+      // Heat: the same effort is slower when it's hot and humid, so the
+      // speed is credited back by heatCost (% slower from temperature +
+      // dew point). Without it a summer run read as lost fitness.
+      const heat = heatCost(a.weather);
+      const pace = (a.gapPaceMinPerKm ?? a.paceMinPerKm) / (1 + heat / 100);
+      return { ...a, t: Date.parse(a.date.replace(" ", "T")), pace, heat, speed: 1000 / pace }; // speed in m/min, heat-adjusted
+    })
+    .sort((x, y) => x.t - y.t);
+  const paceOk = (r) => r.gapPaceMinPerKm != null || flatEnough(r);
+
+  const COMPS = [
+    { key: "ef", label: "Ritmo vs frecuencia cardíaca", w: 0.35, x: (r) => r.avgHr, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual frecuencia cardíaca" },
+    { key: "power", label: "Ritmo vs potencia", w: 0.2, x: (r) => r.avgPower, y: (r) => r.speed, better: 1, needPace: true, unit: "pace", at: "a igual potencia" },
+    { key: "cadence", label: "Cadencia", w: 0.08, x: (r) => r.speed, y: (r) => r.avgCadence, better: 1, unit: "pasos/min", at: "a igual ritmo" },
+    { key: "gct", label: "Tiempo de contacto", w: 0.08, x: (r) => r.speed, y: (r) => r.gctMs, better: -1, unit: "ms", at: "a igual ritmo" },
+    { key: "vo", label: "Oscilación vertical", w: 0.05, x: (r) => r.speed, y: (r) => r.verticalOscCm, better: -1, unit: "cm", at: "a igual ritmo" },
+    { key: "vr", label: "Ratio vertical", w: 0.05, x: (r) => r.speed, y: (r) => r.verticalRatio, better: -1, unit: "%", at: "a igual ritmo" },
+    { key: "stride", label: "Longitud de zancada", w: 0.04, x: (r) => r.avgHr, y: (r) => r.avgStrideM, better: 1, unit: "cm", at: "a igual frecuencia cardíaca" },
+  ];
+  const ROUTE = { key: "route", label: "Recorrido comparable", w: 0.15 };
+  const ALL = [...COMPS, ROUTE];
+  const has = (c, r) => c.x(r) != null && c.y(r) != null && (!c.needPace || paceOk(r));
+
+  function fit(base, c, r) {
+    const pts = base.map((b) => [c.x(b), c.y(b)]);
+    const n = pts.length;
+    if (n < 6) return null;
+    const mx = pts.reduce((s, p) => s + p[0], 0) / n;
+    const my = pts.reduce((s, p) => s + p[1], 0) / n;
+    let sxx = 0, sxy = 0;
+    for (const [x, y] of pts) { sxx += (x - mx) ** 2; sxy += (x - mx) * (y - my); }
+    const slope = sxx > 1e-9 ? sxy / sxx : 0;
+    const pred = (x) => my + slope * (x - mx);
+    const sd = Math.sqrt(pts.reduce((s, [x, y]) => s + (y - pred(x)) ** 2, 0) / Math.max(1, n - 2));
+    if (!(sd > 0)) return null;
+    const resid = c.y(r) - pred(c.x(r));
+    return { z: clamp((c.better * resid) / sd, -3, 3), resid: c.better * resid };
+  }
+  function routeFit(r, prior) {
+    if (!r.locationKey) return null;
+    const same = prior.filter((p) => p.locationKey === r.locationKey && Math.abs(p.distanceKm - r.distanceKm) / r.distanceKm <= 0.2);
+    const useHr = r.avgHr != null && same.filter((p) => p.avgHr != null).length >= 2;
+    const pool = useHr ? same.filter((p) => p.avgHr != null) : same;
+    if (pool.length < 2) return null;
+    const val = (p) => (useHr ? p.speed / p.avgHr : p.speed);
+    const pct = (val(r) / median(pool.map(val)) - 1) * 100;
+    return { z: clamp(pct / 3, -3, 3), resid: pct, useHr, n: pool.length };
+  }
+
+  // Each watch measures heart rate, cadence and power its own way, so a run
+  // is compared with runs from the SAME watch when there are enough (6);
+  // otherwise with all of them, at half weight and flagged as mixed.
+  const scored = [];
+  effRuns.forEach((r, i) => {
+    const prior = effRuns.slice(Math.max(0, i - 60), i).filter((p) => r.t - p.t <= 730 * DAY);
+    const comps = [];
+    for (const c of COMPS) {
+      if (!has(c, r)) continue;
+      const withData = prior.filter((p) => has(c, p));
+      const same = withData.filter((p) => p.device === r.device);
+      const mixed = same.length < 6;
+      const f = fit(mixed ? withData : same, c, r);
+      if (f) comps.push({ ...f, key: c.key, w: mixed ? c.w / 2 : c.w, mixed, score: clamp(50 + 15 * f.z, 0, 100) });
+    }
+    const rf = routeFit(r, prior);
+    // Without HR a faster time on the same route may just mean you pushed
+    // harder, so it only counts half.
+    if (rf) comps.push({ ...rf, key: "route", w: rf.useHr ? ROUTE.w : ROUTE.w / 2, score: clamp(50 + 15 * rf.z, 0, 100) });
+    if (!comps.length) return;
+    const W = comps.reduce((s, c) => s + c.w, 0);
+    scored.push({ ...r, comps, W, score: Math.round(comps.reduce((s, c) => s + c.w * c.score, 0) / W) });
+  });
+  return { DAY, nowT, effRuns, paceOk, COMPS, ALL, scored };
+}
+
+// The headline score, the 30/60/90-day averages, what moved it and its chart.
+function renderEfficiencyScore(model) {
+  const { DAY, nowT, ALL, scored } = model;
+  const $ = (id) => document.getElementById(id);
+  const compLabel = (k) => ALL.find((c) => c.key === k).label;
+  const fmtD = (t) => fmtEs.format(new Date(t));
+  // --- Headline score ---
+  const last = scored[scored.length - 1];
+  if (!last) {
+    $("effScoreSub").textContent = "Todavía no hay suficientes carreras comparables (hacen falta al menos 6 previas con el mismo dato).";
+  } else {
+    const conf = last.W >= 0.6 ? ["alta", "good"] : last.W >= 0.3 ? ["media", "warning"] : ["baja", "critical"];
+    const lvl = last.score >= 60 ? ["Mejor que tu habitual", "good"] : last.score >= 40 ? ["En tu nivel habitual", "warning"] : ["Por debajo de tu habitual", "critical"];
+    $("effScoreNum").textContent = last.score;
+    $("effScoreLabel").innerHTML = `<span class="pill ${lvl[1]}">${lvl[0]}</span> <span class="pill ${conf[1]}">confianza ${conf[0]}</span>`;
+    $("effScoreSub").textContent = `Última carrera evaluable: ${fmtD(last.t)} · ${last.distanceKm.toFixed(1)} km · basado en ${last.comps.map((c) => compLabel(c.key).toLowerCase()).join(", ")}.`;
+  }
+
+  // --- 30/60/90-day averages ---
+  const winAvg = (days) => {
+    const l = scored.filter((s) => nowT - s.t <= days * DAY);
+    return l.length ? { v: l.reduce((s, x) => s + x.score, 0) / l.length, n: l.length } : null;
+  };
+  $("effWindows").innerHTML = [30, 60, 90].map((d) => {
+    const a = winAvg(d);
+    let delta = "";
+    if (a && last) {
+      const diff = last.score - a.v;
+      const cls = Math.abs(diff) < 2 ? "flat" : diff > 0 ? "good" : "bad";
+      delta = `<span class="delta ${cls}">última ${diff >= 0 ? "+" : ""}${diff.toFixed(0)} vs promedio</span>`;
+    }
+    return `<div class="evo-tile"><span class="label">Promedio ${d} días</span><span class="value">${a ? a.v.toFixed(0) : "—"}</span>${a ? delta : `<span class="delta flat">sin carreras evaluables</span>`}</div>`;
+  }).join("");
+
+  // --- Explanation of the latest score ---
+  if (last) {
+    const contrib = last.comps.map((c) => ({ ...c, pts: ((c.score - 50) * c.w) / last.W })).sort((a, b) => b.pts - a.pts);
+    const cl = (c) => compLabel(c.key).toLowerCase() + (c.key === "route" && !c.useHr ? " (solo ritmo, sin frecuencia cardíaca)" : "");
+    const plus = contrib.filter((c) => c.pts >= 1).map((c) => `${cl(c)} (+${c.pts.toFixed(0)})`);
+    const minus = contrib.filter((c) => c.pts <= -1).reverse().map((c) => `${cl(c)} (${c.pts.toFixed(0)})`);
+    const parts = [];
+    if (plus.length) parts.push(`Lo que más sumó: ${plus.join(", ")}.`);
+    if (minus.length) parts.push(`Lo que más restó: ${minus.join(", ")}.`);
+    if (!parts.length) parts.push("Todos los componentes estuvieron cerca de tu nivel habitual.");
+    if (last.W < 0.3) {
+      // Say what is really missing: the run's own heart rate, or older runs with heart rate to compare it against.
+      const hasEf = last.comps.some((c) => c.key === "ef");
+      parts.push(last.avgHr == null
+        ? "Esta carrera no tiene frecuencia cardíaca ni potencia, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
+        : hasEf
+          ? "Todavía hay pocas carreras con frecuencia cardíaca para comparar, así que el puntaje se apoya en pocos datos: tomalo como orientativo."
+          : "Esta carrera tiene frecuencia cardíaca, pero casi no hay otras con frecuencia cardíaca para compararla: tus carreras anteriores no la registraron. El puntaje se apoya en pocos datos: tomalo como orientativo. Se vuelve más preciso a medida que sumes carreras con el reloj nuevo.");
+    }
+    if (last.comps.some((c) => c.mixed)) parts.push(`Todavía hay pocas carreras con tu ${last.device || "reloj actual"} para compararla, así que se compara también con las de tus relojes anteriores, que miden distinto: esos datos cuentan la mitad.`);
+    if (last.heat >= 1) parts.push(`Hizo calor (${weatherText(last.weather)}): el ritmo se corrigió un ${last.heat.toFixed(0)}% a favor, porque con calor el mismo esfuerzo sale más lento.`);
+    const age = Math.round((nowT - last.t) / DAY);
+    if (age > 30) parts.push(`Ojo: la última carrera evaluable es de hace ${age} días.`);
+    setParas("effExplain", parts);
+  }
+
+  // --- Score chart ---
+  const pts = scored.slice(-80);
+  if (pts.length >= 2) {
+    const roll = pts.map((p, i) => { const win = pts.slice(Math.max(0, i - 4), i + 1); return win.reduce((s, x) => s + x.score, 0) / win.length; });
+    $("effChart").innerHTML = lineScatterSvg({
+      xs: pts.map((p) => p.t), ys: pts.map((p) => p.score), line: roll, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100],
+      ref: { y: 50, label: "tu habitual" },
+      tip: (i) => `<b>${fmtD(pts[i].t)}</b><br>${pts[i].distanceKm.toFixed(1)} km · puntaje ${pts[i].score}<br>promedio móvil ${roll[i].toFixed(0)}`,
+    });
+  } else {
+    $("effChart").innerHTML = "";
+  }
+}
+
+// What improved, what holds and what needs attention, in plain units.
+function renderEfficiencyChanges(model) {
+  const { DAY, nowT, effRuns, COMPS, ALL, scored } = model;
+  const $ = (id) => document.getElementById(id);
+  const fmtD = (t) => fmtEs.format(new Date(t));
+  // --- Per-variable trend: recent vs earlier, in natural units ---
+  const typicalSpeed = median(effRuns.slice(-20).map((r) => r.speed)) || 180;
+  const paceDeltaS = (dv) => 60000 / typicalSpeed - 60000 / (typicalSpeed + dv); // seconds/km faster
+  // { answer: the change in plain units, at: under which comparison }
+  const UNIT_WORDS = { "pasos/min": "pasos por minuto", ms: "milisegundos", cm: "centímetros", "%": "puntos" };
+  const natural = (key, d) => {
+    const c = COMPS.find((x) => x.key === key);
+    const dec = (x, n) => x.toFixed(n).replace(".", ",");
+    if (key === "route") return { answer: `${d >= 0 ? "+" : ""}${dec(d, 1)}% en tus recorridos repetidos`, at: "" };
+    if (c.unit === "pace") {
+      const s = paceDeltaS(d);
+      const n = Math.round(Math.abs(s));
+      return { answer: n < 1 ? "Mismo ritmo" : `${n} ${n === 1 ? "segundo" : "segundos"} por kilómetro ${s >= 0 ? "más rápido" : "más lento"}`, at: c.at };
+    }
+    const raw0 = d * c.better; const raw = Math.abs(raw0) < 0.05 ? 0 : raw0; // back to the metric's own sign
+    const n = c.unit === "%" || c.unit === "cm" ? dec(raw, 1) : raw.toFixed(0);
+    return { answer: /^0(,0)?$/.test(n) ? "Sin cambio" : `${raw >= 0 ? "+" : ""}${n} ${UNIT_WORDS[c.unit] || c.unit}`, at: c.at };
+  };
+  const varCards = [];
+  const neverSeen = [];
+  for (const c of ALL) {
+    const series = scored.flatMap((s) => s.comps.filter((x) => x.key === c.key).map((x) => ({ t: s.t, ...x })));
+    if (!series.length) {
+      const anyRaw = c.key === "route" ? false : effRuns.some((r) => c.x(r) != null && c.y(r) != null);
+      neverSeen.push({ label: c.label, anyRaw });
+      continue;
+    }
+    let recent = series.filter((s) => nowT - s.t <= 90 * DAY);
+    let recentDesc = "últimos 90 días";
+    // Same fallback rule as the pace-vs-HR analysis below, so both parts of
+    // the card always talk about the same "recent" runs.
+    if (recent.length < 3) { recent = series.slice(-Math.max(2, Math.min(8, Math.floor(series.length / 2)))); recentDesc = `tus últimas ${recent.length} carreras con este dato (desde ${fmtD(recent[0].t)})`; }
+    const prev = series.filter((s) => s.t < recent[0].t).slice(-15);
+    if (prev.length < 2) {
+      varCards.push({ c, status: ["Sin referencia", "warning"], answer: "", why: "Todavía hay pocas carreras con este dato para comparar." });
+      continue;
+    }
+    const mz = (l) => l.reduce((s, x) => s + x.z, 0) / l.length;
+    const mr = (l) => l.reduce((s, x) => s + x.resid, 0) / l.length;
+    const dz = mz(recent) - mz(prev);
+    const status = dz > 0.4 ? ["Mejoró", "good"] : dz < -0.4 ? ["Necesita atención", "critical"] : ["Estable", "warning"];
+    const nat = natural(c.key, mr(recent) - mr(prev));
+    const why = `${nat.at ? nat.at[0].toUpperCase() + nat.at.slice(1) + ", c" : "C"}omparando ${recentDesc.startsWith("últimos") ? "los " : ""}${recentDesc} con las ${prev.length} anteriores.`;
+    varCards.push({ c, status, answer: nat.answer, why });
+  }
+  // Grouped: what improved first, on its own; then what holds; then what needs attention.
+  // In each card the answer (the number) goes first and stands out; the explanation after.
+  const card = (v) => `<div class="eff-var ${v.status[1]}"><span class="name">${v.c.label}<span class="pill ${v.status[1]}">${v.status[0]}</span></span>${v.answer ? `<span class="answer">${v.answer}</span>` : ""}<span class="why">${v.why}</span></div>`;
+  const GROUPS = [["Mejoró", "good", "Lo que mejoró"], ["Estable", "warning", "Lo que se mantiene"], ["Necesita atención", "critical", "Lo que necesita atención"], ["Sin referencia", "warning", "Todavía sin referencia"]];
+  $("effVars").innerHTML = varCards.length
+    ? GROUPS.map(([st, tone, title]) => { const l = varCards.filter((v) => v.status[0] === st); return l.length ? `<div class="eff-group ${tone}"><div class="eff-gh">${title}</div><div class="eff-vars">${l.map(card).join("")}</div></div>` : ""; }).join("")
+    : `<p class="caption">Sin datos suficientes todavía.</p>`;
+  const notRecorded = neverSeen.filter((n) => !n.anyRaw).map((n) => n.label.toLowerCase());
+  const tooFew = neverSeen.filter((n) => n.anyRaw).map((n) => n.label.toLowerCase());
+  const miss = [];
+  if (notRecorded.length) miss.push(`Sin registrar en tus carreras hasta ahora (no restan puntos): ${notRecorded.join(", ")}. El Forerunner 265 mide la potencia desde la muñeca; tiempo de contacto, oscilación y ratio vertical necesitan una banda de pecho compatible (HRM-Pro, HRM 600) o el Running Dynamics Pod.`);
+  if (tooFew.length) miss.push(`Con dato pero todavía sin suficientes carreras para comparar: ${tooFew.join(", ")}.`);
+  $("effMissing").textContent = miss.join(" ");
+}
+
+// Pace at the same heart rate: recent runs against earlier ones.
+function renderPaceVsHeartRate(model, detailCache) {
+  const { DAY, nowT, effRuns, paceOk } = model;
+  const $ = (id) => document.getElementById(id);
+  const fmtD = (t) => fmtEs.format(new Date(t));
+  // ---------- B. Ritmo vs frecuencia cardíaca ----------
+  const hrRuns = effRuns.filter((r) => r.avgHr != null && paceOk(r));
+  if (hrRuns.length < 4) {
+    $("phInsight").textContent = "Hacen falta al menos 4 carreras con frecuencia cardíaca (y sin mucho desnivel) para analizar esta relación.";
+    return;
+  }
+  // Recent window: last 60 days; if there aren't 3 HR runs there, fall
+  // back to your most recent HR runs and say so — never a silent blank.
+  let recent = hrRuns.filter((r) => nowT - r.t <= 60 * DAY);
+  let recentName = "los últimos 60 días";
+  if (recent.length < 3) {
+    recent = hrRuns.slice(-Math.min(8, Math.floor(hrRuns.length / 2)));
+    recentName = `tus últimas ${recent.length} carreras con frecuencia cardíaca (desde ${fmtD(recent[0].t)})`;
+  }
+  const recentStart = recent[0].t;
+  let prev = hrRuns.filter((r) => r.t < recentStart && recentStart - r.t <= 180 * DAY);
+  if (prev.length < 3) prev = hrRuns.filter((r) => r.t < recentStart).slice(-15);
+  const sPace = paceText;
+
+  // Matched comparison: each recent run vs earlier runs within ±3 ppm.
+  const matches = recent.map((r) => {
+    const m = prev.filter((p) => Math.abs(p.avgHr - r.avgHr) <= 3);
+    return m.length ? { dPace: (median(m.map((p) => p.pace)) - r.pace) * 60, dHr: r.avgHr - m.reduce((s, p) => s + p.avgHr, 0) / m.length } : null;
+  }).filter(Boolean);
+  if (matches.length) {
+    const dP = matches.reduce((s, m) => s + m.dPace, 0) / matches.length;
+    const dH = matches.reduce((s, m) => s + m.dHr, 0) / matches.length;
+    const h = Math.round(Math.abs(dH));
+    const hrSame = h < 1 ? "con la misma frecuencia cardíaca" : `con ${h} ${h === 1 ? "pulsación" : "pulsaciones"} por minuto ${dH > 0 ? "más" : "menos"}`;
+    const s = Math.round(Math.abs(dP));
+    const n = matches.length;
+    const base = `En ${recentName}: ${n} ${n === 1 ? "carrera comparada" : "carreras comparadas"} con otras anteriores de frecuencia cardíaca parecida (3 pulsaciones por minuto más o menos).`;
+    $("phInsight").innerHTML = Math.abs(dP) < 4
+      ? insightHtml(`Mismo ritmo, ${hrSame}`, "", `${base} Tu eficiencia aeróbica no cambió de forma apreciable.`)
+      : dP > 0
+        ? insightHtml(`${s} segundos por kilómetro más rápido, ${hrSame}`, "good", `${base} Sugiere una mejora de tu eficiencia aeróbica.`)
+        : insightHtml(`${s} segundos por kilómetro más lento, ${hrSame}`, "critical", `${base} Puede ser fatiga, calor o pérdida de forma: vale la pena mirarlo en las próximas semanas.`);
+  } else {
+    $("phInsight").textContent = `En ${recentName} no hay carreras previas con una frecuencia cardíaca parecida (±3 ppm) para comparar ritmo a igual esfuerzo.`;
+  }
+
+  // Scatter: per run or per lap (laps loaded lazily from the detail files).
+  const recentIds = new Set(recent.map((r) => r.id));
+  let phMode = "run";
+  $("phModePills").innerHTML = `<button data-m="run" class="active">Por carrera</button><button data-m="lap">Por parcial</button>`;
+  $("phLegend").innerHTML = `<span style="--dot:var(--accent)">Recientes: ${recentName}</span><span style="--dot:var(--ink-faint)">Anteriores</span>`;
+  async function drawScatter() {
+    let items;
+    if (phMode === "run") {
+      items = hrRuns.map((r) => ({ x: r.avgHr, y: r.pace, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b><br>${r.distanceKm.toFixed(1)} km · ${sPace(r.gapPaceMinPerKm ?? r.paceMinPerKm)}/km${r.heat >= 1 ? ` (${sPace(r.pace)}/km corregido por calor)` : ""} · ${Math.round(r.avgHr)} ppm` }));
+    } else {
+      $("phScatter").innerHTML = `<p class="caption">Cargando parciales…</p>`;
+      items = [];
+      for (const r of hrRuns.filter((x) => x.hasDetail).slice(-60)) {
+        let d = detailCache.get(r.id);
+        if (!d) {
+          try { const res = await fetch(`./data/details/${r.id}.json`, { cache: "force-cache" }); if (!res.ok) continue; d = await res.json(); detailCache.set(r.id, d); } catch { continue; }
+        }
+        for (const s of d.splits || []) {
+          const p = s.gapPaceMinPerKm ?? s.paceMinPerKm;
+          if (s.avgHr && p && s.distanceM >= 800 && p >= 3 && p <= 12) items.push({ x: s.avgHr, y: p, hi: recentIds.has(r.id), tip: `<b>${fmtD(r.t)}</b> · parcial ${s.index}<br>${sPace(p)}/km · ${Math.round(s.avgHr)} ppm` });
+        }
+      }
+      if (!items.length) { $("phScatter").innerHTML = `<p class="caption">No hay parciales con frecuencia cardíaca en las carreras con detalle descargado.</p>`; return; }
+    }
+    $("phScatter").innerHTML = scatterSvg(items, { xLabel: "Frecuencia cardíaca media (ppm)", yLabel: "ritmo (min/km) · más arriba = más rápido" });
+  }
+  document.querySelectorAll("#phModePills button").forEach((b) => b.addEventListener("click", () => {
+    phMode = b.dataset.m;
+    document.querySelectorAll("#phModePills button").forEach((x) => x.classList.toggle("active", x === b));
+    drawScatter();
+  }));
+  drawScatter();
+
+  // Pace at a fixed reference HR, month by month (fit on the prior 120 days).
+  const refHr = Math.round(median(hrRuns.map((r) => r.avgHr)));
+  const trend = [];
+  const firstM = new Date(hrRuns[0].t); firstM.setDate(1);
+  for (let m = new Date(firstM); m.getTime() <= nowT; m.setMonth(m.getMonth() + 1)) {
+    const end = new Date(m); end.setMonth(end.getMonth() + 1);
+    const endT = end.getTime();
+    if (!hrRuns.some((r) => r.t >= m.getTime() && r.t < endT)) continue;
+    const win = hrRuns.filter((r) => r.t < endT && endT - r.t <= 120 * DAY);
+    if (win.length < 4) continue;
+    const mx = win.reduce((s, r) => s + r.avgHr, 0) / win.length, my = win.reduce((s, r) => s + r.pace, 0) / win.length;
+    let sxx = 0, sxy = 0; for (const r of win) { sxx += (r.avgHr - mx) ** 2; sxy += (r.avgHr - mx) * (r.pace - my); }
+    const slope = sxx > 1e-9 ? sxy / sxx : 0;
+    const p = my + slope * (refHr - mx);
+    if (p >= 3 && p <= 12) trend.push({ t: new Date(m.getFullYear(), m.getMonth(), 15).getTime(), p, n: win.length });
+  }
+  if (trend.length >= 2) {
+    const lo = Math.min(...trend.map((x) => x.p)), hi = Math.max(...trend.map((x) => x.p));
+    const pad = Math.max(0.1, (hi - lo) * 0.15);
+    // Pace is plotted with faster (lower min/km) at the top.
+    $("phTrend").innerHTML = lineScatterSvg({
+      xs: trend.map((x) => x.t), ys: trend.map((x) => -x.p), line: trend.map((x) => -x.p),
+      yMin: -(hi + pad), yMax: -(lo - pad), yFmt: (v) => sPace(-v),
+      tip: (i) => `<b>${new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(new Date(trend[i].t))}</b><br>${sPace(trend[i].p)}/km a ${refHr} ppm<br>${trend[i].n} carreras en la ventana de 120 días`,
+    });
+    const histMed = median(trend.slice(0, -1).map((x) => x.p));
+    const d = (histMed - trend[trend.length - 1].p) * 60;
+    setParas("phTrendNote", [`Ritmo estimado a ${refHr} ppm (tu frecuencia cardíaca media típica), ajustando una recta ritmo↔frecuencia cardíaca a las carreras de los 120 días previos a cada mes.`, `Más arriba en el gráfico significa más rápido al mismo esfuerzo.`, `Último valor (${new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(new Date(trend[trend.length - 1].t))}): ${sPace(trend[trend.length - 1].p)}/km, ${Math.abs(d) < 4 ? "en línea con" : `${Math.abs(d).toFixed(0)} s/km ${d >= 0 ? "más rápido que" : "más lento que"}`} tu mediana histórica (${sPace(histMed)}/km) a la misma frecuencia cardíaca.`]);
+  } else {
+    $("phTrend").innerHTML = "";
+    setParas("phTrendNote", ["Todavía no hay suficientes meses con carreras con frecuencia cardíaca para trazar la evolución."]);
+  }
+
+  // Similar-intensity comparison: 10-bpm bands, recent vs earlier.
+  const band = (hr) => Math.floor(hr / 10) * 10;
+  const bands = [...new Set([...recent, ...prev].map((r) => band(r.avgHr)))].sort((a, b) => a - b);
+  const rows = bands.map((b) => {
+    const rc = recent.filter((r) => band(r.avgHr) === b), pv = prev.filter((r) => band(r.avgHr) === b);
+    const mr = rc.length ? median(rc.map((r) => r.pace)) : null, mp = pv.length ? median(pv.map((r) => r.pace)) : null;
+    const d = mr != null && mp != null ? (mp - mr) * 60 : null;
+    const cls = d == null ? "" : Math.abs(d) < 4 ? "" : d > 0 ? "color:var(--good)" : "color:var(--critical)";
+    return `<tr><td>${b}–${b + 9} ppm</td><td class="mono">${mr != null ? sPace(mr) + "/km" : "—"} <span style="color:var(--ink-faint)">(${rc.length})</span></td><td class="mono">${mp != null ? sPace(mp) + "/km" : "—"} <span style="color:var(--ink-faint)">(${pv.length})</span></td><td class="mono" style="${cls}">${d == null ? "—" : (d >= 0 ? "−" : "+") + Math.abs(d).toFixed(0) + " s/km"}</td></tr>`;
+  });
+  $("phBands").innerHTML = `<thead><tr><th>Frecuencia cardíaca media</th><th>Reciente</th><th>Anterior</th><th>Cambio de ritmo</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+  setParas("phBandsNote", [`Reciente: ${recentName}. Anterior: ${prev.length} carreras previas.`, `Cada fila es la mediana de ritmo para esa franja de frecuencia cardíaca; entre paréntesis, la cantidad de carreras.`, `Un cambio con “−” significa más rápido al mismo esfuerzo.`]);
+}
+
+// Shared SVG helpers for the improvement card (hand-rolled like the rest
+// of the page; hover/tap tooltips via [data-tip]).
+function svgFrame(W, H, M) { return { W, H, M, iw: W - M.l - M.r, ih: H - M.t - M.b }; }
+function lineScatterSvg({ xs, ys, line, yMin, yMax, yTicks, yFmt = (v) => v.toFixed(0), ref, tip }) {
+  const f = svgFrame(640, 240, { l: 44, r: 14, t: 12, b: 26 });
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const X = (t) => f.M.l + (x1 === x0 ? f.iw / 2 : ((t - x0) / (x1 - x0)) * f.iw);
+  const Y = (v) => f.M.t + (1 - (v - yMin) / (yMax - yMin)) * f.ih;
+  const ticks = yTicks || [0, 1, 2, 3, 4].map((i) => yMin + ((yMax - yMin) * i) / 4);
+  const span = x1 - x0;
+  const xt = [0, 0.25, 0.5, 0.75, 1].map((p) => x0 + span * p);
+  const xf = new Intl.DateTimeFormat("es-AR", span > 400 * 864e5 ? { month: "numeric", year: "numeric" } : { day: "numeric", month: "numeric" });
+  const grid = ticks.map((v) => `<line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
+  const yl = ticks.map((v) => `<text x="${f.M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${yFmt(v)}</text>`).join("");
+  const xl = xt.map((t) => `<text x="${X(t)}" y="${f.H - 6}" text-anchor="middle">${xf.format(new Date(t))}</text>`).join("");
+  const path = line ? `<path d="${line.map((v, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join("")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>` : "";
+  const refLine = ref ? `<g class="ref"><line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(ref.y)}" y2="${Y(ref.y)}"/><text x="${f.W - f.M.r}" y="${Y(ref.y) - 4}" text-anchor="end">${ref.label}</text></g>` : "";
+  const dots = ys.map((v, i) => `<circle cx="${X(xs[i])}" cy="${Y(v)}" r="4" fill="var(--accent)" fill-opacity=".45" stroke="var(--surface)" stroke-width="2"/><circle class="hit" cx="${X(xs[i])}" cy="${Y(v)}" r="11" data-tip="${encodeURIComponent(tip(i))}"/>`).join("");
+  return `<svg viewBox="0 0 ${f.W} ${f.H}" role="img"><g class="grid">${grid}</g><g class="axis">${yl}${xl}</g>${refLine}${path}${dots}</svg>`;
+}
+function scatterSvg(items, { xLabel, yLabel }) {
+  const f = svgFrame(640, 280, { l: 44, r: 14, t: 18, b: 34 });
+  const xsA = items.map((i) => i.x), ysA = items.map((i) => i.y);
+  const x0 = Math.floor(Math.min(...xsA) / 5) * 5 - 2, x1 = Math.ceil(Math.max(...xsA) / 5) * 5 + 2;
+  const y0 = Math.min(...ysA) - 0.15, y1 = Math.max(...ysA) + 0.15;
+  const X = (v) => f.M.l + ((v - x0) / (x1 - x0)) * f.iw;
+  const Y = (v) => f.M.t + ((v - y0) / (y1 - y0)) * f.ih; // faster (smaller) pace at top
+  const yt = [0, 1, 2, 3, 4].map((i) => y0 + ((y1 - y0) * i) / 4);
+  const xt = [0, 1, 2, 3, 4].map((i) => x0 + ((x1 - x0) * i) / 4);
+  const sP = paceText;
+  const grid = yt.map((v) => `<line x1="${f.M.l}" x2="${f.W - f.M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
+  const axis = yt.map((v) => `<text x="${f.M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${sP(v)}</text>`).join("") +
+    xt.map((v) => `<text x="${X(v)}" y="${f.H - 18}" text-anchor="middle">${Math.round(v)}</text>`).join("") +
+    `<text x="${f.M.l + f.iw / 2}" y="${f.H - 3}" text-anchor="middle">${xLabel}</text><text x="${f.M.l}" y="11">${yLabel}</text>`;
+  // Older points first so the highlighted recent ones paint on top.
+  const ordered = [...items].sort((a, b) => a.hi - b.hi);
+  const dots = ordered.map((i) => `<circle cx="${X(i.x)}" cy="${Y(i.y)}" r="${i.hi ? 5 : 4}" fill="${i.hi ? "var(--accent)" : "var(--ink-faint)"}" fill-opacity="${i.hi ? 0.9 : 0.45}" stroke="var(--surface)" stroke-width="2"/><circle class="hit" cx="${X(i.x)}" cy="${Y(i.y)}" r="10" data-tip="${encodeURIComponent(i.tip)}"/>`).join("");
+  return `<svg viewBox="0 0 ${f.W} ${f.H}" role="img"><g class="grid">${grid}</g><g class="axis">${axis}</g>${dots}</svg>`;
 }
 
 // ---------- Wellness ----------
@@ -3839,345 +3862,425 @@ function renderAdvice(ctx) {
 // ---------- Informe de carrera: every input of one run, read against your own history ----------
 function renderRunReport(ctx) {
   const { activities, med, kmR, wellHist, DATA, fmtHm, estLoad, showActivityDetail } = ctx;
-  (function () {
-    const $ = (id) => document.getElementById(id);
-    const card = $("sec-report");
-    if (!card) return;
-    const runs = activities.filter((a) => a.distanceKm >= 1 && a.paceMinPerKm > 2.5 && a.paceMinPerKm < 12);
-    if (!runs.length) { card.hidden = true; return; }
-    const dayMs = 864e5;
-    const dDiff = (a, b) => Math.round((Date.parse(a.slice(0, 10) + "T12:00:00") - Date.parse(b.slice(0, 10) + "T12:00:00")) / dayMs);
-    const paceOf = (a) => a.gapPaceMinPerKm ?? a.paceMinPerKm;
-    const sTxt = (dMin) => `${Math.round(Math.abs(dMin) * 60)} s/km`;
-    const pTxt = (p) => fmtPace(p).replace("/km", "");
-    const maxHrRef = (() => { const v = activities.map((a) => a.maxHr).filter((x) => x > 120).sort((a, b) => b - a); return v.length > 1 ? v[1] : v[0] || null; })();
-    const TE_LABEL = { RECOVERY: "Recuperación", BASE: "Base aeróbica", TEMPO: "Tempo", THRESHOLD: "Umbral", VO2MAX: "VO2 máx.", ANAEROBIC_CAPACITY: "Anaeróbico", SPRINT: "Velocidad", LACTATE_THRESHOLD: "Umbral" };
+  const $ = (id) => document.getElementById(id);
+  const card = $("sec-report");
+  if (!card) return;
+  const runs = activities.filter((a) => a.distanceKm >= 1 && a.paceMinPerKm > 2.5 && a.paceMinPerKm < 12);
+  if (!runs.length) { card.hidden = true; return; }
+  const dayMs = 864e5;
+  const dDiff = (a, b) => Math.round((Date.parse(a.slice(0, 10) + "T12:00:00") - Date.parse(b.slice(0, 10) + "T12:00:00")) / dayMs);
+  const paceOf = (a) => a.gapPaceMinPerKm ?? a.paceMinPerKm;
+  const sTxt = (dMin) => `${Math.round(Math.abs(dMin) * 60)} s/km`;
+  const pTxt = (p) => fmtPace(p).replace("/km", "");
+  const maxHrRef = (() => { const v = activities.map((a) => a.maxHr).filter((x) => x > 120).sort((a, b) => b - a); return v.length > 1 ? v[1] : v[0] || null; })();
+  const TE_LABEL = { RECOVERY: "Recuperación", BASE: "Base aeróbica", TEMPO: "Tempo", THRESHOLD: "Umbral", VO2MAX: "VO2 máx.", ANAEROBIC_CAPACITY: "Anaeróbico", SPRINT: "Velocidad", LACTATE_THRESHOLD: "Umbral" };
+  // Everything the analysis and the report read, in one place.
+  const env = { runs, dDiff, paceOf, sTxt, pTxt, maxHrRef, TE_LABEL, med, kmR, wellHist, DATA, fmtHm, estLoad };
+  const analyze = (a, detail) => analyzeRun(a, detail, env);
+  const render = (m) => drawRunReport(m, env);
 
-    function analyze(a, detail) {
-      const prev = runs.filter((b) => b.date < a.date);
-      const near2y = prev.filter((b) => dDiff(a.date, b.date) <= 730);
-      const pool = near2y.length >= 8 ? near2y : prev;
-      let sim = pool.filter((b) => Math.abs(b.distanceKm - a.distanceKm) <= a.distanceKm * 0.35);
-      const simIsDistance = sim.length >= 4;
-      if (!simIsDistance) sim = pool;
-      const p = paceOf(a);
-      const simPace = med(sim.map(paceOf));
-      const faster = sim.filter((b) => paceOf(b) > p).length;
-      const pctRank = sim.length ? faster / sim.length : null;
-      const nearPace = pool.filter((b) => Math.abs(paceOf(b) - p) <= 0.25);
-      const typDist = med(pool.slice(0, 20).map((b) => b.distanceKm));
-      const m = { a, p, sim, simIsDistance, simPace, pctRank, pool, typDist, detail, findings: [] };
-      const F = (k, t) => m.findings.push([k, t]);
 
-      // Conditions: heat (temp + dew point), cold, wind.
-      {
-        const w = a.weather;
-        const hc = heatCost(w);
-        m.heatPct = hc;
-        if (hc >= 1) {
-          const cost = (p * hc) / 100;
-          F(hc >= 4 ? "watch" : "improve", `Hacía ${Math.round(w.tempC)} °C con punto de rocío de ${Math.round(w.dewC)} °C: ese calor y humedad cuestan ≈${sTxt(cost)}. En un día fresco este esfuerzo equivale a ≈${pTxt(p - cost)}/km${hc >= 4 ? ". Con este calor, hidratate antes y bajá el ritmo sin culpa" : ""}.`);
-        } else if (w && w.tempC != null && w.tempC <= 3) {
-          F("improve", `Hacía ${Math.round(w.tempC)} °C${w.feelsC != null && w.feelsC < w.tempC - 1 ? ` (sensación ${Math.round(w.feelsC)} °C)` : ""}: con frío conviene alargar el calentamiento; los primeros km suelen salir más lentos.`);
-        } else if (w && w.tempC != null && hc === 0 && w.tempC >= 6 && w.tempC <= 16) {
-          F("good", `Condiciones ideales para correr: ${Math.round(w.tempC)} °C${w.humidity != null ? ` y ${w.humidity}% de humedad` : ""}.`);
-        }
-        if (w?.windKmh >= 25) F("improve", `Viento de ${w.windKmh} km/h: en los tramos en contra el ritmo cae aunque el esfuerzo sea el mismo.`);
-      }
-
-      // Session type: Garmin's training-effect label when the watch gives one,
-      // else heart rate vs your max, else pace vs your habitual pace.
-      if (a.trainingEffectLabel && TE_LABEL[a.trainingEffectLabel]) m.type = TE_LABEL[a.trainingEffectLabel];
-      else if (a.avgHr && maxHrRef) {
-        const r = a.avgHr / maxHrRef;
-        m.type = r < 0.75 ? "Rodaje suave" : r < 0.82 ? "Rodaje aeróbico" : r < 0.88 ? "Tempo" : "Intensa";
-        m.hrPct = r;
-      } else if (simPace != null) {
-        const d = p - simPace;
-        m.type = d < -0.25 ? "Ritmo fuerte" : d > 0.33 ? "Rodaje suave" : "Rodaje habitual";
-      } else m.type = "Carrera";
-      if (typDist && a.distanceKm >= Math.max(8, typDist * 1.4)) m.type = "Tirada larga";
-
-      // Pace vs habitual
-      if (simPace != null && sim.length >= 3) {
-        const d = p - simPace;
-        m.paceDelta = d;
-        const what = simIsDistance ? `tus carreras de distancia parecida (${sim.length})` : `tus carreras anteriores (${sim.length})`;
-        if (d <= -5 / 60) F("good", `Ritmo ${pTxt(p)}: <b>${sTxt(d)} más rápido</b> que la mediana de ${what}; más rápida que el ${Math.round(pctRank * 100)}% de ellas.`);
-        else if (d >= 10 / 60) F(m.type === "Rodaje suave" || m.type === "Tirada larga" ? "good" : "improve", `Ritmo ${pTxt(p)}: ${sTxt(d)} más lento que la mediana de ${what}${m.type === "Rodaje suave" || m.type === "Tirada larga" ? " — bien para un día suave, así se construye base" : ""}.`);
-        else F("good", `Ritmo ${pTxt(p)}, en línea con ${what} (mediana ${pTxt(simPace)}).`);
-      }
-
-      // Same route
-      if (a.locationKey && a.locationKey !== "unknown") {
-        const route = prev.filter((b) => b.locationKey === a.locationKey && Math.abs(b.distanceKm - a.distanceKm) <= a.distanceKm * 0.2);
-        if (route.length >= 2) {
-          const all = [...route, a].sort((x, y) => paceOf(x) - paceOf(y));
-          const rank = all.indexOf(a) + 1, bestR = all[0];
-          m.route = { rank, n: all.length, best: bestR, name: a.locationName || "ese recorrido" };
-          if (rank === 1) F("good", `<b>Tu mejor marca</b> en ${m.route.name} sobre esta distancia (${all.length} veces corrida).`);
-          else if (rank <= Math.ceil(all.length / 3)) F("good", `${rank}ª más rápida de ${all.length} en ${m.route.name} (mejor: ${pTxt(paceOf(bestR))} el ${fmtDate(bestR.date)}).`);
-          else F("improve", `En ${m.route.name}: ${rank}ª de ${all.length}; tu mejor ahí fue ${pTxt(paceOf(bestR))} (${fmtDate(bestR.date)}).`);
-        }
-      }
-
-      // Cadence & stride vs runs at a similar pace (both rise with speed).
-      const cadRef = med(nearPace.map((b) => b.avgCadence));
-      if (a.avgCadence != null && cadRef != null && nearPace.length >= 3) {
-        m.cadDelta = a.avgCadence - cadRef;
-        if (m.cadDelta >= 2) F("good", `Cadencia ${Math.round(a.avgCadence)} pasos/min: +${m.cadDelta.toFixed(0)} sobre lo que solés dar a este ritmo. Zancada más ágil.`);
-        else if (m.cadDelta <= -3) F("improve", `Cadencia ${Math.round(a.avgCadence)} pasos/min, ${Math.abs(m.cadDelta).toFixed(0)} menos de lo habitual a este ritmo: puede ser cansancio de piernas.`);
-      }
-      if (a.avgCadence != null && a.avgCadence < 165 && !(m.cadDelta <= -3)) F("improve", `Cadencia ${Math.round(a.avgCadence)} pasos/min: apuntá a ≈${Math.round(Math.min(175, a.avgCadence * 1.05))} con pasos más cortos; reduce el impacto por pisada.`);
-      const strRef = med(nearPace.map((b) => b.avgStrideM));
-      if (a.avgStrideM != null && strRef != null) m.strDelta = a.avgStrideM - strRef;
-
-      // Terrain
-      if (a.elevationGainM != null && a.distanceKm) {
-        m.mPerKm = a.elevationGainM / a.distanceKm;
-        const typM = med(pool.map((b) => b.elevationGainM != null && b.distanceKm ? b.elevationGainM / b.distanceKm : null));
-        if (m.mPerKm >= 15) F("watch", `Recorrido exigente: ${Math.round(m.mPerKm)} m de subida por km${typM != null ? ` (lo tuyo suele ser ${Math.round(typM)})` : ""}. El ritmo no es comparable 1 a 1.`);
-      }
-
-      // Heart rate
-      if (a.avgHr) {
-        const hrNear = nearPace.filter((b) => b.avgHr);
-        const hrRef = med(hrNear.map((b) => b.avgHr));
-        if (hrRef != null && hrNear.length >= 3) {
-          m.hrDelta = a.avgHr - hrRef;
-          if (m.hrDelta <= -3) F("good", `Frecuencia cardíaca ${a.avgHr} ppm: <b>${Math.abs(m.hrDelta).toFixed(0)} ppm menos</b> de lo que te cuesta este ritmo habitualmente. Más eficiencia aeróbica.`);
-          else if (m.hrDelta >= 4) F("watch", `Frecuencia cardíaca ${a.avgHr} ppm: ${m.hrDelta.toFixed(0)} ppm más de lo habitual a este ritmo. Puede ser calor, poco descanso o fatiga acumulada.`);
-          else F("good", `Frecuencia cardíaca ${a.avgHr} ppm, la de siempre a este ritmo.`);
-        }
-        if (m.hrPct && m.hrPct >= 0.88 && a.distanceKm >= 5) F("watch", `Fue intensa (frecuencia cardíaca media al ${Math.round(m.hrPct * 100)}% de tu máxima): dale 48 h antes de otra sesión dura.`);
-      } else F("watch", "Sin frecuencia cardíaca: no se puede medir el esfuerzo interno ni la deriva. Con el 265 (sensor de muñeca activo) este informe suma frecuencia cardíaca, zonas y eficiencia.");
-
-      // Pacing, from km splits
-      const splits = ((detail && detail.splits) || []).filter((s) => s.distanceM >= 900 && s.paceMinPerKm > 2.5 && s.paceMinPerKm < 15);
-      if (splits.length >= 3) {
-        const ps = splits.map((s) => s.paceMinPerKm);
-        const mean = ps.reduce((s, x) => s + x, 0) / ps.length;
-        const cv = Math.sqrt(ps.reduce((s, x) => s + (x - mean) ** 2, 0) / ps.length) / mean;
-        const h = Math.floor(ps.length / 2);
-        const avg = (l) => l.reduce((s, x) => s + x, 0) / l.length;
-        const half = avg(ps.slice(ps.length - h)) - avg(ps.slice(0, h));
-        const fi = ps.indexOf(Math.min(...ps));
-        m.pacing = { splits, cv, half, fastest: fi + 1, fastestPace: ps[fi] };
-        if (half <= -3 / 60) F("good", `<b>Segunda mitad más rápida</b>: cerraste ${sTxt(half)} más rápido que el arranque. Así se corre una carrera.`);
-        else if (half >= 10 / 60) F("improve", `Te apagaste: la segunda mitad fue ${sTxt(half)} más lenta. Arrancá 5–10 s/km más tranquilo.`);
-        if (cv <= 0.03) F("good", `Ritmo muy parejo: los km variaron solo ${(cv * 100).toFixed(1)}%.`);
-        else if (cv >= 0.08 && !(m.mPerKm >= 15)) F("improve", `Ritmo irregular (variación ${(cv * 100).toFixed(0)}% entre km): en rodajes, buscá un ritmo constante.`);
-      }
-
-      // Streams: cadence fade and aerobic decoupling (pace:HR) in the second half.
-      const st = (detail && detail.streams) || [];
-      if (st.length > 40) {
-        const third = Math.floor(st.length / 3);
-        const cA = med(st.slice(0, third).map((x) => x.cadence)), cB = med(st.slice(-third).map((x) => x.cadence));
-        if (cA && cB && cA - cB >= 4) F("watch", `La cadencia cayó ${Math.round(cA - cB)} pasos/min en el último tercio: señal de fatiga muscular. Fuerza de piernas y core ayudan a sostenerla.`);
-        const withHr = st.filter((x) => x.hr && x.pace > 2.5 && x.pace < 15);
-        if (withHr.length > 40) {
-          const hh = Math.floor(withHr.length / 2);
-          const eff = (l) => med(l.map((x) => (1000 / x.pace) / x.hr));
-          const e1 = eff(withHr.slice(0, hh)), e2 = eff(withHr.slice(hh));
-          if (e1 && e2) {
-            m.decoupling = (e1 - e2) / e1;
-            if (m.decoupling > 0.05) F("watch", `Deriva cardíaca de ${(m.decoupling * 100).toFixed(0)}%: en la segunda mitad tu corazón trabajó más para el mismo ritmo. Por debajo de 5% indica buena base.`);
-            else F("good", `Deriva cardíaca ${(Math.max(0, m.decoupling) * 100).toFixed(1)}%: corazón estable de principio a fin, buena base aeróbica.`);
-          }
-        }
-      }
-
-      // Context: rest, previous week, night before.
-      const before = prev[0];
-      m.restDays = before ? dDiff(a.date, before.date) : null;
-      const wk = runs.filter((b) => b.date < a.date && dDiff(a.date, b.date) <= 7);
-      const base4 = runs.filter((b) => b.date < a.date && dDiff(a.date, b.date) > 7 && dDiff(a.date, b.date) <= 35);
-      m.weekKm = wk.reduce((s, b) => s + b.distanceKm, 0);
-      m.base4Km = base4.reduce((s, b) => s + b.distanceKm, 0) / 4;
-      if (m.restDays != null && m.restDays >= 14) F("watch", `Volviste tras ${m.restDays} días sin correr: las primeras 2 semanas, volumen bajo y ritmo cómodo.`);
-      else if (m.restDays === 1 && m.type !== "Rodaje suave") F("watch", "Corriste dos días seguidos: alterná días fuertes con suaves para asimilar la carga.");
-      if (m.base4Km > 3 && m.weekKm + a.distanceKm > m.base4Km * 1.5) F("watch", `Con esta carrera la semana suma ${kmR(m.weekKm + a.distanceKm)} km, bastante más que tu promedio (${kmR(m.base4Km)} km/semana). Ojo con el salto.`);
-      const night = wellHist.find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr, incomplete: isIncompleteNight(DATA.wellness.today) } : null);
-      m.night = night && !night.incomplete && (night.sleep_duration_s || night.hrv || night.resting_hr) ? night : null;
-      if (m.night && m.night.sleep_duration_s && m.night.sleep_duration_s < 6 * 3600) F("watch", `La noche anterior dormiste ${fmtHm(m.night.sleep_duration_s)}: con poco sueño el mismo ritmo cuesta más, tenelo en cuenta al leer esta carrera.`);
-
-      // Watch-measured dynamics (Forerunner 265): shown when present, vs your own median.
-      const DYN = [
-        { k: "avgPower", label: "Potencia", unit: "W", better: 0 },
-        { k: "gctMs", label: "Contacto con el suelo", unit: "ms", better: -1 },
-        { k: "verticalOscCm", label: "Oscilación vertical", unit: "cm", better: -1, dec: 1 },
-        { k: "verticalRatio", label: "Ratio vertical", unit: "%", better: -1, dec: 1 },
-        { k: "gctBalanceLeft", label: "Balance (izq.)", unit: "%", better: 0, dec: 1 },
-        { k: "aerobicEffect", label: "Efecto aeróbico", unit: "/5", better: 0, dec: 1 },
-        { k: "anaerobicEffect", label: "Efecto anaeróbico", unit: "/5", better: 0, dec: 1 },
-        { k: "staminaEnd", label: "Resistencia al final", unit: "%", better: 0 },
-        { k: "avgRespiration", label: "Respiración", unit: "rpm", better: 0 },
-        { k: "vo2max", label: "VO2 máx.", unit: "", better: 1 },
-      ];
-      m.dyn = DYN.filter((d) => a[d.k] != null).map((d) => {
-        const ref = med(prev.slice(0, 30).map((b) => b[d.k]));
-        return { ...d, v: a[d.k], ref };
-      });
-      const gct = m.dyn.find((d) => d.k === "gctMs");
-      if (gct && gct.v > 280) F("improve", `Contacto con el suelo ${Math.round(gct.v)} ms: por encima de 250–260 suele indicar zancada pesada; trabajá cadencia y técnica.`);
-      const vo = m.dyn.find((d) => d.k === "vo2max");
-      if (vo && vo.ref != null && vo.v - vo.ref >= 1) F("good", `VO2 máx. ${vo.v}: sube respecto de tu valor habitual (${vo.ref}).`);
-      if (a.aerobicEffect != null && a.aerobicEffect >= 4 && a.distanceKm < 8) F("watch", `Efecto aeróbico ${a.aerobicEffect.toFixed(1)}: sesión de alto impacto, pedí recuperación.`);
-
-      // Headline
-      const pr = pctRank != null && sim.length >= 3 ? Math.round(pctRank * 100) : null;
-      m.score = pr;
-      m.headline = pr == null ? `${m.type} de ${kmR(a.distanceKm)} km`
-        : pr >= 80 ? `${m.type}: de tus mejores ${simIsDistance ? "a esta distancia" : "carreras"}`
-        : pr >= 55 ? `${m.type}: por encima de tu nivel habitual`
-        : pr >= 30 ? `${m.type}: en tu nivel habitual`
-        : `${m.type}: más lenta que lo habitual`;
-      return m;
-    }
-
-    function splitsSvg(pc) {
-      const ps = pc.splits.map((s) => s.paceMinPerKm);
-      const W = 640, H = 150, M = { l: 6, r: 6, t: 20, b: 22 }, ih = H - M.t - M.b, bw = (W - M.l - M.r) / ps.length;
-      const slow = Math.max(...ps), fast = Math.min(...ps), span = Math.max(0.15, slow - fast);
-      const hOf = (p) => 0.3 * ih + 0.7 * ih * ((slow - p) / span);
-      const mean = ps.reduce((s, x) => s + x, 0) / ps.length;
-      const bars = ps.map((p, i) => {
-        const h = hOf(p), x = M.l + i * bw + 3, w = Math.max(4, bw - 6), best = i === pc.fastest - 1;
-        return `<rect x="${x.toFixed(1)}" y="${(M.t + ih - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-blue)" fill-opacity="${best ? 1 : 0.55}"><title>km ${i + 1}: ${pTxt(p)}/km</title></rect>` +
-          (ps.length <= 14 ? `<text x="${(x + w / 2).toFixed(1)}" y="${(M.t + ih - h - 5).toFixed(1)}" text-anchor="middle" class="bar-val">${pTxt(p)}</text>` : "") +
-          `<text x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`;
-      }).join("");
-      const yM = M.t + ih - hOf(mean);
-      return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ritmo por kilómetro"><g class="axis">${bars}</g><g class="ref"><line x1="${M.l}" x2="${W - M.r}" y1="${yM}" y2="${yM}"/></g></svg>`;
-    }
-
-    const deltaHtml = (v, good, txt) => v == null ? "" : `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${txt}</span>`;
-    function render(m) {
-      const a = m.a;
-      const tone = /fuerte|Tempo|Umbral|VO2|Intensa|Anaer|Velocidad/.test(m.type) ? "coral" : /larga/.test(m.type) ? "violet" : /suave|Recup/.test(m.type) ? "teal" : "blue";
-      $("repHead").innerHTML = `
-        ${m.score != null ? `<span class="ring" style="--p:${m.score};--rc:var(--t-${tone})"><b class="mono">${m.score}</b></span>` : ""}
-        <div class="rep-title">
-          <span class="rep-type" style="--tone:var(--t-${tone})">${m.type}</span>
-          <h3>${m.headline}</h3>
-          <span class="rep-sub">${fmtDate(a.date)} · ${a.date.slice(11, 16)} h · ${a.locationName || a.name || ""}${m.score != null ? ` · más rápida que el ${m.score}% de ${m.simIsDistance ? "tus carreras de distancia parecida" : "tus carreras anteriores"}` : ""}</span>
-        </div>`;
-      const k = [];
-      k.push({ tone: "sky", label: "Distancia", value: `${a.distanceKm.toFixed(2)} <small>km</small>`, sub: m.typDist ? deltaHtml(1, null, `tu típica: ${kmR(m.typDist)} km`) : "" });
-      k.push({ tone: "blue", label: "Ritmo", value: pTxt(m.p) + " <small>/km</small>", sub: m.paceDelta != null ? deltaHtml(1, m.paceDelta <= 0, `${m.paceDelta <= 0 ? "▲" : "▼"} ${sTxt(m.paceDelta)} ${m.paceDelta <= 0 ? "más rápido" : "más lento"}`) : "" });
-      k.push({ tone: "pink", label: "Frecuencia cardíaca media", value: a.avgHr ? `${a.avgHr} <small>ppm</small>` : "—", sub: m.hrDelta != null ? deltaHtml(1, m.hrDelta <= 0, `${m.hrDelta > 0 ? "+" : ""}${m.hrDelta.toFixed(0)} vs habitual a este ritmo`) : a.avgHr ? "" : `<span class="delta">sin sensor</span>` });
-      k.push({ tone: "teal", label: "Cadencia", value: a.avgCadence ? `${Math.round(a.avgCadence)} <small>pasos/min</small>` : "—", sub: m.cadDelta != null ? deltaHtml(1, m.cadDelta >= 0, `${m.cadDelta >= 0 ? "+" : ""}${m.cadDelta.toFixed(0)} vs habitual a este ritmo`) : "" });
-      k.push({ tone: "violet", label: "Zancada", value: a.avgStrideM ? `${(a.avgStrideM / 100).toFixed(2)} <small>m</small>` : "—", sub: m.strDelta != null ? deltaHtml(1, null, `${m.strDelta >= 0 ? "+" : ""}${m.strDelta.toFixed(0)} cm vs habitual a este ritmo`) : "" });
-      k.push({ tone: "amber", label: "Desnivel", value: a.elevationGainM != null ? `+${Math.round(a.elevationGainM)} <small>m</small>` : "—", sub: m.mPerKm != null ? deltaHtml(1, null, `${m.mPerKm.toFixed(0)} m por km`) : "" });
-      $("repKpis").innerHTML = k.map((x) => `<div class="kpi" style="--tone:var(--t-${x.tone})"><span class="label">${x.label}</span><span class="value">${x.value}</span><span class="sub">${x.sub || "&nbsp;"}</span></div>`).join("");
-
-      // Pacing block
-      if (m.pacing) {
-        const pc = m.pacing;
-        $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste <span class="hint">ritmo por km · línea = promedio</span></h3>
-          <div class="eff-chart rep-splits">${splitsSvg(pc)}</div>
-          <div class="detail-chips">
-            <span class="chip">Km más rápido <b>${pc.fastest} · ${pTxt(pc.fastestPace)}</b></span>
-            <span class="chip">2ª mitad <b>${pc.half <= 0 ? "−" : "+"}${Math.round(Math.abs(pc.half) * 60)} s/km</b></span>
-            <span class="chip">Variación entre km <b>${(pc.cv * 100).toFixed(1)}%</b></span>
-            ${m.decoupling != null ? `<span class="chip">Deriva de frecuencia cardíaca <b>${(Math.max(0, m.decoupling) * 100).toFixed(1)}%</b></span>` : ""}
-          </div>`;
-      } else {
-        $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste</h3><p class="caption">${a.hasDetail === false ? "Los tramos de esta carrera todavía no se descargaron: el sync los completa de a poco." : "Cargando tramos…"}</p>`;
-      }
-
-      // Context block
-      const ctx = [];
-      ctx.push(["Descanso previo", m.restDays == null ? "primera carrera registrada" : m.restDays === 0 ? "segunda carrera del día" : `${m.restDays} ${m.restDays === 1 ? "día" : "días"} desde la anterior`]);
-      ctx.push(["Semana previa", `${kmR(m.weekKm)} km en los 7 días anteriores${m.base4Km > 0 ? ` (tu promedio: ${kmR(m.base4Km)} km/sem)` : ""}`]);
-      if (m.route) ctx.push(["En este recorrido", `${m.route.rank}ª de ${m.route.n} en ${m.route.name}`]);
-      ctx.push(["Noche anterior", m.night ? [m.night.sleep_duration_s ? `${fmtHm(m.night.sleep_duration_s)} de sueño` : null, m.night.sleep_score ? `puntaje ${m.night.sleep_score}` : null, m.night.hrv ? `HRV ${m.night.hrv} ms` : null, m.night.resting_hr ? `Frecuencia cardíaca en reposo ${m.night.resting_hr}` : null].filter(Boolean).join(" · ") : "sin datos (el 265 los registra si dormís con el reloj)"]);
-      if (a.weather?.tempC != null) ctx.push(["Clima", weatherText(a.weather, true)]);
-      ctx.push(["Carga de la sesión", `${estLoad(a).toFixed(0)}${a.tss == null ? " (estimada por ritmo)" : ""} · ${a.calories ? a.calories + " kcal" : ""}`]);
-      $("repContext").innerHTML = `<h3 class="d-h">Contexto</h3><dl class="ctx-list">${ctx.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
-
-      // Watch dynamics
-      $("repDyn").innerHTML = m.dyn.length
-        ? `<h3 class="d-h">Datos del reloj <span class="hint">vs tu mediana</span></h3><div class="detail-chips">${m.dyn.map((d) => `<span class="chip">${d.label} <b>${d.dec ? d.v.toFixed(d.dec) : Math.round(d.v)}${d.unit ? " " + d.unit : ""}</b>${d.ref != null ? ` <span class="ref">(${d.dec ? d.ref.toFixed(d.dec) : Math.round(d.ref)})</span>` : ""}</span>`).join("")}</div>`
-        : `<h3 class="d-h">Datos del reloj</h3><p class="caption">Esta carrera es del ${a.device || "reloj anterior"}. Con el Forerunner 265 este bloque suma automáticamente potencia, contacto con el suelo, oscilación y ratio vertical, efecto de entrenamiento aeróbico/anaeróbico, stamina, respiración y VO2 máx..</p>`;
-
-      // Findings
-      const order = { watch: 0, improve: 1, good: 2 };
-      const list = [...m.findings].sort((x, y) => order[x[0]] - order[y[0]]);
-      const ses = PLAN_MATCH.get(a.id);
-      if (ses) { const c = planCheck(ses, a, m.detail); list.unshift([c.tone, `<b>Plan: ${ses.name}.</b> ${c.text}`]); }
-      $("repFindings").innerHTML = `<div class="tips-h">Lo que dice esta carrera</div>` +
-        list.map(([kk, t]) => `<div class="tip ${kk}"><span class="tag">${TIP_LABEL[kk]}</span><span>${t}</span></div>`).join("");
-    }
-
-    const cache = new Map();
-    let current = null;
-    async function select(a) {
-      current = a.id;
-      document.querySelectorAll("#runList .run-row").forEach((b) => {
-        const on = Number(b.dataset.id) === a.id;
-        b.classList.toggle("active", on);
-        b.setAttribute("aria-current", on ? "true" : "false");
-      });
-      // The full ficha belongs to one run: close it when another run is picked.
-      const det = $("activityDetailCard");
-      if (det && !det.hidden && det.dataset.id !== String(a.id)) det.hidden = true;
-      render(analyze(a, cache.get(a.id) || null));
-      if (a.hasDetail === false || cache.has(a.id)) return;
-      try {
-        const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
-        if (!res.ok) throw new Error(res.status);
-        cache.set(a.id, await res.json());
-      } catch (e) { cache.set(a.id, null); }
-      if (current === a.id) render(analyze(a, cache.get(a.id)));
-    }
-    // "Tus carreras": the newest runs as a tappable list; the report below
-    // shows whichever one is selected (the newest by default).
-    const DOW3 = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-    const PAGE = 8;
-    let shown = PAGE;
-    const rowHtmlRun = (a) => {
-      const d = new Date(a.date.slice(0, 10) + "T12:00:00");
-      const te = a.trainingEffectLabel ? TE_LABEL[a.trainingEffectLabel] : null;
-      const plan = PLAN_MATCH.get(a.id);
-      const tag = plan ? plan.kind : te;
-      const place = a.locationName || a.name || "Carrera";
-      // Climb, when the watch measured it plausibly (old watches sometimes report hundreds of meters on the flat).
-      const climb = a.elevationGainM >= 1 && a.distanceKm > 0 && a.elevationGainM / a.distanceKm <= 80 ? ` · +${Math.round(a.elevationGainM)} m de desnivel` : "";
-      return `<button type="button" class="run-row" data-id="${a.id}">
-        <span class="run-date"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}/${d.getMonth() + 1}</b></span>
-        <span class="run-main"><span class="run-km mono">${kmR(a.distanceKm)} km</span><span class="run-meta">${pTxt(a.paceMinPerKm)}/km${a.avgHr ? ` · ${a.avgHr} ppm` : ""}${climb} · ${escAttr(place)}</span></span>
-        ${tag ? `<span class="run-tag">${tag}</span>` : ""}
-        <span class="run-chev" aria-hidden="true">›</span>
-      </button>`;
-    };
-    const drawList = () => {
-      $("runList").innerHTML = runs.slice(0, shown).map(rowHtmlRun).join("");
-      $("runMore").hidden = shown >= runs.length;
-      if (current != null) document.querySelector(`#runList .run-row[data-id="${current}"]`)?.classList.add("active");
-    };
-    $("runList").addEventListener("click", (e) => {
-      const b = e.target.closest(".run-row");
-      if (!b) return;
-      select(runs.find((a) => a.id === Number(b.dataset.id)));
-      card.scrollIntoView({ behavior: "smooth", block: "start" });
+  const cache = new Map();
+  let current = null;
+  async function select(a) {
+    current = a.id;
+    document.querySelectorAll("#runList .run-row").forEach((b) => {
+      const on = Number(b.dataset.id) === a.id;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-current", on ? "true" : "false");
     });
-    $("runMore").addEventListener("click", () => { shown += PAGE * 2; drawList(); });
-    $("runsHint").textContent = `${runs.length} en total`;
-    $("repOpen").addEventListener("click", () => showActivityDetail(current));
-    $("repHint").textContent = "tocá una carrera de la lista para verla";
-    // Other places (the year/month history table) open a run here too.
-    openRunReport = (id) => {
-      const a = runs.find((x) => x.id === id);
-      if (!a) return showActivityDetail(id);
-      if (runs.indexOf(a) >= shown) { shown = runs.indexOf(a) + 1; drawList(); }
-      select(a);
-      card.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-    drawList();
-    select(runs[0]);
-  })();
+    // The full ficha belongs to one run: close it when another run is picked.
+    const det = $("activityDetailCard");
+    if (det && !det.hidden && det.dataset.id !== String(a.id)) det.hidden = true;
+    render(analyze(a, cache.get(a.id) || null));
+    if (a.hasDetail === false || cache.has(a.id)) return;
+    try {
+      const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+      if (!res.ok) throw new Error(res.status);
+      cache.set(a.id, await res.json());
+    } catch (e) { cache.set(a.id, null); }
+    if (current === a.id) render(analyze(a, cache.get(a.id)));
+  }
+  // "Tus carreras": the newest runs as a tappable list; the report below
+  // shows whichever one is selected (the newest by default).
+  const DOW3 = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const PAGE = 8;
+  let shown = PAGE;
+  const rowHtmlRun = (a) => {
+    const d = new Date(a.date.slice(0, 10) + "T12:00:00");
+    const te = a.trainingEffectLabel ? TE_LABEL[a.trainingEffectLabel] : null;
+    const plan = PLAN_MATCH.get(a.id);
+    const tag = plan ? plan.kind : te;
+    const place = a.locationName || a.name || "Carrera";
+    // Climb, when the watch measured it plausibly (old watches sometimes report hundreds of meters on the flat).
+    const climb = a.elevationGainM >= 1 && a.distanceKm > 0 && a.elevationGainM / a.distanceKm <= 80 ? ` · +${Math.round(a.elevationGainM)} m de desnivel` : "";
+    return `<button type="button" class="run-row" data-id="${a.id}">
+      <span class="run-date"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}/${d.getMonth() + 1}</b></span>
+      <span class="run-main"><span class="run-km mono">${kmR(a.distanceKm)} km</span><span class="run-meta">${pTxt(a.paceMinPerKm)}/km${a.avgHr ? ` · ${a.avgHr} ppm` : ""}${climb} · ${escAttr(place)}</span></span>
+      ${tag ? `<span class="run-tag">${tag}</span>` : ""}
+      <span class="run-chev" aria-hidden="true">›</span>
+    </button>`;
+  };
+  const drawList = () => {
+    $("runList").innerHTML = runs.slice(0, shown).map(rowHtmlRun).join("");
+    $("runMore").hidden = shown >= runs.length;
+    if (current != null) document.querySelector(`#runList .run-row[data-id="${current}"]`)?.classList.add("active");
+  };
+  $("runList").addEventListener("click", (e) => {
+    const b = e.target.closest(".run-row");
+    if (!b) return;
+    select(runs.find((a) => a.id === Number(b.dataset.id)));
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("runMore").addEventListener("click", () => { shown += PAGE * 2; drawList(); });
+  $("runsHint").textContent = `${runs.length} en total`;
+  $("repOpen").addEventListener("click", () => showActivityDetail(current));
+  $("repHint").textContent = "tocá una carrera de la lista para verla";
+  // Other places (the year/month history table) open a run here too.
+  openRunReport = (id) => {
+    const a = runs.find((x) => x.id === id);
+    if (!a) return showActivityDetail(id);
+    if (runs.indexOf(a) >= shown) { shown = runs.indexOf(a) + 1; drawList(); }
+    select(a);
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  drawList();
+  select(runs[0]);
+}
+
+// ---------- Informe de carrera: the analysis of one run ----------
+// Every topic compares the run with the same base (your runs before it, at a
+// similar distance) and adds its findings to the same report.
+function analyzeRun(a, detail, env) {
+  const base = runComparisonBase(a, detail, env);
+  for (const topic of RUN_FINDINGS) topic(base, env);
+  return runHeadline(base, env);
+}
+
+function runComparisonBase(a, detail, env) {
+  const { runs, dDiff, paceOf, med } = env;
+  const prev = runs.filter((b) => b.date < a.date);
+  const near2y = prev.filter((b) => dDiff(a.date, b.date) <= 730);
+  const pool = near2y.length >= 8 ? near2y : prev;
+  let sim = pool.filter((b) => Math.abs(b.distanceKm - a.distanceKm) <= a.distanceKm * 0.35);
+  const simIsDistance = sim.length >= 4;
+  if (!simIsDistance) sim = pool;
+  const p = paceOf(a);
+  const simPace = med(sim.map(paceOf));
+  const faster = sim.filter((b) => paceOf(b) > p).length;
+  const pctRank = sim.length ? faster / sim.length : null;
+  const nearPace = pool.filter((b) => Math.abs(paceOf(b) - p) <= 0.25);
+  const typDist = med(pool.slice(0, 20).map((b) => b.distanceKm));
+  const m = { a, p, sim, simIsDistance, simPace, pctRank, pool, typDist, detail, findings: [] };
+  const F = (k, t) => m.findings.push([k, t]);
+  return { prev, pool, sim, simIsDistance, p, simPace, pctRank, nearPace, typDist, m, F, a, detail };
+}
+
+// Conditions: heat, cold, wind.
+function runConditionFindings(base, env) {
+  const { p, m, F, a } = base;
+  const { sTxt, pTxt } = env;
+  // Conditions: heat (temp + dew point), cold, wind.
+  {
+    const w = a.weather;
+    const hc = heatCost(w);
+    m.heatPct = hc;
+    if (hc >= 1) {
+      const cost = (p * hc) / 100;
+      F(hc >= 4 ? "watch" : "improve", `Hacía ${Math.round(w.tempC)} °C con punto de rocío de ${Math.round(w.dewC)} °C: ese calor y humedad cuestan ≈${sTxt(cost)}. En un día fresco este esfuerzo equivale a ≈${pTxt(p - cost)}/km${hc >= 4 ? ". Con este calor, hidratate antes y bajá el ritmo sin culpa" : ""}.`);
+    } else if (w && w.tempC != null && w.tempC <= 3) {
+      F("improve", `Hacía ${Math.round(w.tempC)} °C${w.feelsC != null && w.feelsC < w.tempC - 1 ? ` (sensación ${Math.round(w.feelsC)} °C)` : ""}: con frío conviene alargar el calentamiento; los primeros km suelen salir más lentos.`);
+    } else if (w && w.tempC != null && hc === 0 && w.tempC >= 6 && w.tempC <= 16) {
+      F("good", `Condiciones ideales para correr: ${Math.round(w.tempC)} °C${w.humidity != null ? ` y ${w.humidity}% de humedad` : ""}.`);
+    }
+    if (w?.windKmh >= 25) F("improve", `Viento de ${w.windKmh} km/h: en los tramos en contra el ritmo cae aunque el esfuerzo sea el mismo.`);
+  }
+}
+
+// What kind of session it was. Garmin's training-effect label when the watch gives one, else heart rate vs your max, else pace vs your habitual pace.
+function runSessionType(base, env) {
+  const { p, simPace, typDist, m, a } = base;
+  const { maxHrRef, TE_LABEL } = env;
+  // Session type: Garmin's training-effect label when the watch gives one,
+  // else heart rate vs your max, else pace vs your habitual pace.
+  if (a.trainingEffectLabel && TE_LABEL[a.trainingEffectLabel]) m.type = TE_LABEL[a.trainingEffectLabel];
+  else if (a.avgHr && maxHrRef) {
+    const r = a.avgHr / maxHrRef;
+    m.type = r < 0.75 ? "Rodaje suave" : r < 0.82 ? "Rodaje aeróbico" : r < 0.88 ? "Tempo" : "Intensa";
+    m.hrPct = r;
+  } else if (simPace != null) {
+    const d = p - simPace;
+    m.type = d < -0.25 ? "Ritmo fuerte" : d > 0.33 ? "Rodaje suave" : "Rodaje habitual";
+  } else m.type = "Carrera";
+  if (typDist && a.distanceKm >= Math.max(8, typDist * 1.4)) m.type = "Tirada larga";
+}
+
+// Pace against your habitual pace.
+function runPaceFindings(base, env) {
+  const { sim, simIsDistance, p, simPace, pctRank, m, F } = base;
+  const { sTxt, pTxt } = env;
+  // Pace vs habitual
+  if (simPace != null && sim.length >= 3) {
+    const d = p - simPace;
+    m.paceDelta = d;
+    const what = simIsDistance ? `tus carreras de distancia parecida (${sim.length})` : `tus carreras anteriores (${sim.length})`;
+    if (d <= -5 / 60) F("good", `Ritmo ${pTxt(p)}: <b>${sTxt(d)} más rápido</b> que la mediana de ${what}; más rápida que el ${Math.round(pctRank * 100)}% de ellas.`);
+    else if (d >= 10 / 60) F(m.type === "Rodaje suave" || m.type === "Tirada larga" ? "good" : "improve", `Ritmo ${pTxt(p)}: ${sTxt(d)} más lento que la mediana de ${what}${m.type === "Rodaje suave" || m.type === "Tirada larga" ? " — bien para un día suave, así se construye base" : ""}.`);
+    else F("good", `Ritmo ${pTxt(p)}, en línea con ${what} (mediana ${pTxt(simPace)}).`);
+  }
+}
+
+// Against your other runs on the same route.
+function runRouteFindings(base, env) {
+  const { prev, m, F, a } = base;
+  const { paceOf, pTxt } = env;
+  // Same route
+  if (a.locationKey && a.locationKey !== "unknown") {
+    const route = prev.filter((b) => b.locationKey === a.locationKey && Math.abs(b.distanceKm - a.distanceKm) <= a.distanceKm * 0.2);
+    if (route.length >= 2) {
+      const all = [...route, a].sort((x, y) => paceOf(x) - paceOf(y));
+      const rank = all.indexOf(a) + 1, bestR = all[0];
+      m.route = { rank, n: all.length, best: bestR, name: a.locationName || "ese recorrido" };
+      if (rank === 1) F("good", `<b>Tu mejor marca</b> en ${m.route.name} sobre esta distancia (${all.length} veces corrida).`);
+      else if (rank <= Math.ceil(all.length / 3)) F("good", `${rank}ª más rápida de ${all.length} en ${m.route.name} (mejor: ${pTxt(paceOf(bestR))} el ${fmtDate(bestR.date)}).`);
+      else F("improve", `En ${m.route.name}: ${rank}ª de ${all.length}; tu mejor ahí fue ${pTxt(paceOf(bestR))} (${fmtDate(bestR.date)}).`);
+    }
+  }
+}
+
+// Cadence and stride against runs at a similar pace.
+function runCadenceFindings(base, env) {
+  const { nearPace, m, F, a } = base;
+  const { med } = env;
+  // Cadence & stride vs runs at a similar pace (both rise with speed).
+  const cadRef = med(nearPace.map((b) => b.avgCadence));
+  if (a.avgCadence != null && cadRef != null && nearPace.length >= 3) {
+    m.cadDelta = a.avgCadence - cadRef;
+    if (m.cadDelta >= 2) F("good", `Cadencia ${Math.round(a.avgCadence)} pasos/min: +${m.cadDelta.toFixed(0)} sobre lo que solés dar a este ritmo. Zancada más ágil.`);
+    else if (m.cadDelta <= -3) F("improve", `Cadencia ${Math.round(a.avgCadence)} pasos/min, ${Math.abs(m.cadDelta).toFixed(0)} menos de lo habitual a este ritmo: puede ser cansancio de piernas.`);
+  }
+  if (a.avgCadence != null && a.avgCadence < 165 && !(m.cadDelta <= -3)) F("improve", `Cadencia ${Math.round(a.avgCadence)} pasos/min: apuntá a ≈${Math.round(Math.min(175, a.avgCadence * 1.05))} con pasos más cortos; reduce el impacto por pisada.`);
+  const strRef = med(nearPace.map((b) => b.avgStrideM));
+  if (a.avgStrideM != null && strRef != null) m.strDelta = a.avgStrideM - strRef;
+}
+
+// Climb.
+function runTerrainFindings(base, env) {
+  const { pool, m, F, a } = base;
+  const { med } = env;
+  // Terrain
+  if (a.elevationGainM != null && a.distanceKm) {
+    m.mPerKm = a.elevationGainM / a.distanceKm;
+    const typM = med(pool.map((b) => b.elevationGainM != null && b.distanceKm ? b.elevationGainM / b.distanceKm : null));
+    if (m.mPerKm >= 15) F("watch", `Recorrido exigente: ${Math.round(m.mPerKm)} m de subida por km${typM != null ? ` (lo tuyo suele ser ${Math.round(typM)})` : ""}. El ritmo no es comparable 1 a 1.`);
+  }
+}
+
+// Heart rate.
+function runHeartRateFindings(base, env) {
+  const { nearPace, m, F, a } = base;
+  const { med } = env;
+  // Heart rate
+  if (a.avgHr) {
+    const hrNear = nearPace.filter((b) => b.avgHr);
+    const hrRef = med(hrNear.map((b) => b.avgHr));
+    if (hrRef != null && hrNear.length >= 3) {
+      m.hrDelta = a.avgHr - hrRef;
+      if (m.hrDelta <= -3) F("good", `Frecuencia cardíaca ${a.avgHr} ppm: <b>${Math.abs(m.hrDelta).toFixed(0)} ppm menos</b> de lo que te cuesta este ritmo habitualmente. Más eficiencia aeróbica.`);
+      else if (m.hrDelta >= 4) F("watch", `Frecuencia cardíaca ${a.avgHr} ppm: ${m.hrDelta.toFixed(0)} ppm más de lo habitual a este ritmo. Puede ser calor, poco descanso o fatiga acumulada.`);
+      else F("good", `Frecuencia cardíaca ${a.avgHr} ppm, la de siempre a este ritmo.`);
+    }
+    if (m.hrPct && m.hrPct >= 0.88 && a.distanceKm >= 5) F("watch", `Fue intensa (frecuencia cardíaca media al ${Math.round(m.hrPct * 100)}% de tu máxima): dale 48 h antes de otra sesión dura.`);
+  } else F("watch", "Sin frecuencia cardíaca: no se puede medir el esfuerzo interno ni la deriva. Con el 265 (sensor de muñeca activo) este informe suma frecuencia cardíaca, zonas y eficiencia.");
+}
+
+// Pacing, from the kilometer splits.
+function runPacingFindings(base, env) {
+  const { m, F, detail } = base;
+  const { sTxt } = env;
+  // Pacing, from km splits
+  const splits = ((detail && detail.splits) || []).filter((s) => s.distanceM >= 900 && s.paceMinPerKm > 2.5 && s.paceMinPerKm < 15);
+  if (splits.length >= 3) {
+    const ps = splits.map((s) => s.paceMinPerKm);
+    const mean = ps.reduce((s, x) => s + x, 0) / ps.length;
+    const cv = Math.sqrt(ps.reduce((s, x) => s + (x - mean) ** 2, 0) / ps.length) / mean;
+    const h = Math.floor(ps.length / 2);
+    const avg = (l) => l.reduce((s, x) => s + x, 0) / l.length;
+    const half = avg(ps.slice(ps.length - h)) - avg(ps.slice(0, h));
+    const fi = ps.indexOf(Math.min(...ps));
+    m.pacing = { splits, cv, half, fastest: fi + 1, fastestPace: ps[fi] };
+    if (half <= -3 / 60) F("good", `<b>Segunda mitad más rápida</b>: cerraste ${sTxt(half)} más rápido que el arranque. Así se corre una carrera.`);
+    else if (half >= 10 / 60) F("improve", `Te apagaste: la segunda mitad fue ${sTxt(half)} más lenta. Arrancá 5–10 s/km más tranquilo.`);
+    if (cv <= 0.03) F("good", `Ritmo muy parejo: los km variaron solo ${(cv * 100).toFixed(1)}%.`);
+    else if (cv >= 0.08 && !(m.mPerKm >= 15)) F("improve", `Ritmo irregular (variación ${(cv * 100).toFixed(0)}% entre km): en rodajes, buscá un ritmo constante.`);
+  }
+}
+
+// Second half: cadence fade and aerobic decoupling.
+function runSecondHalfFindings(base, env) {
+  const { m, F, detail } = base;
+  const { med } = env;
+  // Streams: cadence fade and aerobic decoupling (pace:HR) in the second half.
+  const st = (detail && detail.streams) || [];
+  if (st.length > 40) {
+    const third = Math.floor(st.length / 3);
+    const cA = med(st.slice(0, third).map((x) => x.cadence)), cB = med(st.slice(-third).map((x) => x.cadence));
+    if (cA && cB && cA - cB >= 4) F("watch", `La cadencia cayó ${Math.round(cA - cB)} pasos/min en el último tercio: señal de fatiga muscular. Fuerza de piernas y core ayudan a sostenerla.`);
+    const withHr = st.filter((x) => x.hr && x.pace > 2.5 && x.pace < 15);
+    if (withHr.length > 40) {
+      const hh = Math.floor(withHr.length / 2);
+      const eff = (l) => med(l.map((x) => (1000 / x.pace) / x.hr));
+      const e1 = eff(withHr.slice(0, hh)), e2 = eff(withHr.slice(hh));
+      if (e1 && e2) {
+        m.decoupling = (e1 - e2) / e1;
+        if (m.decoupling > 0.05) F("watch", `Deriva cardíaca de ${(m.decoupling * 100).toFixed(0)}%: en la segunda mitad tu corazón trabajó más para el mismo ritmo. Por debajo de 5% indica buena base.`);
+        else F("good", `Deriva cardíaca ${(Math.max(0, m.decoupling) * 100).toFixed(1)}%: corazón estable de principio a fin, buena base aeróbica.`);
+      }
+    }
+  }
+}
+
+// Context: rest, the week before, the night before.
+function runContextFindings(base, env) {
+  const { prev, m, F, a } = base;
+  const { runs, dDiff, kmR, wellHist, DATA, fmtHm } = env;
+  // Context: rest, previous week, night before.
+  const before = prev[0];
+  m.restDays = before ? dDiff(a.date, before.date) : null;
+  const wk = runs.filter((b) => b.date < a.date && dDiff(a.date, b.date) <= 7);
+  const base4 = runs.filter((b) => b.date < a.date && dDiff(a.date, b.date) > 7 && dDiff(a.date, b.date) <= 35);
+  m.weekKm = wk.reduce((s, b) => s + b.distanceKm, 0);
+  m.base4Km = base4.reduce((s, b) => s + b.distanceKm, 0) / 4;
+  if (m.restDays != null && m.restDays >= 14) F("watch", `Volviste tras ${m.restDays} días sin correr: las primeras 2 semanas, volumen bajo y ritmo cómodo.`);
+  else if (m.restDays === 1 && m.type !== "Rodaje suave") F("watch", "Corriste dos días seguidos: alterná días fuertes con suaves para asimilar la carga.");
+  if (m.base4Km > 3 && m.weekKm + a.distanceKm > m.base4Km * 1.5) F("watch", `Con esta carrera la semana suma ${kmR(m.weekKm + a.distanceKm)} km, bastante más que tu promedio (${kmR(m.base4Km)} km/semana). Ojo con el salto.`);
+  const night = wellHist.find((h) => h.date === a.date.slice(0, 10)) || (DATA.wellness.today && DATA.wellness.today.date === a.date.slice(0, 10) ? { sleep_duration_s: DATA.wellness.today.sleep_duration_s, sleep_score: DATA.wellness.today.sleep_score, hrv: DATA.wellness.today.hrv_last_night_avg, resting_hr: DATA.wellness.today.resting_hr, incomplete: isIncompleteNight(DATA.wellness.today) } : null);
+  m.night = night && !night.incomplete && (night.sleep_duration_s || night.hrv || night.resting_hr) ? night : null;
+  if (m.night && m.night.sleep_duration_s && m.night.sleep_duration_s < 6 * 3600) F("watch", `La noche anterior dormiste ${fmtHm(m.night.sleep_duration_s)}: con poco sueño el mismo ritmo cuesta más, tenelo en cuenta al leer esta carrera.`);
+}
+
+// Running dynamics measured by the watch.
+function runDynamicsFindings(base, env) {
+  const { prev, m, F, a } = base;
+  const { med } = env;
+  // Watch-measured dynamics (Forerunner 265): shown when present, vs your own median.
+  const DYN = [
+    { k: "avgPower", label: "Potencia", unit: "W", better: 0 },
+    { k: "gctMs", label: "Contacto con el suelo", unit: "ms", better: -1 },
+    { k: "verticalOscCm", label: "Oscilación vertical", unit: "cm", better: -1, dec: 1 },
+    { k: "verticalRatio", label: "Ratio vertical", unit: "%", better: -1, dec: 1 },
+    { k: "gctBalanceLeft", label: "Balance (izq.)", unit: "%", better: 0, dec: 1 },
+    { k: "aerobicEffect", label: "Efecto aeróbico", unit: "/5", better: 0, dec: 1 },
+    { k: "anaerobicEffect", label: "Efecto anaeróbico", unit: "/5", better: 0, dec: 1 },
+    { k: "staminaEnd", label: "Resistencia al final", unit: "%", better: 0 },
+    { k: "avgRespiration", label: "Respiración", unit: "rpm", better: 0 },
+    { k: "vo2max", label: "VO2 máx.", unit: "", better: 1 },
+  ];
+  m.dyn = DYN.filter((d) => a[d.k] != null).map((d) => {
+    const ref = med(prev.slice(0, 30).map((b) => b[d.k]));
+    return { ...d, v: a[d.k], ref };
+  });
+  const gct = m.dyn.find((d) => d.k === "gctMs");
+  if (gct && gct.v > 280) F("improve", `Contacto con el suelo ${Math.round(gct.v)} ms: por encima de 250–260 suele indicar zancada pesada; trabajá cadencia y técnica.`);
+  const vo = m.dyn.find((d) => d.k === "vo2max");
+  if (vo && vo.ref != null && vo.v - vo.ref >= 1) F("good", `VO2 máx. ${vo.v}: sube respecto de tu valor habitual (${vo.ref}).`);
+  if (a.aerobicEffect != null && a.aerobicEffect >= 4 && a.distanceKm < 8) F("watch", `Efecto aeróbico ${a.aerobicEffect.toFixed(1)}: sesión de alto impacto, pedí recuperación.`);
+}
+
+// The one-line verdict on top of the report.
+function runHeadline(base, env) {
+  const { sim, simIsDistance, pctRank, m, a } = base;
+  const { kmR } = env;
+  // Headline
+  const pr = pctRank != null && sim.length >= 3 ? Math.round(pctRank * 100) : null;
+  m.score = pr;
+  m.headline = pr == null ? `${m.type} de ${kmR(a.distanceKm)} km`
+    : pr >= 80 ? `${m.type}: de tus mejores ${simIsDistance ? "a esta distancia" : "carreras"}`
+    : pr >= 55 ? `${m.type}: por encima de tu nivel habitual`
+    : pr >= 30 ? `${m.type}: en tu nivel habitual`
+    : `${m.type}: más lenta que lo habitual`;
+  return m;
+}
+
+const RUN_FINDINGS = [runConditionFindings, runSessionType, runPaceFindings, runRouteFindings, runCadenceFindings, runTerrainFindings, runHeartRateFindings, runPacingFindings, runSecondHalfFindings, runContextFindings, runDynamicsFindings];
+
+// Bars of pace per kilometer, the fastest one highlighted.
+function runSplitsSvg(pc, pTxt) {
+  const ps = pc.splits.map((s) => s.paceMinPerKm);
+  const W = 640, H = 150, M = { l: 6, r: 6, t: 20, b: 22 }, ih = H - M.t - M.b, bw = (W - M.l - M.r) / ps.length;
+  const slow = Math.max(...ps), fast = Math.min(...ps), span = Math.max(0.15, slow - fast);
+  const hOf = (p) => 0.3 * ih + 0.7 * ih * ((slow - p) / span);
+  const mean = ps.reduce((s, x) => s + x, 0) / ps.length;
+  const bars = ps.map((p, i) => {
+    const h = hOf(p), x = M.l + i * bw + 3, w = Math.max(4, bw - 6), best = i === pc.fastest - 1;
+    return `<rect x="${x.toFixed(1)}" y="${(M.t + ih - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-blue)" fill-opacity="${best ? 1 : 0.55}"><title>km ${i + 1}: ${pTxt(p)}/km</title></rect>` +
+      (ps.length <= 14 ? `<text x="${(x + w / 2).toFixed(1)}" y="${(M.t + ih - h - 5).toFixed(1)}" text-anchor="middle" class="bar-val">${pTxt(p)}</text>` : "") +
+      `<text x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`;
+  }).join("");
+  const yM = M.t + ih - hOf(mean);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ritmo por kilómetro"><g class="axis">${bars}</g><g class="ref"><line x1="${M.l}" x2="${W - M.r}" y1="${yM}" y2="${yM}"/></g></svg>`;
+}
+
+// The report card of one analyzed run.
+function drawRunReport(m, env) {
+  const { sTxt, pTxt, kmR, fmtHm, estLoad } = env;
+  const $ = (id) => document.getElementById(id);
+  const deltaHtml = (v, good, txt) => v == null ? "" : `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${txt}</span>`;
+  const a = m.a;
+  const tone = /fuerte|Tempo|Umbral|VO2|Intensa|Anaer|Velocidad/.test(m.type) ? "coral" : /larga/.test(m.type) ? "violet" : /suave|Recup/.test(m.type) ? "teal" : "blue";
+  $("repHead").innerHTML = `
+    ${m.score != null ? `<span class="ring" style="--p:${m.score};--rc:var(--t-${tone})"><b class="mono">${m.score}</b></span>` : ""}
+    <div class="rep-title">
+      <span class="rep-type" style="--tone:var(--t-${tone})">${m.type}</span>
+      <h3>${m.headline}</h3>
+      <span class="rep-sub">${fmtDate(a.date)} · ${a.date.slice(11, 16)} h · ${a.locationName || a.name || ""}${m.score != null ? ` · más rápida que el ${m.score}% de ${m.simIsDistance ? "tus carreras de distancia parecida" : "tus carreras anteriores"}` : ""}</span>
+    </div>`;
+  const k = [];
+  k.push({ tone: "sky", label: "Distancia", value: `${a.distanceKm.toFixed(2)} <small>km</small>`, sub: m.typDist ? deltaHtml(1, null, `tu típica: ${kmR(m.typDist)} km`) : "" });
+  k.push({ tone: "blue", label: "Ritmo", value: pTxt(m.p) + " <small>/km</small>", sub: m.paceDelta != null ? deltaHtml(1, m.paceDelta <= 0, `${m.paceDelta <= 0 ? "▲" : "▼"} ${sTxt(m.paceDelta)} ${m.paceDelta <= 0 ? "más rápido" : "más lento"}`) : "" });
+  k.push({ tone: "pink", label: "Frecuencia cardíaca media", value: a.avgHr ? `${a.avgHr} <small>ppm</small>` : "—", sub: m.hrDelta != null ? deltaHtml(1, m.hrDelta <= 0, `${m.hrDelta > 0 ? "+" : ""}${m.hrDelta.toFixed(0)} vs habitual a este ritmo`) : a.avgHr ? "" : `<span class="delta">sin sensor</span>` });
+  k.push({ tone: "teal", label: "Cadencia", value: a.avgCadence ? `${Math.round(a.avgCadence)} <small>pasos/min</small>` : "—", sub: m.cadDelta != null ? deltaHtml(1, m.cadDelta >= 0, `${m.cadDelta >= 0 ? "+" : ""}${m.cadDelta.toFixed(0)} vs habitual a este ritmo`) : "" });
+  k.push({ tone: "violet", label: "Zancada", value: a.avgStrideM ? `${(a.avgStrideM / 100).toFixed(2)} <small>m</small>` : "—", sub: m.strDelta != null ? deltaHtml(1, null, `${m.strDelta >= 0 ? "+" : ""}${m.strDelta.toFixed(0)} cm vs habitual a este ritmo`) : "" });
+  k.push({ tone: "amber", label: "Desnivel", value: a.elevationGainM != null ? `+${Math.round(a.elevationGainM)} <small>m</small>` : "—", sub: m.mPerKm != null ? deltaHtml(1, null, `${m.mPerKm.toFixed(0)} m por km`) : "" });
+  $("repKpis").innerHTML = k.map((x) => `<div class="kpi" style="--tone:var(--t-${x.tone})"><span class="label">${x.label}</span><span class="value">${x.value}</span><span class="sub">${x.sub || "&nbsp;"}</span></div>`).join("");
+
+  // Pacing block
+  if (m.pacing) {
+    const pc = m.pacing;
+    $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste <span class="hint">ritmo por km · línea = promedio</span></h3>
+      <div class="eff-chart rep-splits">${runSplitsSvg(pc, pTxt)}</div>
+      <div class="detail-chips">
+        <span class="chip">Km más rápido <b>${pc.fastest} · ${pTxt(pc.fastestPace)}</b></span>
+        <span class="chip">2ª mitad <b>${pc.half <= 0 ? "−" : "+"}${Math.round(Math.abs(pc.half) * 60)} s/km</b></span>
+        <span class="chip">Variación entre km <b>${(pc.cv * 100).toFixed(1)}%</b></span>
+        ${m.decoupling != null ? `<span class="chip">Deriva de frecuencia cardíaca <b>${(Math.max(0, m.decoupling) * 100).toFixed(1)}%</b></span>` : ""}
+      </div>`;
+  } else {
+    $("repPacing").innerHTML = `<h3 class="d-h">Cómo la corriste</h3><p class="caption">${a.hasDetail === false ? "Los tramos de esta carrera todavía no se descargaron: el sync los completa de a poco." : "Cargando tramos…"}</p>`;
+  }
+
+  // Context block
+  const ctx = [];
+  ctx.push(["Descanso previo", m.restDays == null ? "primera carrera registrada" : m.restDays === 0 ? "segunda carrera del día" : `${m.restDays} ${m.restDays === 1 ? "día" : "días"} desde la anterior`]);
+  ctx.push(["Semana previa", `${kmR(m.weekKm)} km en los 7 días anteriores${m.base4Km > 0 ? ` (tu promedio: ${kmR(m.base4Km)} km/sem)` : ""}`]);
+  if (m.route) ctx.push(["En este recorrido", `${m.route.rank}ª de ${m.route.n} en ${m.route.name}`]);
+  ctx.push(["Noche anterior", m.night ? [m.night.sleep_duration_s ? `${fmtHm(m.night.sleep_duration_s)} de sueño` : null, m.night.sleep_score ? `puntaje ${m.night.sleep_score}` : null, m.night.hrv ? `HRV ${m.night.hrv} ms` : null, m.night.resting_hr ? `Frecuencia cardíaca en reposo ${m.night.resting_hr}` : null].filter(Boolean).join(" · ") : "sin datos (el 265 los registra si dormís con el reloj)"]);
+  if (a.weather?.tempC != null) ctx.push(["Clima", weatherText(a.weather, true)]);
+  ctx.push(["Carga de la sesión", `${estLoad(a).toFixed(0)}${a.tss == null ? " (estimada por ritmo)" : ""} · ${a.calories ? a.calories + " kcal" : ""}`]);
+  $("repContext").innerHTML = `<h3 class="d-h">Contexto</h3><dl class="ctx-list">${ctx.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+
+  // Watch dynamics
+  $("repDyn").innerHTML = m.dyn.length
+    ? `<h3 class="d-h">Datos del reloj <span class="hint">vs tu mediana</span></h3><div class="detail-chips">${m.dyn.map((d) => `<span class="chip">${d.label} <b>${d.dec ? d.v.toFixed(d.dec) : Math.round(d.v)}${d.unit ? " " + d.unit : ""}</b>${d.ref != null ? ` <span class="ref">(${d.dec ? d.ref.toFixed(d.dec) : Math.round(d.ref)})</span>` : ""}</span>`).join("")}</div>`
+    : `<h3 class="d-h">Datos del reloj</h3><p class="caption">Esta carrera es del ${a.device || "reloj anterior"}. Con el Forerunner 265 este bloque suma automáticamente potencia, contacto con el suelo, oscilación y ratio vertical, efecto de entrenamiento aeróbico/anaeróbico, stamina, respiración y VO2 máx..</p>`;
+
+  // Findings
+  const order = { watch: 0, improve: 1, good: 2 };
+  const list = [...m.findings].sort((x, y) => order[x[0]] - order[y[0]]);
+  const ses = PLAN_MATCH.get(a.id);
+  if (ses) { const c = planCheck(ses, a, m.detail); list.unshift([c.tone, `<b>Plan: ${ses.name}.</b> ${c.text}`]); }
+  $("repFindings").innerHTML = `<div class="tips-h">Lo que dice esta carrera</div>` +
+    list.map(([kk, t]) => `<div class="tip ${kk}"><span class="tag">${TIP_LABEL[kk]}</span><span>${t}</span></div>`).join("");
 }
 
 // ---------- Tendencias: each input over time, small multiples ----------
