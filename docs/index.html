@@ -1307,7 +1307,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03k"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03l"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -2474,107 +2474,141 @@ function computeToday(ctx) {
 
 // ---------- Carga de entrenamiento (recomputed here, so runs without HR count) ----------
 function renderTrainingLoad(ctx) {
-  const { activities, estLoad, todayStr, daysAgo, DATA, wellHist, loadOnDay, loadInWindow, typicalLoad, now, t, med } = ctx;
+  const { activities, estLoad, todayStr, daysAgo } = ctx;
   // Per run: estLoad above. The series itself is pmcSeries() in lib/calc.js,
   // the same formulas as the sync's (src/analytics/trainingLoad.ts).
-  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const pmcHist = (() => {
-    if (!activities.length) return [];
-    const byDay = {};
-    for (const a of activities) { const k = a.date.slice(0, 10); byDay[k] = (byDay[k] || 0) + estLoad(a); }
-    return pmcSeries(byDay, activities.map((a) => a.date.slice(0, 10)).sort()[0], todayStr);
-  })();
+  const pmcHist = buildPmcHistory(activities, estLoad, todayStr);
   const pmc = pmcHist.length ? pmcHist[pmcHist.length - 1] : null;
-  const formState = (tsb, ctl) => {
-    if (ctl < 3) return { txt: "sin base reciente", cls: "warning" };
-    if (tsb > 15) return { txt: "muy descansado", cls: "warning" };
-    if (tsb > 5) return { txt: "fresco", cls: "good" };
-    if (tsb >= -10) return { txt: "equilibrado", cls: "good" };
-    if (tsb >= -30) return { txt: "cargado (productivo)", cls: "warning" };
-    return { txt: "sobrecarga", cls: "critical" };
-  };
-  const acwr = (() => {
-    const acute = pmcHist.slice(-7).reduce((s, r) => s + r.load, 0);
-    const chronic = pmcHist.slice(-28).reduce((s, r) => s + r.load, 0) / 4;
-    return chronic > 1 ? { v: acute / chronic, acute, chronic } : { v: null, acute, chronic };
-  })();
-  const acwrState = (v) => v == null ? { txt: "sin datos", cls: "warning" }
-    : v < 0.8 ? { txt: "por debajo de tu base", cls: "warning" }
-    : v <= 1.3 ? { txt: "zona segura", cls: "good" }
-    : v <= 1.5 ? { txt: "subiendo rápido", cls: "warning" }
-    : { txt: "riesgo de lesión", cls: "critical" };
+  const acwr = acwrOf(pmcHist);
+  if (pmc) {
+    renderLoadTiles(pmc, acwr);
+    renderFitnessChart(pmcHist);
+    renderWeeklyKmChart(activities, todayStr);
+    renderLoadCaption(activities, daysAgo);
+  } else document.getElementById("loadTiles").innerHTML = "";
 
-  (function renderLoad() {
-    const $ = (id) => document.getElementById(id);
-    if (!pmc) { $("loadTiles").innerHTML = ""; return; }
-    const fs = formState(pmc.tsb, pmc.ctl), as = acwrState(acwr.v);
-    $("loadTiles").innerHTML = `
-      <div class="load-tile" style="--tone:var(--t-blue)"><span class="label">Estado físico</span><span class="value">${pmc.ctl.toFixed(0)}</span><span class="lt-sub">base de 6 semanas</span></div>
-      <div class="load-tile" style="--tone:var(--t-coral)"><span class="label">Fatiga</span><span class="value">${pmc.atl.toFixed(0)}</span><span class="lt-sub">última semana</span></div>
-      <div class="load-tile" style="--tone:var(--t-teal)"><span class="label">Forma</span><span class="value">${pmc.tsb > 0 ? "+" : ""}${pmc.tsb.toFixed(0)}</span><span class="lt-sub"><span class="semaphore-dot ${fs.cls}"></span> ${fs.txt}</span></div>
-      <div class="load-tile" style="--tone:var(--t-amber)"><span class="label">Aumento de carga</span><span class="value">${acwr.v == null ? "—" : acwr.v.toFixed(1) + "×"}</span><span class="lt-sub"><span class="semaphore-dot ${as.cls}"></span> ${as.txt}</span></div>`;
+  const { wT, score, factors } = renderReadiness(ctx);
+  const week = computeWeekFacts(ctx, wT);
+  return { ...week, score, factors, pmcHist, isoDay, wT, pmc, acwr };
+}
 
-    // Fitness & fatigue, last 120 days — one axis, both in the same load units.
-    const rows = pmcHist.slice(-120);
-    const W = 640, H = 200, M = { l: 34, r: 12, t: 12, b: 34 }, iw = W - M.l - M.r, ih = H - M.t - M.b;
-    const maxY = Math.max(10, ...rows.map((r) => Math.max(r.ctl, r.atl))) * 1.1;
-    const X = (i) => M.l + (i / Math.max(1, rows.length - 1)) * iw, Y = (v) => M.t + ih - (v / maxY) * ih;
-    const line = (k) => rows.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r[k]).toFixed(1)}`).join("");
-    const ticks = [0, maxY / 2, maxY].map((v) => `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
-    const yl = [0, maxY / 2, maxY].map((v) => `<text x="${M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`).join("");
-    const xl = [0, 0.5, 1].map((p) => { const i = Math.round(p * (rows.length - 1)); const [y, m, d] = rows[i].date.split("-"); return `<text x="${X(i)}" y="${H - 18}" text-anchor="${p === 0 ? "start" : p === 1 ? "end" : "middle"}">${+d} ${MONTHS_SHORT[+m - 1]}</text>`; }).join("");
-    const runTicks = rows.map((r, i) => r.load > 0 ? `<rect x="${(X(i) - 1.5).toFixed(1)}" y="${H - 10}" width="3" height="8" rx="1.5" fill="var(--ink-faint)"><title>${r.date}: carga ${r.load.toFixed(0)}</title></rect>` : "").join("");
-    const last = rows.length - 1;
-    $("pmcChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Estado físico y fatiga, últimos 120 días">
-      <g class="grid">${ticks}</g><g class="axis">${yl}${xl}</g>
-      <path d="${line("ctl")} L${X(last)},${Y(0)} L${X(0)},${Y(0)} Z" fill="var(--t-blue)" fill-opacity=".12"/>
-      <path d="${line("ctl")}" fill="none" stroke="var(--t-blue)" stroke-width="2.2" stroke-linejoin="round"/>
-      <path d="${line("atl")}" fill="none" stroke="var(--t-coral)" stroke-width="2" stroke-linejoin="round"/>
-      <circle cx="${X(last)}" cy="${Y(rows[last].ctl)}" r="4" fill="var(--t-blue)" stroke="var(--surface)" stroke-width="2"/>
-      <circle cx="${X(last)}" cy="${Y(rows[last].atl)}" r="4" fill="var(--t-coral)" stroke="var(--surface)" stroke-width="2"/>
-      ${runTicks}</svg>`;
-    $("pmcLegend").innerHTML = `<span><i style="background:var(--t-blue)"></i>Estado físico</span><span><i style="background:var(--t-coral)"></i>Fatiga</span><span><i style="background:var(--ink-faint)"></i>día con carrera</span>`;
+// ---------- Carga de entrenamiento: the pieces ----------
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-    // Weekly km, last 12 weeks (Monday-based), with the 12-week average.
-    const monday = (dt) => { const d = new Date(dt); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); };
-    const weeks = [];
-    const cur = new Date(monday(new Date(todayStr + "T12:00:00")) + "T12:00:00");
-    for (let i = 11; i >= 0; i--) { const d = new Date(cur); d.setDate(d.getDate() - 7 * i); weeks.push({ key: isoDay(d), km: 0, n: 0 }); }
-    for (const a of activities) {
-      const wk = monday(new Date(a.date.slice(0, 10) + "T12:00:00"));
-      const w = weeks.find((x) => x.key === wk);
-      if (w) { w.km += a.distanceKm || 0; w.n++; }
-    }
-    const maxKm = Math.max(5, ...weeks.map((w) => w.km));
-    const avgKm = weeks.slice(0, 11).reduce((s, w) => s + w.km, 0) / 11;
-    const H2 = 130, M2 = { l: 6, r: 6, t: 16, b: 22 }, ih2 = H2 - M2.t - M2.b, bw = (W - M2.l - M2.r) / 12;
-    const Y2 = (v) => M2.t + ih2 - (v / maxKm) * ih2;
-    const bars = weeks.map((w, i) => {
-      const x = M2.l + i * bw + 4, h = Math.max(w.km > 0 ? 3 : 0, (w.km / maxKm) * ih2), isCur = i === 11;
-      const [, m, d] = w.key.split("-");
-      return `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${(bw - 8).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-amber)" fill-opacity="${isCur ? 0.55 : 1}"><title>Semana del ${+d}/${+m}: ${w.km.toFixed(1)} km · ${w.n} carreras</title></rect>` +
-        (w.km > 0 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${(M2.t + ih2 - h - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${w.km.toFixed(0)}</text>` : "") +
-        (i % 2 === 1 || i === 11 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${isCur ? "esta" : +d + "/" + +m}</text>` : "");
-    }).join("");
-    $("weeklyChart").innerHTML = `<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="Km por semana">
-      <g class="axis">${bars}</g>
-      ${avgKm > 0 ? `<g class="ref"><line x1="${M2.l}" x2="${W - M2.r}" y1="${Y2(avgKm)}" y2="${Y2(avgKm)}"/><text x="${W - M2.r}" y="${Y2(avgKm) - 4}" text-anchor="end">promedio ${avgKm.toFixed(1)} km</text></g>` : ""}</svg>`;
+// Load per day → estado físico, fatiga and forma for every day since your first run.
+function buildPmcHistory(activities, estLoad, todayStr) {
+  if (!activities.length) return [];
+  const byDay = {};
+  for (const a of activities) { const k = a.date.slice(0, 10); byDay[k] = (byDay[k] || 0) + estLoad(a); }
+  return pmcSeries(byDay, activities.map((a) => a.date.slice(0, 10)).sort()[0], todayStr);
+}
 
-    const recent120 = activities.filter((a) => daysAgo(a.date) <= 120);
-    const est = recent120.filter((a) => a.tss == null).length;
-    setParas("loadCaption", recent120.length
-      ? [
-          `Carga: cuánto te exigió cada carrera, según la duración y la frecuencia cardíaca.`,
-          est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración y ritmo.` : "",
-          `Estado físico: tu carga promedio de las últimas 6 semanas. Sube con la constancia.`,
-          `Fatiga: tu carga promedio de la última semana.`,
-          `Forma: estado físico menos fatiga hasta ayer, o sea cómo llegás al día. Es negativa cuando venís cargado y positiva cuando estás descansado.`,
-          `Aumento de carga: esta semana comparada con tu promedio de las 4 anteriores. Entre 0,8 y 1,3 veces es la zona segura para progresar.`,
-        ]
-      : ["Sin carreras en los últimos 120 días."]);
-  })();
+const formState = (tsb, ctl) => {
+  if (ctl < 3) return { txt: "sin base reciente", cls: "warning" };
+  if (tsb > 15) return { txt: "muy descansado", cls: "warning" };
+  if (tsb > 5) return { txt: "fresco", cls: "good" };
+  if (tsb >= -10) return { txt: "equilibrado", cls: "good" };
+  if (tsb >= -30) return { txt: "cargado (productivo)", cls: "warning" };
+  return { txt: "sobrecarga", cls: "critical" };
+};
 
-  // Today's score: see readiness() in lib/calc.js (tested there).
+// Aumento de carga: this week's load against the average of the 4 before.
+function acwrOf(pmcHist) {
+  const acute = pmcHist.slice(-7).reduce((s, r) => s + r.load, 0);
+  const chronic = pmcHist.slice(-28).reduce((s, r) => s + r.load, 0) / 4;
+  return chronic > 1 ? { v: acute / chronic, acute, chronic } : { v: null, acute, chronic };
+}
+
+const acwrState = (v) => v == null ? { txt: "sin datos", cls: "warning" }
+  : v < 0.8 ? { txt: "por debajo de tu base", cls: "warning" }
+  : v <= 1.3 ? { txt: "zona segura", cls: "good" }
+  : v <= 1.5 ? { txt: "subiendo rápido", cls: "warning" }
+  : { txt: "riesgo de lesión", cls: "critical" };
+
+// The four numbers on top: estado físico, fatiga, forma and aumento de carga.
+function renderLoadTiles(pmc, acwr) {
+  const $ = (id) => document.getElementById(id);
+  const fs = formState(pmc.tsb, pmc.ctl), as = acwrState(acwr.v);
+  $("loadTiles").innerHTML = `
+    <div class="load-tile" style="--tone:var(--t-blue)"><span class="label">Estado físico</span><span class="value">${pmc.ctl.toFixed(0)}</span><span class="lt-sub">base de 6 semanas</span></div>
+    <div class="load-tile" style="--tone:var(--t-coral)"><span class="label">Fatiga</span><span class="value">${pmc.atl.toFixed(0)}</span><span class="lt-sub">última semana</span></div>
+    <div class="load-tile" style="--tone:var(--t-teal)"><span class="label">Forma</span><span class="value">${pmc.tsb > 0 ? "+" : ""}${pmc.tsb.toFixed(0)}</span><span class="lt-sub"><span class="semaphore-dot ${fs.cls}"></span> ${fs.txt}</span></div>
+    <div class="load-tile" style="--tone:var(--t-amber)"><span class="label">Aumento de carga</span><span class="value">${acwr.v == null ? "—" : acwr.v.toFixed(1) + "×"}</span><span class="lt-sub"><span class="semaphore-dot ${as.cls}"></span> ${as.txt}</span></div>`;
+}
+
+// Estado físico and fatiga, last 120 days — one axis, both in the same load units.
+function renderFitnessChart(pmcHist) {
+  const $ = (id) => document.getElementById(id);
+  const rows = pmcHist.slice(-120);
+  const W = 640, H = 200, M = { l: 34, r: 12, t: 12, b: 34 }, iw = W - M.l - M.r, ih = H - M.t - M.b;
+  const maxY = Math.max(10, ...rows.map((r) => Math.max(r.ctl, r.atl))) * 1.1;
+  const X = (i) => M.l + (i / Math.max(1, rows.length - 1)) * iw, Y = (v) => M.t + ih - (v / maxY) * ih;
+  const line = (k) => rows.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r[k]).toFixed(1)}`).join("");
+  const ticks = [0, maxY / 2, maxY].map((v) => `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
+  const yl = [0, maxY / 2, maxY].map((v) => `<text x="${M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>`).join("");
+  const xl = [0, 0.5, 1].map((p) => { const i = Math.round(p * (rows.length - 1)); const [y, m, d] = rows[i].date.split("-"); return `<text x="${X(i)}" y="${H - 18}" text-anchor="${p === 0 ? "start" : p === 1 ? "end" : "middle"}">${+d} ${MONTHS_SHORT[+m - 1]}</text>`; }).join("");
+  const runTicks = rows.map((r, i) => r.load > 0 ? `<rect x="${(X(i) - 1.5).toFixed(1)}" y="${H - 10}" width="3" height="8" rx="1.5" fill="var(--ink-faint)"><title>${r.date}: carga ${r.load.toFixed(0)}</title></rect>` : "").join("");
+  const last = rows.length - 1;
+  $("pmcChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Estado físico y fatiga, últimos 120 días">
+    <g class="grid">${ticks}</g><g class="axis">${yl}${xl}</g>
+    <path d="${line("ctl")} L${X(last)},${Y(0)} L${X(0)},${Y(0)} Z" fill="var(--t-blue)" fill-opacity=".12"/>
+    <path d="${line("ctl")}" fill="none" stroke="var(--t-blue)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="${line("atl")}" fill="none" stroke="var(--t-coral)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${X(last)}" cy="${Y(rows[last].ctl)}" r="4" fill="var(--t-blue)" stroke="var(--surface)" stroke-width="2"/>
+    <circle cx="${X(last)}" cy="${Y(rows[last].atl)}" r="4" fill="var(--t-coral)" stroke="var(--surface)" stroke-width="2"/>
+    ${runTicks}</svg>`;
+  $("pmcLegend").innerHTML = `<span><i style="background:var(--t-blue)"></i>Estado físico</span><span><i style="background:var(--t-coral)"></i>Fatiga</span><span><i style="background:var(--ink-faint)"></i>día con carrera</span>`;
+}
+
+// Weekly km, last 12 weeks (Monday-based), with the 12-week average.
+function renderWeeklyKmChart(activities, todayStr) {
+  const $ = (id) => document.getElementById(id);
+  const W = 640;
+  const monday = (dt) => { const d = new Date(dt); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); };
+  const weeks = [];
+  const cur = new Date(monday(new Date(todayStr + "T12:00:00")) + "T12:00:00");
+  for (let i = 11; i >= 0; i--) { const d = new Date(cur); d.setDate(d.getDate() - 7 * i); weeks.push({ key: isoDay(d), km: 0, n: 0 }); }
+  for (const a of activities) {
+    const wk = monday(new Date(a.date.slice(0, 10) + "T12:00:00"));
+    const w = weeks.find((x) => x.key === wk);
+    if (w) { w.km += a.distanceKm || 0; w.n++; }
+  }
+  const maxKm = Math.max(5, ...weeks.map((w) => w.km));
+  const avgKm = weeks.slice(0, 11).reduce((s, w) => s + w.km, 0) / 11;
+  const H2 = 130, M2 = { l: 6, r: 6, t: 16, b: 22 }, ih2 = H2 - M2.t - M2.b, bw = (W - M2.l - M2.r) / 12;
+  const Y2 = (v) => M2.t + ih2 - (v / maxKm) * ih2;
+  const bars = weeks.map((w, i) => {
+    const x = M2.l + i * bw + 4, h = Math.max(w.km > 0 ? 3 : 0, (w.km / maxKm) * ih2), isCur = i === 11;
+    const [, m, d] = w.key.split("-");
+    return `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${(bw - 8).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-amber)" fill-opacity="${isCur ? 0.55 : 1}"><title>Semana del ${+d}/${+m}: ${w.km.toFixed(1)} km · ${w.n} carreras</title></rect>` +
+      (w.km > 0 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${(M2.t + ih2 - h - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${w.km.toFixed(0)}</text>` : "") +
+      (i % 2 === 1 || i === 11 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${isCur ? "esta" : +d + "/" + +m}</text>` : "");
+  }).join("");
+  $("weeklyChart").innerHTML = `<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="Km por semana">
+    <g class="axis">${bars}</g>
+    ${avgKm > 0 ? `<g class="ref"><line x1="${M2.l}" x2="${W - M2.r}" y1="${Y2(avgKm)}" y2="${Y2(avgKm)}"/><text x="${W - M2.r}" y="${Y2(avgKm) - 4}" text-anchor="end">promedio ${avgKm.toFixed(1)} km</text></g>` : ""}</svg>`;
+}
+
+// What each number means, and how many runs had no heart rate.
+function renderLoadCaption(activities, daysAgo) {
+  const recent120 = activities.filter((a) => daysAgo(a.date) <= 120);
+  const est = recent120.filter((a) => a.tss == null).length;
+  setParas("loadCaption", recent120.length
+    ? [
+        `Carga: cuánto te exigió cada carrera, según la duración y la frecuencia cardíaca.`,
+        est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración y ritmo.` : "",
+        `Estado físico: tu carga promedio de las últimas 6 semanas. Sube con la constancia.`,
+        `Fatiga: tu carga promedio de la última semana.`,
+        `Forma: estado físico menos fatiga hasta ayer, o sea cómo llegás al día. Es negativa cuando venís cargado y positiva cuando estás descansado.`,
+        `Aumento de carga: esta semana comparada con tu promedio de las 4 anteriores. Entre 0,8 y 1,3 veces es la zona segura para progresar.`,
+      ]
+    : ["Sin carreras en los últimos 120 días."]);
+}
+
+// Today's score: see readiness() in lib/calc.js (tested there). Draws the ring,
+// the calibration note and the factors, and returns what the rest of Hoy needs.
+function renderReadiness(ctx) {
+  const { DATA, activities, todayStr, wellHist, loadOnDay, loadInWindow, typicalLoad, daysAgo } = ctx;
   const wT = DATA.wellness.today;
   const todayIncomplete = isIncompleteNight(wT);
   const lastRun = activities[0];
@@ -2617,13 +2651,19 @@ function renderTrainingLoad(ctx) {
   document.getElementById("todayReadinessSub").innerHTML = factors
     .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts > 0 ? "+" + f.pts : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
     .join("");
+  return { wT, score, factors };
+}
 
-  function mondayOfWeek(d) {
-    const x = new Date(d);
-    x.setHours(0, 0, 0, 0);
-    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-    return x;
-  }
+function mondayOfWeek(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
+
+// This week so far, and the facts the plan and the suggestion are sized from.
+function computeWeekFacts(ctx, wT) {
+  const { now, activities, t, med, loadOnDay, typicalLoad } = ctx;
   const weekStart = mondayOfWeek(now);
   const thisWeekActs = activities.filter((a) => new Date(a.date.slice(0, 10) + "T00:00:00") >= weekStart);
   const kmThisWeek = thisWeekActs.reduce((s, a) => s + (a.distanceKm || 0), 0);
@@ -2641,7 +2681,7 @@ function renderTrainingLoad(ctx) {
   const shortSleep = wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
   const isWeekend = [0, 6].includes(new Date().getDay());
   const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
-  return { weekStart, easyPace, thisWeekActs, ranToday, isWeekend, daysSince, score, hardYesterday, shortSleep, factors, pmcHist, isoDay, wT, kmThisWeek, pmc, acwr, typicalKm, kmR };
+  return { weekStart, easyPace, thisWeekActs, ranToday, isWeekend, daysSince, hardYesterday, shortSleep, kmThisWeek, typicalKm, kmR };
 }
 
 // ---------- Plan de la semana: 3 carreras (una más larga) + 1 opcional, sin días fijos ----------
