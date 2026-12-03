@@ -518,12 +518,12 @@
   .wk-form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); width: 100%; box-sizing: border-box; }
   .wk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .wk-f { display: flex; flex-direction: column; gap: 3px; font-size: .72rem; font-weight: 600; color: var(--ink-muted); min-width: 0; }
-  .wk-f input, .wk-f textarea {
+  .wk-f input, .wk-f textarea, .wk-f select {
     font: inherit; font-size: .88rem; font-weight: 400; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border);
     border-radius: 8px; padding: 7px 9px; width: 100%; box-sizing: border-box; min-width: 0;
   }
   .wk-f textarea { resize: vertical; line-height: 1.4; }
-  .wk-f input:focus, .wk-f textarea:focus { outline: 2px solid color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent); outline-offset: 1px; }
+  .wk-f input:focus, .wk-f textarea:focus, .wk-f select:focus { outline: 2px solid color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent); outline-offset: 1px; }
   .wk-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .wk-check { display: flex; gap: 8px; align-items: flex-start; font-size: .8rem; color: var(--ink); cursor: pointer; }
   .wk-check input { margin-top: 3px; accent-color: var(--tone, var(--accent)); }
@@ -531,7 +531,13 @@
   .plan-body .plan-steps { font-size: .72rem; color: var(--ink-faint); margin-top: 4px; }
   .wk-cancel { background: none; border: 0; color: var(--ink-muted); font: inherit; font-size: .8rem; cursor: pointer; padding: 6px 8px; }
   .send-ok small { display: block; font-weight: 400; color: var(--ink-muted); white-space: normal; }
-  @media (max-width: 640px) { .wk-f input, .wk-f textarea { font-size: 16px; } } /* iOS zooms into smaller inputs */
+  @media (max-width: 640px) { .wk-f input, .wk-f textarea, .wk-f select { font-size: 16px; } } /* iOS zooms into smaller inputs */
+  /* "Armar otro entrenamiento": any workout you choose, below the plan */
+  .build-host { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .wk-builder .wk-types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .wk-builder .wk-fields { display: flex; flex-direction: column; gap: 8px; }
+  .wk-builder .wk-sum { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: .8rem; color: var(--ink); line-height: 1.4; }
+  .wk-builder .wk-sum small { display: block; color: var(--ink-muted); margin-top: 2px; }
   @media (max-width: 640px) {
     .plan-row { grid-template-columns: 3em minmax(0, 1fr); gap: 8px 10px; }
     .plan-act { grid-column: 2; }
@@ -984,6 +990,7 @@
     </div>
     <div class="plan-sum" id="planSum"></div>
     <div class="plan-list" id="planList"></div>
+    <div class="build-host" id="builderHost"></div>
     <details class="fold-more">
       <summary>Cómo funciona el plan</summary>
       <div class="caption paras" id="planCaption"></div>
@@ -1293,7 +1300,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-02c"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03a"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -2618,6 +2625,7 @@ function render(DATA, GOALS) {
   const weekendCount = (d) => activities.filter((a) => dayIdxOf(a.date) === d).length;
   const longDay = weekendCount(5) > weekendCount(6) ? 5 : 6;
   const easyHow = `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
+  BUILDER_BASE = { habit, easy: EASY_PACE }; // "Armar otro entrenamiento" starts from your own paces
   const plan = [
     { key: "easy", day: 1, kind: "Suave", tone: "teal", km: easyKm, name: `Suave ${fmtKm(easyKm)} km`, how: easyHow, steps: easySteps(easyKm, "Suave: tenés que poder hablar") },
     { key: "qual", day: 3, kind: q.kind, tone: "coral", km: qualKm, name: `${q.short} · ${fmtKm(qualKm)} km`, how: q.how, steps: QSTEPS[q.kind](qualKm) },
@@ -2813,9 +2821,11 @@ function render(DATA, GOALS) {
       `Cada semana sube alrededor de un 10% sobre lo que venís corriendo, y 1 de cada 4 semanas es más liviana para asimilar.`,
       `Si corrés otro día, la salida se cuenta igual.`,
       `"Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el Forerunner 265, en "Entrenamientos", cuando el reloj sincroniza con el teléfono.`,
+      `"Armar otro entrenamiento" te deja mandar lo que vos quieras, fuera del plan: una carrera, pasadas, ritmo sostenido, progresivo, fartlek o cuestas.`,
     ]);
   }
   document.getElementById("page").addEventListener("click", (e) => {
+    if (e.target.closest("#builderHost")) return; // "Armar otro entrenamiento" has its own handlers
     const cancel = e.target.closest("button.wk-cancel");
     if (cancel) { closeWorkoutEditor(cancel.closest("form.wk-form")); return; }
     const step = e.target.closest("button.wk-step, button.wk-q");
@@ -2828,18 +2838,18 @@ function render(DATA, GOALS) {
       return;
     }
     const b = e.target.closest("button.send-btn");
-    if (!b || b.disabled || b.closest("form.wk-form")) return;
+    if (!b || b.disabled || b.closest("form.wk-form") || !b.dataset.w) return; // only the plan's buttons carry a workout
     openWorkoutEditor(b);
   });
   document.getElementById("page").addEventListener("input", (e) => {
     const form = e.target.closest("form.wk-form");
-    if (!form) return;
+    if (!form || form.classList.contains("wk-builder")) return;
     if (e.target.name === "name") e.target.dataset.auto = "0"; // you typed your own name: stop renaming it
     if (e.target.name === "km") syncWorkoutEditor(form);
   });
   document.getElementById("page").addEventListener("submit", (e) => {
     const form = e.target.closest("form.wk-form");
-    if (!form) return;
+    if (!form || form.classList.contains("wk-builder")) return;
     e.preventDefault();
     submitWorkoutEditor(form);
   });
@@ -4673,12 +4683,12 @@ async function sendWorkout(w, btn, orig) {
     document.getElementById("syncTokenForm").hidden = false;
     setSyncStatus("Pegá el token (el mismo de Sincronizar) para poder enviar al reloj.");
     window.scrollTo(0, 0);
-    return;
+    return false;
   }
   const form = btn.closest("form.wk-form");
   const host = form || btn.parentElement;
   host.querySelector(".send-err")?.remove();
-  if (form) form.querySelectorAll("input, textarea, .wk-cancel").forEach((el) => (el.disabled = true));
+  if (form) form.querySelectorAll("input, textarea, select, .wk-cancel, .wk-type").forEach((el) => (el.disabled = true));
   btn.disabled = true;
   btn.textContent = "Enviando…";
   try {
@@ -4686,7 +4696,7 @@ async function sendWorkout(w, btn, orig) {
     const d = await gh("/actions/workflows/push-workout.yml/dispatches", token, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round(w.km * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora", steps: w.steps && w.steps.length ? JSON.stringify(w.steps) : "" } }),
+      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round((w.km || 0) * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora", steps: w.steps && w.steps.length ? JSON.stringify(w.steps) : "" } }),
     });
     if (d.status === 401) { setSyncToken(null); throw new Error("El token venció o no es válido: pegá uno nuevo arriba."); }
     if (d.status === 403 || d.status === 404) throw new Error("GitHub no dejó lanzar el envío (¿el token tiene permiso de Actions?).");
@@ -4708,12 +4718,152 @@ async function sendWorkout(w, btn, orig) {
     const [, mo, da] = w.date.split("-");
     form?.closest(".plan-row")?.classList.remove("editing");
     (form || btn).outerHTML = `<span class="send-ok">⌚ En el reloj ✓ <small>${escAttr(w.name)} · ${+da}/${+mo} (sincronizá el 265)</small></span>`;
+    return true;
   } catch (err) {
     btn.disabled = false;
     btn.textContent = "⌚ Reintentar";
-    if (form) form.querySelectorAll("input, textarea, .wk-cancel").forEach((el) => (el.disabled = false));
-    host.insertAdjacentHTML("beforeend", `<span class="send-err">${err.message}</span>`);
+    if (form) form.querySelectorAll("input, textarea, select, .wk-cancel, .wk-type").forEach((el) => (el.disabled = false));
+    host.insertAdjacentHTML("beforeend", `<span class="send-err">${escAttr(err.message)}</span>`);
+    return false;
   }
+}
+
+// ---------- "Armar otro entrenamiento": choose what to send, not only the plan's sessions ----------
+// The steps are built by buildCustomWorkout (lib/calc.js) and travel the same
+// way as the plan's: push-workout.yml → Garmin Connect → the watch.
+let BUILDER_BASE = null; // { habit, easy } — set by render() from your recent runs
+const BUILD_OPEN_HTML = `<button type="button" class="send-btn build-open">⌚ Armar otro entrenamiento para el reloj</button>`;
+function builderFieldsHtml(type, o) {
+  const v = (k) => escAttr(o[k] == null ? "" : o[k]);
+  const num = (k, label, min, max, step) => `<label class="wk-f">${label}<input name="${k}" type="number" inputmode="decimal" min="${min}" max="${max}" step="${step}" value="${v(k)}"></label>`;
+  const sel = (k, label, opts) => `<label class="wk-f">${label}<select name="${k}" data-re="1">${opts.map(([val, txt]) => `<option value="${val}"${String(o[k]) === val ? " selected" : ""}>${txt}</option>`).join("")}</select></label>`;
+  const pace = (k, label) => `<label class="wk-f">${label}<input name="${k}" inputmode="decimal" autocomplete="off" placeholder="5:30" value="${v(k)}"></label>`;
+  const two = (a, b) => (a && b ? `<div class="wk-two">${a}${b}</div>` : a || b); // alone, a field takes the whole row
+  const easy = BUILDER_BASE?.easy;
+  const warmCool = two(num("warmMin", "Calentamiento (minutos; 0 = sin calentamiento)", 0, 60, 1), num("coolMin", "Vuelta a la calma (minutos; 0 = hasta apretar LAP)", 0, 60, 1));
+  switch (type) {
+    case "carrera":
+      return two(sel("end", "Termina", [["distance", "Por distancia"], ["time", "Por tiempo"], ["lap", "Libre: cuando aprieto LAP"]]),
+          o.end === "time" ? num("min", "Minutos", 5, 240, 5) : o.end === "lap" ? "" : num("km", "Kilómetros", 0.5, 50, 0.5))
+        + two(sel("paceMode", "Ritmo", [["easy", easy ? `Suave (entre ${paceText(easy.slow)} y ${paceText(easy.fast)} por kilómetro)` : "Suave"], ["custom", "Un ritmo que elijo"], ["none", "Sin ritmo objetivo"]]),
+          o.paceMode === "custom" ? pace("pace", "Ritmo (minutos:segundos por kilómetro)") : "");
+    case "pasadas": case "fartlek": case "cuestas": {
+      const word = type === "cuestas" ? "subida" : type === "fartlek" ? "parte rápida" : "pasada";
+      return warmCool
+        + two(num("times", "Repeticiones", 1, 30, 1), sel("workBy", `Cada ${word}`, [["distance", "Por distancia"], ["time", "Por tiempo"]]))
+        + two(o.workBy === "time" ? num("workS", `Segundos de cada ${word}`, 10, 1800, 5) : num("workM", `Metros de cada ${word}`, 100, 5000, 50),
+          type === "cuestas" ? "" : pace("pace", "Ritmo (minutos:segundos por kilómetro; vacío = a sensación)"))
+        + two(sel("recBy", "Recuperación", [["time", "Por tiempo"], ["distance", "Por distancia"]]),
+          o.recBy === "distance" ? num("recM", "Metros de recuperación (0 = sin pausa)", 0, 2000, 50) : num("recS", "Segundos de recuperación (0 = sin pausa)", 0, 900, 5))
+        + (type === "cuestas" ? "" : `<label class="wk-check"><input type="checkbox" name="recWalk"${o.recWalk === true || o.recWalk === "on" ? " checked" : ""}> <span>Recuperar caminando en vez de trotar</span></label>`);
+    }
+    case "ritmo":
+      return warmCool
+        + two(sel("blockBy", "El bloque", [["time", "Por tiempo"], ["distance", "Por distancia"]]),
+          o.blockBy === "distance" ? num("km", "Kilómetros del bloque", 1, 30, 0.5) : num("min", "Minutos del bloque", 5, 120, 5))
+        + pace("pace", "Ritmo del bloque (minutos:segundos por kilómetro)");
+    case "progresivo":
+      return two(num("km", "Kilómetros en total", 2, 42, 0.5), sel("part", "Parte rápida", [["third", "El último tercio"], ["half", "La última mitad"]]))
+        + pace("pace", "Ritmo del final (minutos:segundos por kilómetro)");
+  }
+  return "";
+}
+// The form's current values, as buildCustomWorkout expects them.
+function builderValues(form) {
+  const o = { type: form.dataset.type };
+  for (const el of form.querySelectorAll(".wk-fields [name]")) o[el.name] = el.type === "checkbox" ? el.checked : el.value;
+  return o;
+}
+function renderBuilderFields(form, o) {
+  const t = WORKOUT_TYPES.find((x) => x.key === form.dataset.type);
+  form.querySelectorAll(".wk-type").forEach((b) => b.classList.toggle("on", b.dataset.type === t.key));
+  form.querySelector(".wk-about").textContent = t.about;
+  form.querySelector(".wk-fields").innerHTML = builderFieldsHtml(t.key, o);
+  refreshBuilder(form);
+}
+// Live summary; the name and the instructions follow the choices until you edit them.
+function refreshBuilder(form) {
+  const r = buildCustomWorkout(builderValues(form), BUILDER_BASE);
+  const sum = form.querySelector(".wk-sum");
+  if (r.problems.length) {
+    sum.innerHTML = `Revisá: ${escAttr(r.problems.join(", "))}.`;
+  } else {
+    const est = r.km == null ? "libre: termina cuando apretás LAP" : `unos ${String(r.km).replace(".", ",")} kilómetros y ${r.min} minutos${r.open ? ", más la vuelta a la calma" : ""}`;
+    sum.innerHTML = `${escAttr(stepsText(r.steps))}<small>${escAttr(est)}</small>`;
+  }
+  const nameEl = form.elements.name, howEl = form.elements.how;
+  if (nameEl.dataset.auto !== "0") nameEl.value = r.name;
+  if (howEl.dataset.auto !== "0") howEl.value = ABBR.text(r.how); // spelled out, like the plan's editor
+  return r;
+}
+function openBuilder(host) {
+  const today = new Date(), max = new Date();
+  max.setDate(max.getDate() + 21);
+  const form = document.createElement("form");
+  form.className = "wk-form wk-builder";
+  form.dataset.type = "pasadas";
+  form.innerHTML = `
+    <div class="wk-f">¿Qué querés hacer?
+      <div class="wk-types">${WORKOUT_TYPES.map((t) => `<button type="button" class="wk-q wk-type" data-type="${t.key}">${t.label}</button>`).join("")}</div>
+      <small class="wk-prop wk-about"></small>
+    </div>
+    <div class="wk-fields"></div>
+    <p class="wk-sum" aria-live="polite"></p>
+    <label class="wk-f">Fecha<input name="date" type="date" min="${isoLocal(today)}" max="${isoLocal(max)}" required value="${isoLocal(today)}"></label>
+    <label class="wk-f">Nombre en el reloj<input name="name" maxlength="40" required></label>
+    <label class="wk-f">Indicaciones<textarea name="how" rows="3" maxlength="900"></textarea></label>
+    <div class="wk-actions"><button type="submit" class="send-btn">⌚ Enviar al reloj</button><button type="button" class="wk-cancel">Cancelar</button></div>`;
+  host.innerHTML = "";
+  host.append(form);
+  renderBuilderFields(form, workoutDefaults(form.dataset.type, BUILDER_BASE?.habit));
+}
+{
+  const host = document.getElementById("builderHost");
+  host.innerHTML = BUILD_OPEN_HTML;
+  host.addEventListener("click", (e) => {
+    // Its buttons are replaced while handling the click, so the plan's own
+    // handler on #page could no longer tell they came from here: stop here.
+    e.stopPropagation();
+    if (e.target.closest("button.build-open")) { openBuilder(host); return; }
+    const form = e.target.closest("form.wk-builder");
+    if (!form) return;
+    if (e.target.closest("button.wk-cancel")) { host.innerHTML = BUILD_OPEN_HTML; return; }
+    const tb = e.target.closest("button.wk-type");
+    if (tb && !tb.disabled && tb.dataset.type !== form.dataset.type) {
+      form.dataset.type = tb.dataset.type;
+      renderBuilderFields(form, workoutDefaults(tb.dataset.type, BUILDER_BASE?.habit));
+    }
+  });
+  host.addEventListener("change", (e) => {
+    const form = e.target.closest("form.wk-builder");
+    // A choice that changes which fields apply (distance or time...): redraw, keeping the values.
+    if (form && e.target.dataset.re) renderBuilderFields(form, builderValues(form));
+  });
+  host.addEventListener("input", (e) => {
+    const form = e.target.closest("form.wk-builder");
+    if (!form) return;
+    if (e.target.name === "name" || e.target.name === "how") { e.target.dataset.auto = "0"; return; } // your own text: stop rewriting it
+    if (e.target.closest(".wk-fields")) refreshBuilder(form);
+  });
+  host.addEventListener("submit", async (e) => {
+    const form = e.target.closest("form.wk-builder");
+    if (!form) return;
+    e.preventDefault();
+    const r = refreshBuilder(form);
+    const f = new FormData(form);
+    const max = new Date();
+    max.setDate(max.getDate() + 21);
+    const w = { name: String(f.get("name") || "").trim(), date: String(f.get("date") || ""), how: String(f.get("how") || "").trim(), km: r.km || 0, steps: r.steps };
+    const problems = [...r.problems];
+    if (!w.name) problems.push("poné un nombre");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date) || w.date < isoLocal(new Date()) || w.date > isoLocal(max)) problems.push("la fecha tiene que ser de hoy a 3 semanas");
+    form.querySelector(".send-err")?.remove();
+    if (problems.length) {
+      form.querySelector(".wk-actions").insertAdjacentHTML("afterend", `<span class="send-err">Revisá: ${escAttr(problems.join(", "))}.</span>`);
+      return;
+    }
+    if (await sendWorkout(w, form.querySelector("button[type=submit]"), null)) host.insertAdjacentHTML("beforeend", BUILD_OPEN_HTML.replace("Armar otro", "Armar uno más"));
+  });
 }
 
 document.getElementById("syncBtn").addEventListener("click", runSync);

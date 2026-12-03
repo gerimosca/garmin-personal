@@ -84,10 +84,10 @@ function planCheckHtml(c, actId) {
 function stepsText(steps) {
   if (!steps || !steps.length) return "";
   const p = (m) => { const mm = Math.floor(m), ss = Math.round((m - mm) * 60); return ss === 60 ? `${mm + 1}:00` : `${mm}:${String(ss).padStart(2, "0")}`; };
-  const dur = (e) => e.type === "time" ? (e.s % 60 ? `${e.s}"` : `${e.s / 60}'`) : e.type === "distance" ? `${String(Math.round(e.m / 100) / 10).replace(".", ",")} km` : "hasta LAP";
+  const dur = (e) => e.type === "time" ? (e.s % 60 ? `${e.s}"` : `${e.s / 60}'`) : e.type === "distance" ? (e.m < 1000 ? `${e.m} m` : `${String(Math.round(e.m / 100) / 10).replace(".", ",")} km`) : "hasta LAP";
   const one = (x) => {
     const base = x.kind === "warmup" ? `${dur(x.end)} calentamiento` : x.kind === "cooldown" ? (x.end.type === "lap" ? "vuelta a la calma (LAP)" : `${dur(x.end)} vuelta a la calma`)
-      : x.kind === "recovery" ? `${dur(x.end)} trote` : dur(x.end);
+      : x.kind === "recovery" ? `${dur(x.end)} ${/^Camin/.test(x.note || "") ? "caminando" : "trote"}` : dur(x.end);
     return x.pace ? `${base} a ${p(x.pace.slow)}–${p(x.pace.fast)}` : base;
   };
   return "Guiado: " + steps.map((x) => x.kind === "repeat" ? `${x.times} × (${x.steps.map(one).join(" + ")})` : one(x)).join(" · ");
@@ -98,4 +98,194 @@ function rescaleSteps(steps, km) {
   if (!steps || !steps.every((x) => x.kind !== "repeat" && x.end.type === "distance")) return steps;
   const total = steps.reduce((t, x) => t + x.end.m, 0);
   return steps.map((x) => ({ ...x, end: { type: "distance", m: Math.max(100, Math.round((x.end.m / total) * km * 1000)) } }));
+}
+
+// ---------- "Armar otro entrenamiento": any workout you choose, not only the plan's ----------
+// Everything here ends up in Garmin's step format (src/workouts/structured.ts
+// validates it again before it reaches Garmin, with the same limits).
+
+// "5:30", "5.30" or "5'30" → 5.5 minutes per kilometre; "5,5" or "6" as decimals.
+// null when it isn't a running pace (2:30 to 15:00 per kilometre).
+function parsePace(s) {
+  const t = String(s == null ? "" : s).trim();
+  const m = t.match(/^(\d{1,2})[:.'](\d{1,2})$/);
+  let v;
+  if (m) { if (+m[2] >= 60) return null; v = +m[1] + +m[2] / 60; }
+  else if (/^\d{1,2}(?:,\d+)?$/.test(t)) v = Number(t.replace(",", "."));
+  else return null;
+  return v >= 2.5 && v <= 15 ? v : null;
+}
+
+// 5.5 → "5:30"
+function paceText(m) {
+  let mm = Math.floor(m), ss = Math.round((m - mm) * 60);
+  if (ss === 60) { mm++; ss = 0; }
+  return `${mm}:${String(ss).padStart(2, "0")}`;
+}
+
+// The watch alerts when you're more than 6 seconds per kilometre off the chosen pace.
+var PACE_MARGIN_MIN = 0.1; // var, like WORKOUT_TYPES: visible to the tests' sandbox too
+function paceAround(p) {
+  const r = (x) => Math.round(x * 100) / 100;
+  return { slow: r(Math.min(15, p + PACE_MARGIN_MIN)), fast: r(Math.max(2.5, p - PACE_MARGIN_MIN)) };
+}
+
+var WORKOUT_TYPES = [
+  { key: "carrera", label: "Carrera", about: "Una salida continua: por distancia, por tiempo o libre, con o sin ritmo objetivo." },
+  { key: "pasadas", label: "Pasadas", about: "Series rápidas por distancia o por tiempo, con recuperación entre cada una." },
+  { key: "ritmo", label: "Ritmo sostenido", about: "Un bloque largo a un ritmo firme y parejo, entre calentamiento y vuelta a la calma." },
+  { key: "progresivo", label: "Progresivo", about: "Arrancás suave y terminás más rápido." },
+  { key: "fartlek", label: "Fartlek", about: "Cambios de ritmo por tiempo: rápido y trote, alternando." },
+  { key: "cuestas", label: "Cuestas", about: "Subidas a buen ritmo por tiempo, bajando al trote. Fuerza y técnica." },
+];
+
+// Starting values for each type, from your usual pace (minutes per kilometre).
+function workoutDefaults(type, habit) {
+  const h = habit || 6;
+  switch (type) {
+    case "carrera": return { end: "distance", km: 5, min: 30, paceMode: "easy", pace: paceText(h) };
+    case "pasadas": return { warmMin: 10, times: 6, workBy: "distance", workM: 400, workS: 90, pace: paceText(Math.max(3, h - 0.75)), recBy: "time", recS: 90, recM: 200, recWalk: false, coolMin: 0 };
+    case "fartlek": return { warmMin: 10, times: 6, workBy: "time", workM: 400, workS: 60, pace: paceText(Math.max(3, h - 0.5)), recBy: "time", recS: 120, recM: 300, recWalk: false, coolMin: 0 };
+    case "cuestas": return { warmMin: 10, times: 6, workBy: "time", workM: 150, workS: 45, pace: "", recBy: "time", recS: 90, recM: 150, recWalk: false, coolMin: 0 };
+    case "ritmo": return { warmMin: 10, blockBy: "time", km: 4, min: 20, pace: paceText(Math.max(3, h - 0.35)), coolMin: 0 };
+    case "progresivo": return { km: 6, part: "third", pace: paceText(Math.max(3, h - 0.3)) };
+  }
+  return {};
+}
+
+// "400 m", "1,5 km", "45"", "2'", "1' 30"" — compact, for the name on the watch.
+function stepLength(by, m, s) {
+  if (by === "distance") return m < 1000 ? `${m} m` : `${String(Math.round(m / 100) / 10).replace(".", ",")} km`;
+  return s < 60 ? `${s}"` : s % 60 ? `${Math.floor(s / 60)}' ${s % 60}"` : `${s / 60}'`;
+}
+
+// o: the form's values (strings are fine); base: { habit, easy: { slow, fast } }.
+// Returns { name, how, steps, km, min, problems }: km and min are estimates
+// (null when the end is open, "until you press LAP").
+function buildCustomWorkout(o, base) {
+  const problems = [];
+  const habit = (base && base.habit) || 6;
+  const easy = (base && base.easy) || paceAround(habit + 0.9);
+  const num = (v, lo, hi, what, integer) => {
+    const n = Number(String(v == null ? "" : v).replace(",", "."));
+    if (!Number.isFinite(n) || n < lo || n > hi || (integer && !Number.isInteger(n))) { problems.push(what); return null; }
+    return n;
+  };
+  const pace = (v, what, optional) => {
+    if (optional && String(v == null ? "" : v).trim() === "") return null;
+    const p = parsePace(v);
+    if (p == null) problems.push(what);
+    return p;
+  };
+  const steps = [];
+  const kmTxt = (km) => String(Math.round(km * 10) / 10).replace(".", ",");
+  let name = "", how = "";
+  const warm = (min) => { if (min) steps.push({ kind: "warmup", end: { type: "time", s: Math.round(min * 60) }, note: "Trote suave para entrar en calor" }); };
+  const cool = (min) => steps.push(min
+    ? { kind: "cooldown", end: { type: "time", s: Math.round(min * 60) }, note: "Trote suave para terminar" }
+    : { kind: "cooldown", end: { type: "lap" }, note: "Trote suave. Apretá LAP para terminar." });
+  const warmMin = () => num(o.warmMin, 0, 60, "el calentamiento va de 0 a 60 minutos", false);
+  const coolMin = () => num(o.coolMin, 0, 60, "la vuelta a la calma va de 0 a 60 minutos", false);
+  const alertNote = " El reloj te avisa si te vas más de 6 segundos por kilómetro del ritmo.";
+
+  switch (o.type) {
+    case "carrera": {
+      const end = o.end === "time" ? "time" : o.end === "lap" ? "lap" : "distance";
+      const km = end === "distance" ? num(o.km, 0.5, 50, "la distancia va de 0,5 a 50 kilómetros") : null;
+      const min = end === "time" ? num(o.min, 5, 240, "el tiempo va de 5 a 240 minutos") : null;
+      const mode = o.paceMode === "custom" ? "custom" : o.paceMode === "none" ? "none" : "easy";
+      const p = mode === "custom" ? pace(o.pace, "escribí el ritmo como minutos:segundos, por ejemplo 5:30") : null;
+      const target = mode === "easy" ? easy : p != null ? paceAround(p) : undefined;
+      const stepEnd = end === "distance" ? { type: "distance", m: Math.round((km || 0) * 1000) } : end === "time" ? { type: "time", s: Math.round((min || 0) * 60) } : { type: "lap" };
+      const note = (mode === "easy" ? "Suave: tenés que poder hablar" : p != null ? `Ritmo ${paceText(p)} por kilómetro` : "A tu ritmo") + (end === "lap" ? ". Apretá LAP para terminar." : "");
+      steps.push({ kind: "run", end: stepEnd, ...(target ? { pace: target } : {}), note });
+      const len = end === "distance" ? `${kmTxt(km || 0)} km` : end === "time" ? `${min}'` : "libre";
+      name = mode === "easy" ? `Suave ${len}` : p != null ? `Carrera ${len} a ${paceText(p)}` : `Carrera ${len}`;
+      how = (mode === "easy" ? `Ritmo cómodo, entre ${paceText(easy.slow)} y ${paceText(easy.fast)} por kilómetro: tenés que poder hablar.`
+        : p != null ? `Todo a ${paceText(p)} por kilómetro.${alertNote}` : "A tu ritmo, sin objetivo.") + (end === "lap" ? " Terminás cuando quieras apretando LAP." : "");
+      break;
+    }
+    case "pasadas": case "fartlek": case "cuestas": {
+      const w = warmMin();
+      const times = num(o.times, 1, 30, "las repeticiones van de 1 a 30", true);
+      const workBy = o.workBy === "time" ? "time" : "distance";
+      const workM = workBy === "distance" ? num(o.workM, 100, 5000, "cada repetición va de 100 a 5.000 metros", true) : null;
+      const workS = workBy === "time" ? num(o.workS, 10, 1800, "cada repetición va de 10 a 1.800 segundos", true) : null;
+      const p = o.type === "cuestas" ? null : pace(o.pace, "escribí el ritmo como minutos:segundos (o dejalo vacío para ir a sensación)", true);
+      const recBy = o.recBy === "distance" ? "distance" : "time";
+      const recS = recBy === "time" ? num(o.recS, 0, 900, "la recuperación va de 0 a 900 segundos", true) : null;
+      const recM = recBy === "distance" ? num(o.recM, 0, 2000, "la recuperación va de 0 a 2.000 metros", true) : null;
+      const walk = o.type !== "cuestas" && (o.recWalk === true || o.recWalk === "on");
+      const c = coolMin();
+      warm(w);
+      const runNote = o.type === "cuestas" ? "Subida a buen ritmo, pasos cortos" : p != null ? `${o.type === "fartlek" ? "Rápido" : "Pasada"} a ${paceText(p)} por kilómetro` : o.type === "fartlek" ? "Rápido pero controlado" : "Pasada rápida pero controlada";
+      const inner = [{ kind: "run", end: workBy === "distance" ? { type: "distance", m: workM || 0 } : { type: "time", s: workS || 0 }, ...(p != null ? { pace: paceAround(p) } : {}), note: runNote }];
+      const recLen = recBy === "time" ? recS : recM;
+      if (recLen) {
+        // Garmin's shortest step is 10 seconds or 100 metres.
+        if ((recBy === "time" && recLen < 10) || (recBy === "distance" && recLen < 100)) problems.push(recBy === "time" ? "la recuperación es 0 o al menos 10 segundos" : "la recuperación es 0 o al menos 100 metros");
+        inner.push({ kind: "recovery", end: recBy === "time" ? { type: "time", s: recLen } : { type: "distance", m: recLen }, note: o.type === "cuestas" ? "Bajá al trote" : walk ? "Caminá" : "Trote suave" });
+      }
+      steps.push({ kind: "repeat", times: times || 1, steps: inner });
+      cool(c);
+      const label = WORKOUT_TYPES.find((t) => t.key === o.type).label;
+      const len = stepLength(workBy, workM, workS);
+      name = `${label} ${times || ""}x${len}${p != null ? ` a ${paceText(p)}` : ""}`; // plain "x": the watch's font, like the plan's "Fartlek 6x1'"
+      const rec = recLen ? ` con ${stepLength(recBy, recM, recS)} ${o.type === "cuestas" ? "bajando al trote" : walk ? "caminando" : "de trote"} entre cada una` : " sin pausa entre cada una";
+      how = `${w ? `${w}' de calentamiento suave + ` : ""}${times || ""} × ${len}${o.type === "cuestas" ? " en subida" : ""} ${p != null ? `a ${paceText(p)} por kilómetro` : "rápido pero controlado"}${rec} + vuelta a la calma${c ? ` de ${c}'` : " hasta que apretes LAP"}.${p != null ? alertNote : ""}`;
+      break;
+    }
+    case "ritmo": {
+      const w = warmMin();
+      const by = o.blockBy === "distance" ? "distance" : "time";
+      const km = by === "distance" ? num(o.km, 1, 30, "el bloque va de 1 a 30 kilómetros") : null;
+      const min = by === "time" ? num(o.min, 5, 120, "el bloque va de 5 a 120 minutos") : null;
+      const p = pace(o.pace, "escribí el ritmo del bloque como minutos:segundos, por ejemplo 5:10");
+      const c = coolMin();
+      warm(w);
+      steps.push({ kind: "run", end: by === "distance" ? { type: "distance", m: Math.round((km || 0) * 1000) } : { type: "time", s: Math.round((min || 0) * 60) },
+        ...(p != null ? { pace: paceAround(p) } : {}), note: p != null ? `Ritmo firme y parejo: ${paceText(p)} por kilómetro` : "Ritmo firme y parejo" });
+      cool(c);
+      const len = by === "distance" ? `${kmTxt(km || 0)} km` : `${min || ""}'`;
+      name = `Ritmo sostenido ${len}${p != null ? ` a ${paceText(p)}` : ""}`;
+      how = `${w ? `${w}' de calentamiento suave + ` : ""}${len} ${p != null ? `a ${paceText(p)} por kilómetro` : "a ritmo firme"}, parejo de principio a fin + vuelta a la calma${c ? ` de ${c}'` : " hasta que apretes LAP"}.${p != null ? alertNote : ""}`;
+      break;
+    }
+    case "progresivo": {
+      const km = num(o.km, 2, 42, "la distancia va de 2 a 42 kilómetros");
+      const share = o.part === "half" ? 1 / 2 : 1 / 3;
+      const p = pace(o.pace, "escribí el ritmo del final como minutos:segundos, por ejemplo 5:20");
+      const total = Math.round((km || 0) * 1000), fast = Math.round(total * share);
+      steps.push({ kind: "run", end: { type: "distance", m: total - fast }, pace: easy, note: "Arrancá suave" });
+      steps.push({ kind: "run", end: { type: "distance", m: fast }, ...(p != null ? { pace: paceAround(p) } : {}), note: p != null ? `Subí a ${paceText(p)} por kilómetro, sin llegar al máximo` : "Ritmo firme, sin llegar al máximo" });
+      name = `Progresivo ${kmTxt(km || 0)} km${p != null ? ` a ${paceText(p)}` : ""}`;
+      how = `Arrancá suave (entre ${paceText(easy.slow)} y ${paceText(easy.fast)} por kilómetro) y en ${share === 1 / 2 ? "la última mitad" : "el último tercio"} subí a ${p != null ? `${paceText(p)} por kilómetro` : "ritmo firme"}, sin llegar al máximo.${p != null ? alertNote : ""}`;
+      break;
+    }
+    default:
+      problems.push("elegí qué querés hacer");
+  }
+
+  // Estimates: a step with a pace target at the middle of its range; without one,
+  // fast parts at your usual pace, easy parts at the easy pace, walking at 11:00.
+  let meters = 0, seconds = 0, open = false;
+  const mid = (r) => (r.slow + r.fast) / 2;
+  const add = (x, n) => {
+    const p = x.pace ? mid(x.pace) : x.kind === "run" ? habit : /^Camin/.test(x.note || "") ? 11 : mid(easy);
+    if (x.end.type === "lap") { open = true; return; }
+    const m = x.end.type === "distance" ? x.end.m : (x.end.s / 60 / p) * 1000;
+    const s = x.end.type === "time" ? x.end.s : (x.end.m / 1000) * p * 60;
+    meters += m * n; seconds += s * n;
+  };
+  for (const x of steps) { if (x.kind === "repeat") x.steps.forEach((y) => add(y, x.times)); else add(x, 1); }
+  const onlyOpen = open && meters === 0;
+  return {
+    name: name.slice(0, 40),
+    how: how.slice(0, 900),
+    steps,
+    km: onlyOpen ? null : Math.round(meters / 100) / 10,
+    min: onlyOpen ? null : Math.round(seconds / 60),
+    open,
+    problems,
+  };
 }

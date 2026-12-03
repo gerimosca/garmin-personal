@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSteps, toGarminSteps } from "../src/workouts/structured.js";
 
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "..", "docs");
 const read = (p: string) => readFileSync(join(DOCS, p), "utf8");
@@ -65,6 +66,58 @@ test("changing the distance rescales a distance-only workout", () => {
   const out = calc.rescaleSteps(EASY.steps, 8);
   assert.equal(out[0].end.m, 8000);
   assert.equal(out[0].pace, EASY.steps[0].pace);
+});
+
+// ---- "Armar otro entrenamiento" ----
+
+const BASE = { habit: 5.8, easy: { slow: 7.3, fast: 6.15 } };
+
+test("paces are read as minutes:seconds per kilometre", () => {
+  assert.equal(calc.parsePace("5:30"), 5.5);
+  assert.equal(calc.parsePace("5.30"), 5.5);
+  assert.equal(calc.parsePace("5,5"), 5.5);
+  assert.equal(calc.parsePace("6"), 6);
+  for (const bad of ["", "5:75", "1:00", "20:00", "rápido"]) assert.equal(calc.parsePace(bad), null, bad);
+  assert.equal(calc.paceText(4 + 59.9 / 60), "5:00");
+});
+
+test("every kind of workout, with its starting values, passes the server's own validation", () => {
+  assert.equal(calc.WORKOUT_TYPES.length, 6);
+  for (const t of calc.WORKOUT_TYPES) {
+    const r = calc.buildCustomWorkout({ type: t.key, ...calc.workoutDefaults(t.key, BASE.habit) }, BASE);
+    assert.deepEqual([...r.problems], [], t.key);
+    assert.ok(r.name && r.name.length <= 40 && r.how, t.key);
+    const steps = parseSteps(JSON.stringify(r.steps)); // what push-workout.yml runs before Garmin
+    assert.ok(toGarminSteps(steps).length >= 1, t.key);
+    assert.ok(r.km > 0 && r.min > 0, t.key);
+  }
+});
+
+test("pasadas: 6 x 400 m at 4:50 with 90 seconds walking, alerts 6 seconds either side", () => {
+  const r = calc.buildCustomWorkout({ type: "pasadas", warmMin: "10", times: "6", workBy: "distance", workM: "400", pace: "4:50", recBy: "time", recS: "90", recWalk: true, coolMin: "0" }, BASE);
+  assert.equal(r.name, "Pasadas 6x400 m a 4:50");
+  assert.deepEqual([...r.steps.map((s: { kind: string }) => s.kind)], ["warmup", "repeat", "cooldown"]); // copied: the sandbox's arrays are from another realm
+  const [run, rec] = r.steps[1].steps;
+  assert.equal(r.steps[1].times, 6);
+  assert.deepEqual({ ...run.end }, { type: "distance", m: 400 });
+  assert.deepEqual({ ...run.pace }, { slow: 4.93, fast: 4.73 });
+  assert.equal(rec.note, "Caminá");
+  assert.match(calc.stepsText(r.steps), /6 × \(400 m a 4:56–4:44 \+ 90" caminando\)/);
+  assert.equal(r.steps[2].end.type, "lap");
+});
+
+test("a free run ends when you press the lap button and has no estimate", () => {
+  const r = calc.buildCustomWorkout({ type: "carrera", end: "lap", paceMode: "none" }, BASE);
+  assert.equal(r.steps.length, 1);
+  assert.equal(r.steps[0].end.type, "lap");
+  assert.equal(r.km, null);
+  assert.equal(r.name, "Carrera libre");
+});
+
+test("out-of-range choices are reported instead of sent", () => {
+  const r = calc.buildCustomWorkout({ type: "pasadas", warmMin: "10", times: "50", workBy: "time", workS: "5", pace: "abc", recBy: "time", recS: "5", coolMin: "0" }, BASE);
+  assert.equal(r.problems.length, 4); // repetitions, length, pace, recovery
+  assert.equal(calc.buildCustomWorkout({ type: "ritmo", warmMin: 10, blockBy: "time", min: 20, pace: "", coolMin: 0 }, BASE).problems.length, 1);
 });
 
 test("incomplete nights: only what the sync flagged, never a poor night with data", () => {
