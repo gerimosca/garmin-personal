@@ -1307,7 +1307,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03f"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03g"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -1363,76 +1363,130 @@ async function main() {
   if (fromCache) setSyncStatus("Sin conexión: mostrando la última sincronización guardada.", true);
 }
 
+// ---------- Helpers shared by the sections below (no data: safe outside render) ----------
+const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", year: "numeric" });
+
+const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+
+const MONTHS_SHORT = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]; // full names: the interface spells everything out
+
+function fmtDate(iso) { return fmtEs.format(new Date(iso.replace(" ", "T"))); }
+
+function fmtDateShort(iso) { return fmtEsShort.format(new Date(iso.replace(" ", "T"))); }
+
+function fmtPace(p) {
+  if (p == null) return "—";
+  return paceText(p) + "/km";
+}
+
+function fmtDuration(min) {
+  if (min == null) return "—";
+  return clockText(min);
+}
+
+function relDays(n) {
+  if (n == null) return "—";
+  if (n === 0) return "hoy";
+  if (n === 1) return "ayer";
+  return "hace " + n + " días";
+}
+
+// Semáforo: Garmin's own stress bands collapsed to 3 (reposo+bajo / medio /
+// alto). Body Battery has no official Garmin tiers, so this is a
+// reasonable even split, not a published threshold.
+function stressSemaphore(v) {
+  if (v == null) return null;
+  if (v <= 50) return "good";
+  if (v <= 75) return "warning";
+  return "critical";
+}
+
+function batterySemaphore(v) {
+  if (v == null) return null;
+  if (v >= 66) return "good";
+  if (v >= 33) return "warning";
+  return "critical";
+}
+
+function semaphoreDot(level) {
+  return level ? `<span class="semaphore-dot ${level}"></span>` : "";
+}
+
+// Metric tile: tone = what kind of metric (identity), meter = 0–100 fill.
+function wTile(x) {
+  const m = x.meter == null || isNaN(x.meter) ? null : Math.max(0, Math.min(100, x.meter));
+  return `<div class="w-tile" style="--tone:var(--t-${x.tone || "blue"})"><div class="label">${x.label}</div><div class="value">${x.value}</div>${m != null ? `<div class="meter"><i style="width:${m}%"></i></div>` : ""}</div>`;
+}
+
+const tooltip = document.getElementById("tooltip");
+
+// Touch screens: a tap fires mouseenter and the tooltip then sticks on
+// screen with no way to dismiss it. Hover tooltips are desktop-only.
+const NO_HOVER = window.matchMedia && window.matchMedia("(hover: none)").matches;
+
+function showTooltip(el, html) {
+  if (NO_HOVER) return;
+  tooltip.innerHTML = html;
+  const r = el.getBoundingClientRect();
+  tooltip.style.left = (r.left + r.width / 2) + "px";
+  tooltip.style.top = (r.top - 8) + "px";
+  tooltip.classList.add("show");
+}
+
+function hideTooltip() { tooltip.classList.remove("show"); }
+
+function wireTooltips(root) {
+  root.querySelectorAll("[data-tip]").forEach(el => {
+    el.addEventListener("mouseenter", () => showTooltip(el, el.dataset.tip));
+    el.addEventListener("mouseleave", hideTooltip);
+  });
+}
+
+function median(nums) {
+  if (!nums.length) return null;
+  const s = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+// Rule-based, computed only from your own data. Each tip is tagged
+// good (vas bien) / improve (para mejorar) / watch (a tener en cuenta),
+// always with its text label, never color alone.
+const TIP_LABEL = { good: "Vas bien", improve: "Para mejorar", watch: "A tener en cuenta" };
+
+function renderTips(host, items, opts = {}) {
+  if (!host) return;
+  let box = host.querySelector(":scope > .tips");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "tips";
+    if (opts.after) opts.after.insertAdjacentElement("afterend", box);
+    else host.appendChild(box);
+  }
+  const order = { watch: 0, improve: 1, good: 2 };
+  const list = items.filter(Boolean).sort((a, b) => order[a[0]] - order[b[0]]).slice(0, opts.max || 4);
+  box.hidden = !list.length;
+  const tipHtml = ([k, txt]) => `<div class="tip ${k}"><span class="tag">${TIP_LABEL[k]}</span><span>${txt}</span></div>`;
+  const rest = list.slice(1);
+  box.innerHTML = `<div class="tips-h">Para mejorar y tener en cuenta</div>` + (list[0] ? tipHtml(list[0]) : "") +
+    (rest.length ? `<details class="tips-more"><summary>Ver ${rest.length === 1 ? "1 consejo más" : rest.length + " consejos más"}</summary><div>${rest.map(tipHtml).join("")}</div></details>` : "");
+}
+
+// Hooks one section sets and another calls later (from clicks): module level,
+// so the section that replaces them reaches the one that calls them.
+let openRunReport = null;
+let detailTipsFn = null;
+
+// render() only prepares the shared data and runs each section in order.
+// A section that fails doesn't take the others down: the rest of the app
+// still renders, and the error banner names the section that failed.
 function render(DATA, GOALS) {
   // Garmin calendar workouts (null on snapshots made before this existed).
   GARMIN_SCHED = Array.isArray(DATA.scheduledWorkouts) ? DATA.scheduledWorkouts : null;
   PLAN_MATCH = new Map();
   SNAPSHOT_AT = Date.parse(DATA.generatedAt) || 0;
-  const fmtEs = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", year: "numeric" });
-  const fmtEsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  const MONTHS_SHORT = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]; // full names: the interface spells everything out
-
-  function fmtDate(iso) { return fmtEs.format(new Date(iso.replace(" ", "T"))); }
-  function fmtDateShort(iso) { return fmtEsShort.format(new Date(iso.replace(" ", "T"))); }
-  function fmtPace(p) {
-    if (p == null) return "—";
-    return paceText(p) + "/km";
-  }
-  function fmtDuration(min) {
-    if (min == null) return "—";
-    return clockText(min);
-  }
-  function relDays(n) {
-    if (n == null) return "—";
-    if (n === 0) return "hoy";
-    if (n === 1) return "ayer";
-    return "hace " + n + " días";
-  }
-
-  // Semáforo: Garmin's own stress bands collapsed to 3 (reposo+bajo / medio /
-  // alto). Body Battery has no official Garmin tiers, so this is a
-  // reasonable even split, not a published threshold.
-  function stressSemaphore(v) {
-    if (v == null) return null;
-    if (v <= 50) return "good";
-    if (v <= 75) return "warning";
-    return "critical";
-  }
-  function batterySemaphore(v) {
-    if (v == null) return null;
-    if (v >= 66) return "good";
-    if (v >= 33) return "warning";
-    return "critical";
-  }
-  function semaphoreDot(level) {
-    return level ? `<span class="semaphore-dot ${level}"></span>` : "";
-  }
-  // Metric tile: tone = what kind of metric (identity), meter = 0–100 fill.
-  function wTile(x) {
-    const m = x.meter == null || isNaN(x.meter) ? null : Math.max(0, Math.min(100, x.meter));
-    return `<div class="w-tile" style="--tone:var(--t-${x.tone || "blue"})"><div class="label">${x.label}</div><div class="value">${x.value}</div>${m != null ? `<div class="meter"><i style="width:${m}%"></i></div>` : ""}</div>`;
-  }
-
-  const tooltip = document.getElementById("tooltip");
-  // Touch screens: a tap fires mouseenter and the tooltip then sticks on
-  // screen with no way to dismiss it. Hover tooltips are desktop-only.
-  const NO_HOVER = window.matchMedia && window.matchMedia("(hover: none)").matches;
-  function showTooltip(el, html) {
-    if (NO_HOVER) return;
-    tooltip.innerHTML = html;
-    const r = el.getBoundingClientRect();
-    tooltip.style.left = (r.left + r.width / 2) + "px";
-    tooltip.style.top = (r.top - 8) + "px";
-    tooltip.classList.add("show");
-  }
-  function hideTooltip() { tooltip.classList.remove("show"); }
-  function wireTooltips(root) {
-    root.querySelectorAll("[data-tip]").forEach(el => {
-      el.addEventListener("mouseenter", () => showTooltip(el, el.dataset.tip));
-      el.addEventListener("mouseleave", hideTooltip);
-    });
-  }
 
   // This account also has Camino de Santiago walking days and a few indoor
   // cycling/cardio sessions mixed into the activity list — every feature on
@@ -1447,7 +1501,41 @@ function render(DATA, GOALS) {
         .sort((a, b) => a.date.localeCompare(b.date))
     : DATA.wellness.history || [];
 
-  // ---------- Header & stats ----------
+  const ctx = { DATA, GOALS, activities, wellHist };
+  const failed = [];
+  for (const [name, section] of RENDER_SECTIONS) {
+    try {
+      Object.assign(ctx, section(ctx));
+    } catch (err) {
+      console.error(`render: ${name}`, err);
+      failed.push(`${name}: ${err && err.message}`);
+    }
+  }
+  if (failed.length) setTimeout(() => { throw new Error("falló una parte del panel (" + failed.join("; ") + ")"); });
+}
+
+const RENDER_SECTIONS = [
+  ["Encabezado y totales", renderHeader],
+  ["Objetivos y rachas", renderGoals],
+  ["Récords y logros", renderRecords],
+  ["Predicción de carreras", renderPredictions],
+  ["Carreras por año y mes", renderPeriods],
+  ["Detalle de carrera", renderActivityDetail],
+  ["Datos de hoy", computeToday],
+  ["Carga de entrenamiento y puntaje de hoy", renderTrainingLoad],
+  ["Plan de la semana", renderPlan],
+  ["Evolución", renderEvolution],
+  ["¿Estás mejorando como corredor?", renderImproving],
+  ["Bienestar", renderWellness],
+  ["Para mejorar y tener en cuenta", renderAdvice],
+  ["Informe de carrera", renderRunReport],
+  ["Tendencias", renderTrends],
+  ["Zapatillas", renderShoes],
+];
+
+// ---------- Header & stats ----------
+function renderHeader(ctx) {
+  const { DATA } = ctx;
   // toLocaleString renders in the viewer's own device timezone, not the
   // GitHub Actions runner's (UTC) — correct either way, since "last sync"
   // should read in local time wherever you're checking it from.
@@ -1481,8 +1569,12 @@ function render(DATA, GOALS) {
       ${s.pill ? `<span class="pill ${s.pill}">${s.pill === "good" ? "al día" : s.pill === "warning" ? "se enfría" : "hace rato"}</span>` : ""}
     </div>
   `).join("");
+  return { t };
+}
 
-  // ---------- Objetivos y rachas ----------
+// ---------- Objetivos y rachas ----------
+function renderGoals(ctx) {
+  const { activities, GOALS } = ctx;
   const now = new Date();
   const curYear = String(now.getFullYear());
   const curMonth = String(now.getMonth() + 1).padStart(2, "0");
@@ -1591,8 +1683,12 @@ function render(DATA, GOALS) {
       ${readiness != null ? `<span class="meta">Tu carrera más larga este año (${longestRecent.toFixed(1)} km) cubre el ${readiness.toFixed(0)}% de la distancia.</span>` : ""}
     `;
   }
+  return { bestStreak, now, MONTHLY_AUTO, monthlyGoal, renderProgress, kmThisMonth, ANNUAL_AUTO, annualGoal, kmThisYear, currentStreak };
+}
 
-  // ---------- Récords y logros ----------
+// ---------- Récords y logros ----------
+function renderRecords(ctx) {
+  const { activities, t, bestStreak } = ctx;
   const withPace = activities.filter((a) => a.paceMinPerKm != null);
   const near = (lo, hi) => withPace.filter((a) => a.distanceKm >= lo && a.distanceKm <= hi);
   const best = (list) => (list.length ? list.reduce((a, b) => (b.paceMinPerKm < a.paceMinPerKm ? b : a)) : null);
@@ -1642,8 +1738,12 @@ function render(DATA, GOALS) {
   document.getElementById("badgesGrid").innerHTML = badges
     .map((b) => `<span class="badge ${b.earned ? "earned" : ""}"><span class="emoji">${b.emoji}</span>${b.label}</span>`)
     .join("");
+  return { near, best, longest };
+}
 
-  // ---------- Predicción de carreras ----------
+// ---------- Predicción de carreras ----------
+function renderPredictions(ctx) {
+  const { now, activities, DATA } = ctx;
   // Riegel: T2 = T1 × (D2/D1)^1.06. The anchor is your best "equivalent 5K"
   // among runs of 3 km or more, looking at the last 6 months first (12, then
   // 18, if there's nothing): current fitness, not an old peak, and not a
@@ -1724,8 +1824,12 @@ function render(DATA, GOALS) {
     document.getElementById("predictGrid").innerHTML = "";
     setParas("predictCaption", ["Necesitás al menos una carrera con ritmo registrado para proyectar esto."]);
   }
+  return { anchor, longestRecent };
+}
 
-  // ---------- Drill-down: years -> months -> days ----------
+// ---------- Drill-down: years -> months -> days ----------
+function renderPeriods(ctx) {
+  const { activities } = ctx;
   const drillState = { year: null, month: null };
 
   function activitiesIn(year, month) {
@@ -1995,8 +2099,11 @@ function render(DATA, GOALS) {
     if (row) openRunReport(Number(row.dataset.id));
   });
   renderDrill();
+}
 
-  // ---------- Activity detail (ficha completa) ----------
+// ---------- Activity detail (ficha completa) ----------
+function renderActivityDetail(ctx) {
+  const { activities } = ctx;
   const ZONE_COLORS = ["var(--z1)", "var(--z2)", "var(--z3)", "var(--z4)", "var(--z5)"];
   let activityMap = null;
   let activityMapLayer = null;
@@ -2196,8 +2303,8 @@ function render(DATA, GOALS) {
     el.innerHTML = lead ? insightHtml(lead, tone, rest) : rest;
   }
 
-  let detailTipsFn = null; // set at the end of render(), once every helper exists
-  let openRunReport = (id) => showActivityDetail(id); // replaced by the Informe de carrera once it exists
+  detailTipsFn = null; // set by renderAdvice(), once every helper exists
+  openRunReport = (id) => showActivityDetail(id); // replaced by the Informe de carrera once it exists
   function renderDetailTips(summary, detail) {
     if (!detailTipsFn) return;
     try {
@@ -2299,8 +2406,12 @@ function render(DATA, GOALS) {
   document.getElementById("detailClose").addEventListener("click", () => {
     document.getElementById("activityDetailCard").hidden = true;
   });
+  return { detailCache, radialZoneSVG, ZONE_COLORS, showActivityDetail };
+}
 
-  // ---------- Today Overview ----------
+// ---------- Today Overview ----------
+function computeToday(ctx) {
+  const { activities } = ctx;
   // A transparent 0–100 readiness score — a heuristic, not a validated
   // sports-science model. Starts at 100 and subtracts points per factor,
   // each one shown to the user so the result is never a black box:
@@ -2333,8 +2444,12 @@ function render(DATA, GOALS) {
   const typicalLoad = med(activities.slice(0, 20).map(runLoad)) || 60;
   const loadOnDay = (n) => activities.filter((a) => daysAgo(a.date) === n).reduce((s, a) => s + runLoad(a), 0);
   const loadInWindow = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; }).reduce((s, a) => s + runLoad(a), 0);
+  return { estLoad, todayStr, daysAgo, loadOnDay, loadInWindow, typicalLoad, med, clamp };
+}
 
-  // ---------- Carga de entrenamiento (recomputed here, so runs without HR count) ----------
+// ---------- Carga de entrenamiento (recomputed here, so runs without HR count) ----------
+function renderTrainingLoad(ctx) {
+  const { activities, estLoad, todayStr, daysAgo, DATA, wellHist, loadOnDay, loadInWindow, typicalLoad, now, t, med } = ctx;
   // Per run: estLoad above. The series itself is pmcSeries() in lib/calc.js,
   // the same formulas as the sync's (src/analytics/trainingLoad.ts).
   const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -2501,7 +2616,13 @@ function render(DATA, GOALS) {
   const shortSleep = wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
   const isWeekend = [0, 6].includes(new Date().getDay());
   const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
-  // ---------- Plan de la semana: 3 carreras (una más larga) + 1 opcional, sin días fijos ----------
+  return { weekStart, easyPace, thisWeekActs, ranToday, isWeekend, daysSince, score, hardYesterday, shortSleep, factors, pmcHist, isoDay, wT, kmThisWeek, pmc, acwr, typicalKm, kmR };
+}
+
+// ---------- Plan de la semana: 3 carreras (una más larga) + 1 opcional, sin días fijos ----------
+function renderPlan(ctx) {
+  const { weekStart, activities, easyPace, now, MONTHLY_AUTO, renderProgress, kmThisMonth, ANNUAL_AUTO, annualGoal, kmThisYear, thisWeekActs, loadOnDay, ranToday, isWeekend, todayStr, daysSince, score, hardYesterday, shortSleep, factors, DATA } = ctx;
+  let { monthlyGoal } = ctx;
   // Volume: +10% over your recent weekly km (the larger of the last-4-weeks
   // and last-2-weeks averages, so a comeback counts), at most +3 km/week, and
   // every 4th week 20% lighter to absorb the load. The long run grows at most
@@ -2805,8 +2926,12 @@ function render(DATA, GOALS) {
       .map((m) => `<div class="hm"><span class="hm-l">${m.label}</span><span class="hm-v mono">${m.value}</span>${m.sub ? `<span class="hm-s">${m.sub}</span>` : ""}</div>`)
       .join("");
   }
+  return { monthlyGoal, baseKm };
+}
 
-  // ---------- Evolución ----------
+// ---------- Evolución ----------
+function renderEvolution(ctx) {
+  const { activities, pmcHist, detailCache, radialZoneSVG, ZONE_COLORS, isoDay } = ctx;
   const RANGES = [
     { key: "7d", label: "7 días", days: 7 },
     { key: "30d", label: "30 días", days: 30 },
@@ -2816,12 +2941,6 @@ function render(DATA, GOALS) {
   ];
   let evoRangeKey = "30d";
 
-  function median(nums) {
-    if (!nums.length) return null;
-    const s = [...nums].sort((a, b) => a - b);
-    const mid = Math.floor(s.length / 2);
-    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-  }
   // "Flat enough" to compare effort fairly: median elevation gain in this
   // account's own history is ~2 m/km, and 75% of runs are under ~8.6 m/km —
   // above ~10 m/km, hills meaningfully inflate HR at a given pace (or slow
@@ -2989,8 +3108,12 @@ function render(DATA, GOALS) {
     }),
   );
   renderEvo();
+  return { flatEnough };
+}
 
-  // ---------- ¿Estás mejorando como corredor? ----------
+// ---------- ¿Estás mejorando como corredor? ----------
+function renderImproving(ctx) {
+  const { activities, flatEnough, clamp, detailCache } = ctx;
   // Full method is documented in the "Cómo se calcula" panel of the card.
   // Short version: every component asks "for THIS effort (HR / power /
   // pace), was this run better than what your own previous runs predict?"
@@ -3376,8 +3499,11 @@ function render(DATA, GOALS) {
     const t = e.target.closest("[data-tip]");
     if (t) showTooltip(t, decodeURIComponent(t.dataset.tip)); else hideTooltip();
   });
+}
 
-  // ---------- Wellness ----------
+// ---------- Wellness ----------
+function renderWellness(ctx) {
+  const { DATA } = ctx;
   const w = DATA.wellness.today;
   document.getElementById("wellnessHint").textContent = w ? "hoy, " + fmtDate(w.date) : "sin datos de hoy";
   // Garmin's own sleep-score bands: 90+ excelente, 80–89 bueno, 60–79 regular, <60 malo.
@@ -3432,29 +3558,12 @@ function render(DATA, GOALS) {
       : hrvPending
         ? ["Sueño de anoche y datos de hoy.", "Garmin necesita unas 3 semanas de noches con el reloj para darte el estado de la variabilidad cardíaca."]
         : ["Sueño de anoche y datos de hoy."]);
+  return { fmtHm, w };
+}
 
-  // ---------- "Para mejorar y tener en cuenta": one short read per section ----------
-  // Rule-based, computed only from your own data. Each tip is tagged
-  // good (vas bien) / improve (para mejorar) / watch (a tener en cuenta),
-  // always with its text label, never color alone.
-  const TIP_LABEL = { good: "Vas bien", improve: "Para mejorar", watch: "A tener en cuenta" };
-  function renderTips(host, items, opts = {}) {
-    if (!host) return;
-    let box = host.querySelector(":scope > .tips");
-    if (!box) {
-      box = document.createElement("div");
-      box.className = "tips";
-      if (opts.after) opts.after.insertAdjacentElement("afterend", box);
-      else host.appendChild(box);
-    }
-    const order = { watch: 0, improve: 1, good: 2 };
-    const list = items.filter(Boolean).sort((a, b) => order[a[0]] - order[b[0]]).slice(0, opts.max || 4);
-    box.hidden = !list.length;
-    const tipHtml = ([k, txt]) => `<div class="tip ${k}"><span class="tag">${TIP_LABEL[k]}</span><span>${txt}</span></div>`;
-    const rest = list.slice(1);
-    box.innerHTML = `<div class="tips-h">Para mejorar y tener en cuenta</div>` + (list[0] ? tipHtml(list[0]) : "") +
-      (rest.length ? `<details class="tips-more"><summary>Ver ${rest.length === 1 ? "1 consejo más" : rest.length + " consejos más"}</summary><div>${rest.map(tipHtml).join("")}</div></details>` : "");
-  }
+// ---------- "Para mejorar y tener en cuenta": one short read per section ----------
+function renderAdvice(ctx) {
+  const { activities, daysAgo, factors, score, ranToday, wT, fmtHm, daysSince, now, kmThisWeek, w, wellHist, todayStr, med, kmThisYear, monthlyGoal, kmThisMonth, annualGoal, baseKm, currentStreak, bestStreak, near, best, longest, anchor, longestRecent, pmc, pmcHist, acwr, typicalKm } = ctx;
   // Section tips no longer render inside every card (11 "consejos" boxes made
   // every card shout). They go into one pool: Hoy shows the single most
   // important one, and the rest sit behind "Ver todos los consejos".
@@ -3724,8 +3833,12 @@ function render(DATA, GOALS) {
     if (summary.distanceKm && typicalKm && summary.distanceKm >= typicalKm * 1.4) tips.push(["good", `Tirada larga: ${kmTxt(summary.distanceKm)}, ${((summary.distanceKm / typicalKm - 1) * 100).toFixed(0)}% más que tu carrera típica.`]);
     return tips;
   };
+  return { tipSafe, renderTipOfDay };
+}
 
-  // ---------- Informe de carrera: every input of one run, read against your own history ----------
+// ---------- Informe de carrera: every input of one run, read against your own history ----------
+function renderRunReport(ctx) {
+  const { activities, med, kmR, wellHist, DATA, fmtHm, estLoad, showActivityDetail } = ctx;
   (function () {
     const $ = (id) => document.getElementById(id);
     const card = $("sec-report");
@@ -4065,8 +4178,11 @@ function render(DATA, GOALS) {
     drawList();
     select(runs[0]);
   })();
+}
 
-  // ---------- Tendencias: each input over time, small multiples ----------
+// ---------- Tendencias: each input over time, small multiples ----------
+function renderTrends(ctx) {
+  const { kmR, activities, med, tipSafe } = ctx;
   const trendModel = (() => {
     const flat = (a) => a.distanceKm >= 2 && (a.elevationGainM == null || a.elevationGainM / a.distanceKm < 12);
     const M = [
@@ -4207,7 +4323,11 @@ function render(DATA, GOALS) {
     if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de frecuencia cardíaca, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
     return tips;
   });
-  // ---------- Zapatillas: km per pair from Garmin Connect ----------
+}
+
+// ---------- Zapatillas: km per pair from Garmin Connect ----------
+function renderShoes(ctx) {
+  const { activities, daysAgo, tipSafe, renderTipOfDay } = ctx;
   // Garmin counts only the runs assigned to each pair (automatic for the
   // pair marked as default for running). The limit is the one set in
   // Garmin, or 700 km — the usual 600–800 km range for a running shoe.

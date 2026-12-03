@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 import { parseSteps, toGarminSteps } from "../src/workouts/structured.js";
 import { pmcFromDailyLoad } from "../src/analytics/trainingLoad.js";
 import { dateRange } from "../src/util/date.js";
+import * as acorn from "acorn";
+// @ts-ignore: plain JS helper
+import { freeNames, blockDecls, hoistedVars } from "./lib/scope.mjs";
 
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "..", "docs");
 const read = (p: string) => readFileSync(join(DOCS, p), "utf8");
@@ -231,31 +234,34 @@ test("every factor of today's score has its own reason in the headline", () => {
   for (const l of labels) assert.ok(keys.has(l), `no headline reason for "${l}"`);
 });
 
-test("code outside render() never uses names that only exist inside it", () => {
-  // checkSyncHealth read DATA.generatedAt, but DATA is render()'s parameter:
-  // the PWA crashed with "Can't find variable: DATA" 1.5 s after opening.
+test("every name the panel uses exists where it is used", () => {
+  // render() is split into one function per section that receive what they
+  // need from ctx. A name used but never received, declared or global (like
+  // checkSyncHealth reading render()'s DATA, which crashed the app with
+  // "Can't find variable: DATA") breaks only when that line runs; this
+  // catches it now. Browser globals the panel uses are listed: a new one
+  // must be added here on purpose.
   const html = read("index.html");
   const main = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).sort((a, b) => b.length - a.length)[0];
-  const lines = main.split(/\r?\n/);
-  const start = lines.findIndex((l) => l.startsWith("function render(DATA"));
-  let depth = 0, end = -1;
-  for (let i = start; i < lines.length; i++) {
-    for (const c of lines[i]) depth += c === "{" ? 1 : c === "}" ? -1 : 0;
-    if (i > start && depth === 0) { end = i; break; }
-  }
-  assert.ok(start >= 0 && end > start);
-  const inside = lines.slice(start, end + 1).join("\n");
-  const outside = [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n");
-  const declared = (src: string) => new Set([...src.matchAll(/\b(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
-  const top = new Set([...declared(outside), ...declared(read("lib/calc.js"))]);
-  // render()'s own top-level names (two-space indent): its data and helpers.
-  // Short generic names are skipped: they collide with local parameters.
-  const renderTop = new Set([...inside.matchAll(/^ {2}(?:const|let|function)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
-  const renderOnly = [...renderTop, "DATA", "GOALS"].filter((n) => !top.has(n) && (n.length >= 6 || n === "DATA" || n === "GOALS"));
-  // Whole-line and trailing ("…; // note") comments and plain double-quoted
-  // strings are dropped; template strings stay, since ${…} inside is code.
-  const code = outside.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/;\s*\/\/.*$/, ";").replace(/"[^"]*"/g, '""')).join("\n");
-  // A use, not an object key ("name: …"), a property (".name") or a destructured/shorthand key ("{ name }").
-  const leaks = renderOnly.filter((n) => new RegExp(`(?<![\\w$.]|\\{\\s*|,\\s*)${n.replace(/\$/g, "\\$")}(?![\\w$]|\\s*:(?!:)|\\s*[,}])`).test(code));
-  assert.deepEqual(leaks, []);
+  const ast = acorn.parse(main, { ecmaVersion: "latest", locations: true });
+  const calcAst = acorn.parse(read("lib/calc.js"), { ecmaVersion: "latest" });
+  const calcNames = new Set([...blockDecls(calcAst.body), ...calcAst.body.flatMap((n: any) => hoistedVars(n, []))]);
+  const BROWSER = new Set(("Array Boolean Date Error FormData Infinity Intl JSON Map Math MutationObserver NodeFilter Number Object Promise RegExp Set String " +
+    "console decodeURIComponent document encodeURIComponent fetch getComputedStyle history isFinite isNaN localStorage location navigator setInterval setTimeout window " +
+    "L").split(" ")); // L: Leaflet, the map library
+  const { reads } = freeNames(ast.body);
+  const unknown = [...reads].filter(([n]) => !calcNames.has(n) && !BROWSER.has(n)).map(([n, line]) => `${n} (line ${line} of the main script)`);
+  assert.deepEqual(unknown, []);
+});
+
+test("render() runs every section, and each one exists", () => {
+  const html = read("index.html");
+  const list = html.match(/const RENDER_SECTIONS = \[([\s\S]*?)\];/)![1];
+  const fns = [...list.matchAll(/,\s*(\w+)\]/g)].map((m) => m[1]);
+  assert.ok(fns.length >= 10);
+  for (const f of fns) assert.match(html, new RegExp(`\\nfunction ${f}\\(ctx\\) \\{`), f);
+  // render() itself stays small: shared data + the loop.
+  const render = html.slice(html.indexOf("\nfunction render(DATA"), html.indexOf("\nconst RENDER_SECTIONS"));
+  const n = render.split("\n").length;
+  assert.ok(n < 60, `render() grew to ${n} lines`);
 });
