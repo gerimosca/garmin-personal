@@ -1307,7 +1307,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03j"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03k"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -2997,175 +2997,10 @@ function renderTodayWellness(DATA) {
 
 // ---------- Evolución ----------
 function renderEvolution(ctx) {
-  const { activities, pmcHist, detailCache, isoDay } = ctx;
-  const RANGES = [
-    { key: "7d", label: "7 días", days: 7 },
-    { key: "30d", label: "30 días", days: 30 },
-    { key: "3m", label: "3 meses", days: 90 },
-    { key: "6m", label: "6 meses", days: 182 },
-    { key: "1y", label: "1 año", days: 365 },
-  ];
   let evoRangeKey = "30d";
+  const renderEvo = () => renderEvoRange(EVO_RANGES.find((r) => r.key === evoRangeKey), ctx);
 
-  // "Flat enough" to compare effort fairly: median elevation gain in this
-  // account's own history is ~2 m/km, and 75% of runs are under ~8.6 m/km —
-  // above ~10 m/km, hills meaningfully inflate HR at a given pace (or slow
-  // pace at a given HR), so those runs are excluded from the efficiency
-  // comparison rather than silently averaged in with flat ones. Missing
-  // elevation data is NOT excluded — absence of evidence isn't evidence of
-  // hills, and HR/pace data is already sparse enough without adding that.
-  const MAX_GRADE_M_PER_KM = 10;
-  function flatEnough(a) {
-    if (a.elevationGainM == null || !a.distanceKm) return true;
-    return a.elevationGainM / a.distanceKm <= MAX_GRADE_M_PER_KM;
-  }
-
-  function windowOf(endExclusive, days) {
-    const end = new Date(endExclusive);
-    const start = new Date(end);
-    start.setDate(start.getDate() - days);
-    return activities.filter((a) => {
-      const d = new Date(a.date.slice(0, 10) + "T00:00:00");
-      return d > start && d <= end && (a.distanceKm || 0) >= 1.5 && (a.durationMin || 0) >= 8; // drop very short/junk entries from averages
-    });
-  }
-  function avgOf(list, key) {
-    const v = list.map((a) => a[key]).filter((x) => x != null);
-    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
-  }
-  // Compares average HR between two periods using ONLY activities run at a
-  // genuinely similar pace (within ±12% of a shared reference pace) and
-  // excluding hilly ones — "¿tu frecuencia cardíaca bajó a un ritmo parecido?" rather than a
-  // derived pace-at-one-fixed-HR number, which is both easier to read and
-  // harder to accidentally confound with different terrain/distance.
-  function comparableEffortHR(curList, prevList) {
-    const pool = [...curList, ...prevList].filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null);
-    if (pool.length < 2) return { hrCur: null, hrPrev: null, paceRef: null, nCur: 0, nPrev: 0 };
-    const paceRef = median(pool.map((a) => a.paceMinPerKm));
-    const band = (a) => Math.abs(a.paceMinPerKm - paceRef) / paceRef <= 0.12;
-    const curMatch = curList.filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null && band(a));
-    const prevMatch = prevList.filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null && band(a));
-    return {
-      hrCur: curMatch.length ? curMatch.reduce((s, a) => s + a.avgHr, 0) / curMatch.length : null,
-      hrPrev: prevMatch.length ? prevMatch.reduce((s, a) => s + a.avgHr, 0) / prevMatch.length : null,
-      paceRef,
-      nCur: curMatch.length,
-      nPrev: prevMatch.length,
-    };
-  }
-  function efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev) {
-    if (hrCur == null || hrPrev == null) {
-      return insightHtml("Sin datos suficientes para comparar", "", "No hay suficientes carreras a un ritmo parecido (y sin mucho desnivel) en ambos períodos para comparar la frecuencia cardíaca de forma justa.");
-    }
-    const diff = hrCur - hrPrev;
-    const why = `Frecuencia cardíaca media a un ritmo parecido (unos ${fmtPace(paceRef)}), sin las carreras con mucho desnivel: ${nCur} ${nCur === 1 ? "carrera" : "carreras"} de este período contra ${nPrev} del anterior.`;
-    const d = Math.round(Math.abs(diff));
-    if (Math.abs(diff) < 1) return insightHtml("Misma frecuencia cardíaca al mismo ritmo", "", why);
-    if (diff < 0) return insightHtml(`${d} ${d === 1 ? "pulsación" : "pulsaciones"} por minuto menos al mismo ritmo`, "good", `${why} Es una señal de mejora de eficiencia aeróbica.`);
-    return insightHtml(`${d} ${d === 1 ? "pulsación" : "pulsaciones"} por minuto más al mismo ritmo`, "critical", `${why} Puede ser fatiga, calor u otra condición de esos días, no necesariamente una pérdida de forma.`);
-  }
-  function ctlAt(dateStr) {
-    const row = pmcHist.find((h) => h.date === dateStr);
-    return row ? (row.ctl < 1 ? 0 : row.ctl) : null; // below 1 is "no base": shown as "desde cero", not +10000%
-  }
-
-  function evoTile(label, curVal, prevVal, higherIsBetter, fmt) {
-    if (curVal == null) return `<div class="evo-tile"><span class="label">${label}</span><span class="value">—</span></div>`;
-    let delta = "";
-    if (prevVal === 0 && curVal > 0) {
-      delta = `<span class="delta good">▲ desde cero</span>`;
-    } else if (prevVal != null && prevVal !== 0) {
-      const diffPct = ((curVal - prevVal) / Math.abs(prevVal)) * 100;
-      const flat = Math.abs(diffPct) < 1;
-      const improved = higherIsBetter ? diffPct > 0 : diffPct < 0;
-      const cls = flat ? "flat" : improved ? "good" : "bad";
-      const arrow = flat ? "·" : diffPct > 0 ? "▲" : "▼";
-      delta = `<span class="delta ${cls}">${arrow} ${Math.abs(diffPct).toFixed(0)}%</span>`;
-    }
-    return `<div class="evo-tile"><span class="label">${label}</span><span class="value">${fmt(curVal)}</span>${delta}</div>`;
-  }
-
-  // Switching ranges quickly starts several of these at once; only the
-  // latest one may write, or an older, slower one overwrites the new range.
-  let evoZonesReq = 0;
-  async function renderEvoZones(curList) {
-    const req = ++evoZonesReq;
-    const withDetail = curList.filter((a) => a.hasDetail).slice(0, 60); // soft cap on fetches for a very wide range
-    const zoneTotals = [0, 0, 0, 0, 0];
-    const zoneLow = [null, null, null, null, null];
-    let covered = 0;
-    for (const a of withDetail) {
-      try {
-        let detail = detailCache.get(a.id);
-        if (!detail) {
-          const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
-          if (!res.ok) continue;
-          detail = await res.json();
-          detailCache.set(a.id, detail);
-        }
-        if (detail.hrZones && detail.hrZones.length) {
-          covered++;
-          for (const z of detail.hrZones) {
-            zoneTotals[z.zone - 1] += z.secs;
-            zoneLow[z.zone - 1] = z.lowBpm;
-          }
-        }
-      } catch {
-        /* skip a file we can't read, don't abort the whole aggregate */
-      }
-    }
-    if (req !== evoZonesReq) return;
-    const total = zoneTotals.reduce((s, x) => s + x, 0);
-    if (total === 0) {
-      document.getElementById("evoZoneBar").innerHTML = "";
-      document.getElementById("evoZoneLegend").innerHTML = "";
-      document.getElementById("evoZoneCoverage").textContent =
-        "Todavía no hay carreras con zonas de frecuencia cardíaca descargadas en este período (se completan de a poco en cada sync).";
-      return;
-    }
-    document.getElementById("evoZoneBar").innerHTML = radialZoneSVG(
-      zoneTotals.map((secs, i) => ({ zone: i + 1, secs, lowBpm: zoneLow[i] }))
-    );
-    document.getElementById("evoZoneLegend").innerHTML = zoneTotals
-      .map((secs, i) => (secs > 0 ? `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>Z${i + 1}${zoneLow[i] ? " ≥" + zoneLow[i] + " ppm" : ""} · ${Math.round(secs / 60)} min</span>` : ""))
-      .join("");
-    document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} carreras del período con zonas de frecuencia cardíaca descargadas.`;
-  }
-
-  function renderEvo() {
-    const range = RANGES.find((r) => r.key === evoRangeKey);
-    const now = new Date();
-    const prevEnd = new Date(now);
-    prevEnd.setDate(prevEnd.getDate() - range.days);
-
-    const cur = windowOf(now, range.days);
-    const prev = windowOf(prevEnd, range.days);
-
-    const kmCur = cur.reduce((s, a) => s + (a.distanceKm || 0), 0);
-    const kmPrev = prev.reduce((s, a) => s + (a.distanceKm || 0), 0);
-    // Total time / total distance: a 3 km run shouldn't weigh as much as a 10 km one.
-    const paceOf = (l) => { const w = l.filter((a) => a.paceMinPerKm != null && a.distanceKm > 0); const km = w.reduce((t, a) => t + a.distanceKm, 0); return km > 0 ? w.reduce((t, a) => t + a.paceMinPerKm * a.distanceKm, 0) / km : null; };
-    const paceCur = paceOf(cur);
-    const pacePrev = paceOf(prev);
-    const { hrCur, hrPrev, paceRef, nCur, nPrev } = comparableEffortHR(cur, prev);
-    const vo2Cur = avgOf(cur, "vo2max");
-    const vo2Prev = avgOf(prev, "vo2max");
-    const ctlNow = ctlAt(isoDay(now)); // local date: toISOString() is UTC and gave yesterday after midnight
-    const ctlPast = ctlAt(isoDay(prevEnd));
-
-    document.getElementById("evoGrid").innerHTML = [
-      evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
-      evoTile("Ritmo medio", paceCur, pacePrev, false, fmtPace),
-      evoTile("Frecuencia cardíaca a ritmo parecido", hrCur, hrPrev, false, (v) => Math.round(v) + " ppm"),
-      evoTile("VO2 máx. promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
-      evoTile("Estado físico", ctlNow, ctlPast, true, (v) => v.toFixed(0)),
-    ].join("");
-    document.getElementById("evoEfficiencyNote").innerHTML = efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev);
-
-    renderEvoZones(cur);
-  }
-
-  document.getElementById("rangePills").innerHTML = RANGES.map((r) => `<button data-range="${r.key}" class="${r.key === evoRangeKey ? "active" : ""}">${r.label}</button>`).join("");
+  document.getElementById("rangePills").innerHTML = EVO_RANGES.map((r) => `<button data-range="${r.key}" class="${r.key === evoRangeKey ? "active" : ""}">${r.label}</button>`).join("");
   document.querySelectorAll("#rangePills button").forEach((b) =>
     b.addEventListener("click", () => {
       evoRangeKey = b.dataset.range;
@@ -3175,6 +3010,176 @@ function renderEvolution(ctx) {
   );
   renderEvo();
   return { flatEnough };
+}
+
+// ---------- Evolución: the pieces ----------
+// The ranges the pills offer.
+const EVO_RANGES = [
+  { key: "7d", label: "7 días", days: 7 },
+  { key: "30d", label: "30 días", days: 30 },
+  { key: "3m", label: "3 meses", days: 90 },
+  { key: "6m", label: "6 meses", days: 182 },
+  { key: "1y", label: "1 año", days: 365 },
+];
+
+// "Flat enough" to compare effort fairly: median elevation gain in this
+// account's own history is ~2 m/km, and 75% of runs are under ~8.6 m/km —
+// above ~10 m/km, hills meaningfully inflate HR at a given pace (or slow
+// pace at a given HR), so those runs are excluded from the efficiency
+// comparison rather than silently averaged in with flat ones. Missing
+// elevation data is NOT excluded — absence of evidence isn't evidence of
+// hills, and HR/pace data is already sparse enough without adding that.
+const MAX_GRADE_M_PER_KM = 10;
+function flatEnough(a) {
+  if (a.elevationGainM == null || !a.distanceKm) return true;
+  return a.elevationGainM / a.distanceKm <= MAX_GRADE_M_PER_KM;
+}
+
+// Your runs in the `days` days up to endExclusive, without very short or junk entries.
+function windowOf(activities, endExclusive, days) {
+  const end = new Date(endExclusive);
+  const start = new Date(end);
+  start.setDate(start.getDate() - days);
+  return activities.filter((a) => {
+    const d = new Date(a.date.slice(0, 10) + "T00:00:00");
+    return d > start && d <= end && (a.distanceKm || 0) >= 1.5 && (a.durationMin || 0) >= 8; // drop very short/junk entries from averages
+  });
+}
+function avgOf(list, key) {
+  const v = list.map((a) => a[key]).filter((x) => x != null);
+  return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+}
+// Compares average HR between two periods using ONLY activities run at a
+// genuinely similar pace (within ±12% of a shared reference pace) and
+// excluding hilly ones — "¿tu frecuencia cardíaca bajó a un ritmo parecido?" rather than a
+// derived pace-at-one-fixed-HR number, which is both easier to read and
+// harder to accidentally confound with different terrain/distance.
+function comparableEffortHR(curList, prevList) {
+  const pool = [...curList, ...prevList].filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null);
+  if (pool.length < 2) return { hrCur: null, hrPrev: null, paceRef: null, nCur: 0, nPrev: 0 };
+  const paceRef = median(pool.map((a) => a.paceMinPerKm));
+  const band = (a) => Math.abs(a.paceMinPerKm - paceRef) / paceRef <= 0.12;
+  const curMatch = curList.filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null && band(a));
+  const prevMatch = prevList.filter((a) => flatEnough(a) && a.avgHr != null && a.paceMinPerKm != null && band(a));
+  return {
+    hrCur: curMatch.length ? curMatch.reduce((s, a) => s + a.avgHr, 0) / curMatch.length : null,
+    hrPrev: prevMatch.length ? prevMatch.reduce((s, a) => s + a.avgHr, 0) / prevMatch.length : null,
+    paceRef,
+    nCur: curMatch.length,
+    nPrev: prevMatch.length,
+  };
+}
+function efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev) {
+  if (hrCur == null || hrPrev == null) {
+    return insightHtml("Sin datos suficientes para comparar", "", "No hay suficientes carreras a un ritmo parecido (y sin mucho desnivel) en ambos períodos para comparar la frecuencia cardíaca de forma justa.");
+  }
+  const diff = hrCur - hrPrev;
+  const why = `Frecuencia cardíaca media a un ritmo parecido (unos ${fmtPace(paceRef)}), sin las carreras con mucho desnivel: ${nCur} ${nCur === 1 ? "carrera" : "carreras"} de este período contra ${nPrev} del anterior.`;
+  const d = Math.round(Math.abs(diff));
+  if (Math.abs(diff) < 1) return insightHtml("Misma frecuencia cardíaca al mismo ritmo", "", why);
+  if (diff < 0) return insightHtml(`${d} ${d === 1 ? "pulsación" : "pulsaciones"} por minuto menos al mismo ritmo`, "good", `${why} Es una señal de mejora de eficiencia aeróbica.`);
+  return insightHtml(`${d} ${d === 1 ? "pulsación" : "pulsaciones"} por minuto más al mismo ritmo`, "critical", `${why} Puede ser fatiga, calor u otra condición de esos días, no necesariamente una pérdida de forma.`);
+}
+function ctlAt(pmcHist, dateStr) {
+  const row = pmcHist.find((h) => h.date === dateStr);
+  return row ? (row.ctl < 1 ? 0 : row.ctl) : null; // below 1 is "no base": shown as "desde cero", not +10000%
+}
+
+function evoTile(label, curVal, prevVal, higherIsBetter, fmt) {
+  if (curVal == null) return `<div class="evo-tile"><span class="label">${label}</span><span class="value">—</span></div>`;
+  let delta = "";
+  if (prevVal === 0 && curVal > 0) {
+    delta = `<span class="delta good">▲ desde cero</span>`;
+  } else if (prevVal != null && prevVal !== 0) {
+    const diffPct = ((curVal - prevVal) / Math.abs(prevVal)) * 100;
+    const flat = Math.abs(diffPct) < 1;
+    const improved = higherIsBetter ? diffPct > 0 : diffPct < 0;
+    const cls = flat ? "flat" : improved ? "good" : "bad";
+    const arrow = flat ? "·" : diffPct > 0 ? "▲" : "▼";
+    delta = `<span class="delta ${cls}">${arrow} ${Math.abs(diffPct).toFixed(0)}%</span>`;
+  }
+  return `<div class="evo-tile"><span class="label">${label}</span><span class="value">${fmt(curVal)}</span>${delta}</div>`;
+}
+
+// Switching ranges quickly starts several of these at once; only the
+// latest one may write, or an older, slower one overwrites the new range.
+let evoZonesReq = 0;
+async function renderEvoZones(curList, detailCache) {
+  const req = ++evoZonesReq;
+  const withDetail = curList.filter((a) => a.hasDetail).slice(0, 60); // soft cap on fetches for a very wide range
+  const zoneTotals = [0, 0, 0, 0, 0];
+  const zoneLow = [null, null, null, null, null];
+  let covered = 0;
+  for (const a of withDetail) {
+    try {
+      let detail = detailCache.get(a.id);
+      if (!detail) {
+        const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+        if (!res.ok) continue;
+        detail = await res.json();
+        detailCache.set(a.id, detail);
+      }
+      if (detail.hrZones && detail.hrZones.length) {
+        covered++;
+        for (const z of detail.hrZones) {
+          zoneTotals[z.zone - 1] += z.secs;
+          zoneLow[z.zone - 1] = z.lowBpm;
+        }
+      }
+    } catch {
+      /* skip a file we can't read, don't abort the whole aggregate */
+    }
+  }
+  if (req !== evoZonesReq) return;
+  const total = zoneTotals.reduce((s, x) => s + x, 0);
+  if (total === 0) {
+    document.getElementById("evoZoneBar").innerHTML = "";
+    document.getElementById("evoZoneLegend").innerHTML = "";
+    document.getElementById("evoZoneCoverage").textContent =
+      "Todavía no hay carreras con zonas de frecuencia cardíaca descargadas en este período (se completan de a poco en cada sync).";
+    return;
+  }
+  document.getElementById("evoZoneBar").innerHTML = radialZoneSVG(
+    zoneTotals.map((secs, i) => ({ zone: i + 1, secs, lowBpm: zoneLow[i] }))
+  );
+  document.getElementById("evoZoneLegend").innerHTML = zoneTotals
+    .map((secs, i) => (secs > 0 ? `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>Z${i + 1}${zoneLow[i] ? " ≥" + zoneLow[i] + " ppm" : ""} · ${Math.round(secs / 60)} min</span>` : ""))
+    .join("");
+  document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} carreras del período con zonas de frecuencia cardíaca descargadas.`;
+}
+
+// The tiles, the efficiency note and the zones for one range (7 días … 1 año).
+function renderEvoRange(range, ctx) {
+  const { activities, pmcHist, detailCache, isoDay } = ctx;
+  const now = new Date();
+  const prevEnd = new Date(now);
+  prevEnd.setDate(prevEnd.getDate() - range.days);
+
+  const cur = windowOf(activities, now, range.days);
+  const prev = windowOf(activities, prevEnd, range.days);
+
+  const kmCur = cur.reduce((s, a) => s + (a.distanceKm || 0), 0);
+  const kmPrev = prev.reduce((s, a) => s + (a.distanceKm || 0), 0);
+  // Total time / total distance: a 3 km run shouldn't weigh as much as a 10 km one.
+  const paceOf = (l) => { const w = l.filter((a) => a.paceMinPerKm != null && a.distanceKm > 0); const km = w.reduce((t, a) => t + a.distanceKm, 0); return km > 0 ? w.reduce((t, a) => t + a.paceMinPerKm * a.distanceKm, 0) / km : null; };
+  const paceCur = paceOf(cur);
+  const pacePrev = paceOf(prev);
+  const { hrCur, hrPrev, paceRef, nCur, nPrev } = comparableEffortHR(cur, prev);
+  const vo2Cur = avgOf(cur, "vo2max");
+  const vo2Prev = avgOf(prev, "vo2max");
+  const ctlNow = ctlAt(pmcHist, isoDay(now)); // local date: toISOString() is UTC and gave yesterday after midnight
+  const ctlPast = ctlAt(pmcHist, isoDay(prevEnd));
+
+  document.getElementById("evoGrid").innerHTML = [
+    evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
+    evoTile("Ritmo medio", paceCur, pacePrev, false, fmtPace),
+    evoTile("Frecuencia cardíaca a ritmo parecido", hrCur, hrPrev, false, (v) => Math.round(v) + " ppm"),
+    evoTile("VO2 máx. promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
+    evoTile("Estado físico", ctlNow, ctlPast, true, (v) => v.toFixed(0)),
+  ].join("");
+  document.getElementById("evoEfficiencyNote").innerHTML = efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev);
+
+  renderEvoZones(cur, detailCache);
 }
 
 // ---------- ¿Estás mejorando como corredor? ----------
