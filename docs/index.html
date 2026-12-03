@@ -1300,7 +1300,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03c"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03d"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -4010,9 +4010,11 @@ function render(DATA, GOALS) {
       const plan = PLAN_MATCH.get(a.id);
       const tag = plan ? plan.kind : te;
       const place = a.locationName || a.name || "Carrera";
+      // Climb, when the watch measured it plausibly (old watches sometimes report hundreds of meters on the flat).
+      const climb = a.elevationGainM >= 1 && a.distanceKm > 0 && a.elevationGainM / a.distanceKm <= 80 ? ` · +${Math.round(a.elevationGainM)} m de desnivel` : "";
       return `<button type="button" class="run-row" data-id="${a.id}">
         <span class="run-date"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}/${d.getMonth() + 1}</b></span>
-        <span class="run-main"><span class="run-km mono">${kmR(a.distanceKm)} km</span><span class="run-meta">${pTxt(a.paceMinPerKm)}/km${a.avgHr ? ` · ${a.avgHr} ppm` : ""} · ${escAttr(place)}</span></span>
+        <span class="run-main"><span class="run-km mono">${kmR(a.distanceKm)} km</span><span class="run-meta">${pTxt(a.paceMinPerKm)}/km${a.avgHr ? ` · ${a.avgHr} ppm` : ""}${climb} · ${escAttr(place)}</span></span>
         ${tag ? `<span class="run-tag">${tag}</span>` : ""}
         <span class="run-chev" aria-hidden="true">›</span>
       </button>`;
