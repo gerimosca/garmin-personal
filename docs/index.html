@@ -126,6 +126,13 @@
   .eff-var { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: .82rem; }
   .eff-var .name { font-weight: 600; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .eff-var .why { color: var(--ink-muted); line-height: 1.4; }
+  .lead { display: block; font-size: 1.05rem; font-weight: 700; line-height: 1.35; margin-bottom: 4px; font-style: normal; color: var(--ink); }
+  .lead.good { color: var(--good); } .lead.critical { color: var(--critical); }
+  .eff-var .answer { font-size: 1.05rem; font-weight: 700; line-height: 1.3; }
+  .eff-var.good .answer { color: var(--good); } .eff-var.critical .answer { color: var(--critical); }
+  .eff-group { margin-bottom: 12px; }
+  .eff-group > .eff-gh { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 6px; }
+  .eff-group.good > .eff-gh { color: var(--good); } .eff-group.warning > .eff-gh { color: var(--ink-muted); } .eff-group.critical > .eff-gh { color: var(--critical); }
   .eff-insight { font-size: .95rem; line-height: 1.5; background: var(--surface-2); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 6px; margin: 0; }
   .eff-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .78rem; color: var(--ink-muted); }
   .eff-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--dot); }
@@ -1154,7 +1161,7 @@
     <div class="eff-chart" id="effChart"></div>
     <div class="caption paras" id="effExplain"></div>
     <h3 style="font-size:.9rem;">Qué mejoró, qué se mantiene y qué necesita atención</h3>
-    <div class="eff-vars" id="effVars"></div>
+    <div id="effVars"></div>
 
     <h3 style="font-size:.95rem; margin-top:8px;">Ritmo vs frecuencia cardíaca</h3>
     <p class="eff-insight" id="phInsight"></p>
@@ -1274,7 +1281,7 @@
     </div>
     <div class="range-pills" id="rangePills"></div>
     <div class="evo-grid" id="evoGrid"></div>
-    <p class="caption" id="evoEfficiencyNote" style="font-style:italic;"></p>
+    <p class="caption" id="evoEfficiencyNote"></p>
     <div id="evoZonesWrap">
       <h3 style="font-size:.9rem;">Tiempo en zonas de frecuencia cardíaca en el período</h3>
       <div class="hr-zone-radial" id="evoZoneBar"></div>
@@ -1300,7 +1307,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03d"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03f"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -2174,19 +2181,19 @@ function render(DATA, GOALS) {
     const others = samePlace.filter((a) => a.id !== summary.id);
     const best = Math.min(...samePlace.map((a) => a.paceMinPerKm));
     const avgOthers = others.length ? others.reduce((s, a) => s + a.paceMinPerKm, 0) / others.length : null;
-    const label = summary.locationName ?? "este lugar";
-    let text = `Corriste en ${label} ${samePlace.length} veces. Tu mejor ritmo ahí es ${fmtPace(best)}.`;
+    const label = escAttr(summary.locationName ?? "este lugar");
+    const rest = `Corriste en ${label} ${samePlace.length} veces. Tu mejor ritmo ahí es ${fmtPace(best)}${avgOthers != null ? ` y tu promedio, ${fmtPace(avgOthers)}` : ""}.`;
+    let lead = null, tone = "";
     if (summary.paceMinPerKm != null && avgOthers != null) {
-      if (summary.paceMinPerKm <= best) {
-        text += " Esta es tu mejor marca en este lugar. 🏅";
-      } else {
+      if (summary.paceMinPerKm <= best) { lead = `Tu mejor marca en ${label} 🏅`; tone = "good"; }
+      else {
         const diffPct = ((summary.paceMinPerKm - avgOthers) / avgOthers) * 100;
-        text += diffPct < 0
-          ? ` Esta carrera fue ${Math.abs(diffPct).toFixed(0)}% más rápida que tu promedio ahí.`
-          : ` Esta carrera fue ${diffPct.toFixed(0)}% más lenta que tu promedio ahí (${fmtPace(avgOthers)}).`;
+        const p = Math.round(Math.abs(diffPct));
+        lead = p < 1 ? `Igual a tu promedio en ${label}` : `${p}% más ${diffPct < 0 ? "rápida" : "lenta"} que tu promedio en ${label}`;
+        tone = p < 1 ? "" : diffPct < 0 ? "good" : "";
       }
     }
-    el.textContent = text;
+    el.innerHTML = lead ? insightHtml(lead, tone, rest) : rest;
   }
 
   let detailTipsFn = null; // set at the end of render(), once every helper exists
@@ -2863,17 +2870,14 @@ function render(DATA, GOALS) {
   }
   function efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev) {
     if (hrCur == null || hrPrev == null) {
-      return "No hay suficientes carreras a un ritmo parecido (y sin mucho desnivel) en ambos períodos para comparar frecuencia cardíaca de forma justa.";
+      return insightHtml("Sin datos suficientes para comparar", "", "No hay suficientes carreras a un ritmo parecido (y sin mucho desnivel) en ambos períodos para comparar la frecuencia cardíaca de forma justa.");
     }
     const diff = hrCur - hrPrev;
-    const n = `(${nCur} carrera${nCur === 1 ? "" : "s"} vs ${nPrev})`;
-    if (Math.abs(diff) < 1) {
-      return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media se mantuvo estable respecto al período anterior ${n}.`;
-    }
-    if (diff < 0) {
-      return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media bajó ${Math.round(Math.abs(diff))} ppm respecto al período anterior ${n}. Es una señal compatible con una mejora de eficiencia aeróbica.`;
-    }
-    return `A un ritmo parecido (~${fmtPace(paceRef)}, excluyendo carreras con mucho desnivel), tu frecuencia cardíaca media subió ${Math.round(diff)} ppm respecto al período anterior ${n} — podría ser fatiga, calor, u otra condición de ese día, no necesariamente una pérdida de forma.`;
+    const why = `Frecuencia cardíaca media a un ritmo parecido (unos ${fmtPace(paceRef)}), sin las carreras con mucho desnivel: ${nCur} ${nCur === 1 ? "carrera" : "carreras"} de este período contra ${nPrev} del anterior.`;
+    const d = Math.round(Math.abs(diff));
+    if (Math.abs(diff) < 1) return insightHtml("Misma frecuencia cardíaca al mismo ritmo", "", why);
+    if (diff < 0) return insightHtml(`${d} ${d === 1 ? "pulsación" : "pulsaciones"} por minuto menos al mismo ritmo`, "good", `${why} Es una señal de mejora de eficiencia aeróbica.`);
+    return insightHtml(`${d} ${d === 1 ? "pulsación" : "pulsaciones"} por minuto más al mismo ritmo`, "critical", `${why} Puede ser fatiga, calor u otra condición de esos días, no necesariamente una pérdida de forma.`);
   }
   function ctlAt(dateStr) {
     const row = pmcHist.find((h) => h.date === dateStr);
@@ -2971,7 +2975,7 @@ function render(DATA, GOALS) {
       evoTile("VO2 máx. promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
       evoTile("Estado físico", ctlNow, ctlPast, true, (v) => v.toFixed(0)),
     ].join("");
-    document.getElementById("evoEfficiencyNote").textContent = efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev);
+    document.getElementById("evoEfficiencyNote").innerHTML = efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev);
 
     renderEvoZones(cur);
   }
@@ -3147,13 +3151,20 @@ function render(DATA, GOALS) {
     // --- Per-variable trend: recent vs earlier, in natural units ---
     const typicalSpeed = median(effRuns.slice(-20).map((r) => r.speed)) || 180;
     const paceDeltaS = (dv) => 60000 / typicalSpeed - 60000 / (typicalSpeed + dv); // seconds/km faster
+    // { answer: the change in plain units, at: under which comparison }
+    const UNIT_WORDS = { "pasos/min": "pasos por minuto", ms: "milisegundos", cm: "centímetros", "%": "puntos" };
     const natural = (key, d) => {
       const c = COMPS.find((x) => x.key === key);
-      if (key === "route") return `${d >= 0 ? "+" : ""}${d.toFixed(1)}% en tus recorridos repetidos`;
-      if (c.unit === "pace") { const s = paceDeltaS(d); if (Math.abs(s) < 1) return `${c.at}, sin cambio de ritmo`; return `${c.at}, ${Math.abs(s).toFixed(0)} s/km ${s >= 0 ? "más rápido" : "más lento"}`; }
+      const dec = (x, n) => x.toFixed(n).replace(".", ",");
+      if (key === "route") return { answer: `${d >= 0 ? "+" : ""}${dec(d, 1)}% en tus recorridos repetidos`, at: "" };
+      if (c.unit === "pace") {
+        const s = paceDeltaS(d);
+        const n = Math.round(Math.abs(s));
+        return { answer: n < 1 ? "Mismo ritmo" : `${n} ${n === 1 ? "segundo" : "segundos"} por kilómetro ${s >= 0 ? "más rápido" : "más lento"}`, at: c.at };
+      }
       const raw0 = d * c.better; const raw = Math.abs(raw0) < 0.05 ? 0 : raw0; // back to the metric's own sign
-      const v = c.unit === "%" ? `${raw.toFixed(1)} pts` : `${raw.toFixed(c.unit === "cm" ? 1 : 0)} ${c.unit}`;
-      return `${c.at}, ${raw >= 0 ? "+" : ""}${v}`;
+      const n = c.unit === "%" || c.unit === "cm" ? dec(raw, 1) : raw.toFixed(0);
+      return { answer: /^0(,0)?$/.test(n) ? "Sin cambio" : `${raw >= 0 ? "+" : ""}${n} ${UNIT_WORDS[c.unit] || c.unit}`, at: c.at };
     };
     const varCards = [];
     const neverSeen = [];
@@ -3171,17 +3182,23 @@ function render(DATA, GOALS) {
       if (recent.length < 3) { recent = series.slice(-Math.max(2, Math.min(8, Math.floor(series.length / 2)))); recentDesc = `tus últimas ${recent.length} carreras con este dato (desde ${fmtD(recent[0].t)})`; }
       const prev = series.filter((s) => s.t < recent[0].t).slice(-15);
       if (prev.length < 2) {
-        varCards.push({ c, status: ["Sin referencia", "warning"], why: "Todavía hay pocas carreras con este dato para comparar." });
+        varCards.push({ c, status: ["Sin referencia", "warning"], answer: "", why: "Todavía hay pocas carreras con este dato para comparar." });
         continue;
       }
       const mz = (l) => l.reduce((s, x) => s + x.z, 0) / l.length;
       const mr = (l) => l.reduce((s, x) => s + x.resid, 0) / l.length;
       const dz = mz(recent) - mz(prev);
       const status = dz > 0.4 ? ["Mejoró", "good"] : dz < -0.4 ? ["Necesita atención", "critical"] : ["Estable", "warning"];
-      varCards.push({ c, status, why: `${recentDesc} vs las ${prev.length} anteriores: ${natural(c.key, mr(recent) - mr(prev))}.` });
+      const nat = natural(c.key, mr(recent) - mr(prev));
+      const why = `${nat.at ? nat.at[0].toUpperCase() + nat.at.slice(1) + ", c" : "C"}omparando ${recentDesc.startsWith("últimos") ? "los " : ""}${recentDesc} con las ${prev.length} anteriores.`;
+      varCards.push({ c, status, answer: nat.answer, why });
     }
+    // Grouped: what improved first, on its own; then what holds; then what needs attention.
+    // In each card the answer (the number) goes first and stands out; the explanation after.
+    const card = (v) => `<div class="eff-var ${v.status[1]}"><span class="name">${v.c.label}<span class="pill ${v.status[1]}">${v.status[0]}</span></span>${v.answer ? `<span class="answer">${v.answer}</span>` : ""}<span class="why">${v.why}</span></div>`;
+    const GROUPS = [["Mejoró", "good", "Lo que mejoró"], ["Estable", "warning", "Lo que se mantiene"], ["Necesita atención", "critical", "Lo que necesita atención"], ["Sin referencia", "warning", "Todavía sin referencia"]];
     $("effVars").innerHTML = varCards.length
-      ? varCards.map((v) => `<div class="eff-var"><span class="name">${v.c.label}<span class="pill ${v.status[1]}">${v.status[0]}</span></span><span class="why">${v.why}</span></div>`).join("")
+      ? GROUPS.map(([st, tone, title]) => { const l = varCards.filter((v) => v.status[0] === st); return l.length ? `<div class="eff-group ${tone}"><div class="eff-gh">${title}</div><div class="eff-vars">${l.map(card).join("")}</div></div>` : ""; }).join("")
       : `<p class="caption">Sin datos suficientes todavía.</p>`;
     const notRecorded = neverSeen.filter((n) => !n.anyRaw).map((n) => n.label.toLowerCase());
     const tooFew = neverSeen.filter((n) => n.anyRaw).map((n) => n.label.toLowerCase());
@@ -3217,13 +3234,16 @@ function render(DATA, GOALS) {
     if (matches.length) {
       const dP = matches.reduce((s, m) => s + m.dPace, 0) / matches.length;
       const dH = matches.reduce((s, m) => s + m.dHr, 0) / matches.length;
-      const hrTxt = `con una frecuencia cardíaca similar (${dH >= 0 ? "+" : ""}${dH.toFixed(0)} ppm de diferencia media)`;
-      const base = `En ${recentName} (${matches.length} carrera${matches.length === 1 ? "" : "s"} comparadas con otras de frecuencia cardíaca parecida, ±3 ppm)`;
-      $("phInsight").textContent = Math.abs(dP) < 4
-        ? `${base}, tu ritmo se mantuvo estable ${hrTxt}. Tu eficiencia aeróbica no cambió de forma apreciable.`
+      const h = Math.round(Math.abs(dH));
+      const hrSame = h < 1 ? "con la misma frecuencia cardíaca" : `con ${h} ${h === 1 ? "pulsación" : "pulsaciones"} por minuto ${dH > 0 ? "más" : "menos"}`;
+      const s = Math.round(Math.abs(dP));
+      const n = matches.length;
+      const base = `En ${recentName}: ${n} ${n === 1 ? "carrera comparada" : "carreras comparadas"} con otras anteriores de frecuencia cardíaca parecida (3 pulsaciones por minuto más o menos).`;
+      $("phInsight").innerHTML = Math.abs(dP) < 4
+        ? insightHtml(`Mismo ritmo, ${hrSame}`, "", `${base} Tu eficiencia aeróbica no cambió de forma apreciable.`)
         : dP > 0
-          ? `${base}, mejoraste tu ritmo medio en ${dP.toFixed(0)} segundos por kilómetro ${hrTxt}. Esto sugiere una mejora de tu eficiencia aeróbica.`
-          : `${base}, tu ritmo medio fue ${Math.abs(dP).toFixed(0)} segundos por kilómetro más lento ${hrTxt}. Puede ser fatiga, calor o pérdida de forma: vale la pena mirarlo en las próximas semanas.`;
+          ? insightHtml(`${s} segundos por kilómetro más rápido, ${hrSame}`, "good", `${base} Sugiere una mejora de tu eficiencia aeróbica.`)
+          : insightHtml(`${s} segundos por kilómetro más lento, ${hrSame}`, "critical", `${base} Puede ser fatiga, calor o pérdida de forma: vale la pena mirarlo en las próximas semanas.`);
     } else {
       $("phInsight").textContent = `En ${recentName} no hay carreras previas con una frecuencia cardíaca parecida (±3 ppm) para comparar ritmo a igual esfuerzo.`;
     }
@@ -4502,6 +4522,10 @@ async function runSync() {
 const SENT_KEY = "garminSentWorkouts";
 let GARMIN_SCHED = null; // [{ date, title, distanceM, ... }] from the last sync
 let GEAR = null; // [{ name, status, km, runs, maxKm, maxFromGarmin, since, until }] from docs/data/gear.json
+// The answer first and highlighted, the explanation after (user's request).
+function insightHtml(lead, tone, rest) {
+  return `<span class="lead ${tone || ""}">${lead}</span>${rest}`;
+}
 let PLAN_MATCH = new Map(); // activity id → the plan session it fulfilled (this week)
 let SNAPSHOT_AT = 0;
 let GEN_LABEL = "";
