@@ -1307,7 +1307,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03l"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-03m"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -4428,146 +4428,156 @@ function drawRunReport(m, env) {
 // ---------- Tendencias: each input over time, small multiples ----------
 function renderTrends(ctx) {
   const { kmR, activities, med, tipSafe } = ctx;
-  const trendModel = (() => {
-    const flat = (a) => a.distanceKm >= 2 && (a.elevationGainM == null || a.elevationGainM / a.distanceKm < 12);
-    const M = [
-      { k: "pace", label: "Ritmo", sub: "carreras planas", tone: "blue", get: (a) => (flat(a) ? a.gapPaceMinPerKm ?? a.paceMinPerKm : null), fmt: (v) => fmtPace(v), better: -1, invert: true, eps: 3 / 60 },
-      { k: "eff", label: "Eficiencia", sub: "metros por latido", tone: "teal", get: (a) => (a.avgHr && a.paceMinPerKm ? 1000 / a.paceMinPerKm / a.avgHr : null), fmt: (v) => v.toFixed(2) + " m", better: 1, eps: 0.02 },
-      { k: "vo2", label: "VO2 máx.", sub: "estimado por Garmin", tone: "violet", get: (a) => a.vo2max, fmt: (v) => v.toFixed(0), better: 1, eps: 0.5 },
-      { k: "cad", label: "Cadencia", sub: "pasos por minuto", tone: "sky", get: (a) => a.avgCadence, fmt: (v) => Math.round(v) + " pasos/min", better: 1, eps: 1 },
-      { k: "stride", label: "Zancada", sub: "metros por paso", tone: "pink", get: (a) => a.avgStrideM, fmt: (v) => (v / 100).toFixed(2) + " m", better: 0, eps: 2 },
-      { k: "hr", label: "Frecuencia cardíaca media", sub: "en carrera", tone: "coral", get: (a) => a.avgHr, fmt: (v) => Math.round(v) + " ppm", better: 0, eps: 2 },
-      { k: "dist", label: "Distancia", sub: "por carrera", tone: "amber", get: (a) => a.distanceKm, fmt: (v) => kmR(v) + " km", better: 1, eps: 0.3 },
-      { k: "pow", label: "Potencia", sub: "vatios", tone: "violet", get: (a) => a.avgPower, fmt: (v) => Math.round(v) + " W", better: 0, eps: 3 },
-      { k: "gct", label: "Contacto con el suelo", sub: "ms", tone: "teal", get: (a) => a.gctMs, fmt: (v) => Math.round(v) + " ms", better: -1, eps: 3 },
-      { k: "vosc", label: "Oscilación vertical", sub: "cm", tone: "sky", get: (a) => a.verticalOscCm, fmt: (v) => v.toFixed(1) + " cm", better: -1, eps: 0.2 },
-    ];
-    return M.map((m) => {
-      const pts = activities.map((a) => ({ a, v: m.get(a) })).filter((x) => x.v != null && isFinite(x.v)); // newest first
-      if (pts.length < 3) return { ...m, empty: true, n: pts.length };
-      const recentV = med(pts.slice(0, 5).map((x) => x.v)), prevV = med(pts.slice(5, 15).map((x) => x.v));
-      const byMonth = new Map();
-      for (const x of pts) { const key = x.a.date.slice(0, 7); (byMonth.get(key) || byMonth.set(key, []).get(key)).push(x.v); }
-      const months = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, vs]) => ({ key, v: med(vs), n: vs.length }));
-      const delta = prevV != null && pts.length >= 8 ? recentV - prevV : null;
-      const dir = delta == null || Math.abs(delta) < m.eps ? 0 : Math.sign(delta);
-      return { ...m, pts, recentV, prevV, delta, dir, months, since: pts[Math.min(4, pts.length - 1)].a.date };
-    });
-  })();
-  (function renderTrends() {
-    const host = document.getElementById("trendGrid");
-    if (!host) return;
-    const ym = (key) => { const [y, m] = key.split("-"); return +y * 12 + (+m - 1); };
-    // Watch change: each watch measures cadence, oxygen uptake and heart rate
-    // its own way, so a jump right at the change is the watch, not you.
-    const curDev = activities.find((a) => a.device)?.device;
-    const newSince = curDev && activities.some((a) => a.device && a.device !== curDev)
-      ? activities.filter((a) => a.device === curDev).reduce((m, a) => (a.date < m ? a.date : m), "9999") : null;
-    const devName = curDev ? curDev.replace(/^Forerunner\s*/i, "Forerunner ") : "";
-    const spark = (t) => {
-      const W = 300, H = 74, P = 6;
-      const ms = t.months, x0 = ym(ms[0].key), x1 = ym(ms[ms.length - 1].key);
-      const vs = ms.map((m) => m.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-      const X = (k) => P + (x1 === x0 ? (W - 2 * P) / 2 : ((ym(k) - x0) / (x1 - x0)) * (W - 2 * P));
-      const Y = (v) => { const r = (v - lo) / span; return P + (t.invert ? r : 1 - r) * (H - 2 * P); };
-      let d = "";
-      ms.forEach((m, i) => { const gap = i && ym(m.key) - ym(ms[i - 1].key) > 3; d += `${!i || gap ? "M" : "L"}${X(m.key).toFixed(1)},${Y(m.v).toFixed(1)}`; });
-      const dots = ms.map((m, i) => `<circle cx="${X(m.key).toFixed(1)}" cy="${Y(m.v).toFixed(1)}" r="${i === ms.length - 1 ? 4 : 2.2}" fill="var(--tone)" ${i === ms.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${m.key}: ${t.fmt(m.v)} (${m.n})</title></circle>`).join("");
-      const yRec = Y(t.recentV);
-      const nk = newSince && newSince.slice(0, 7);
-      const mark = nk && ym(nk) > x0 && ym(nk) <= x1
-        ? `<line x1="${X(nk).toFixed(1)}" x2="${X(nk).toFixed(1)}" y1="0" y2="${H}" stroke="var(--ink-faint)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"><title>Desde acá: ${escAttr(devName)}</title></line>` : "";
-      return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t.label} por mes">${mark}<path d="${d}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
-        <div class="tr-axis"><span>${+ms[0].key.slice(5, 7)}/${ms[0].key.slice(0, 4)}</span><span>${t.invert ? "↑ más rápido" : ""}</span><span>${+ms[ms.length - 1].key.slice(5, 7)}/${ms[ms.length - 1].key.slice(0, 4)}</span></div>`;
-    };
-    const shown = trendModel.filter((t) => !t.empty || ["eff", "vo2", "hr"].includes(t.k));
-    host.innerHTML = shown.map((t) => {
-      if (t.empty) return `<div class="tr-panel empty" style="--tone:var(--t-${t.tone})"><div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div><p class="caption">Sin datos recientes: aparece solo cuando corras con frecuencia cardíaca en el 265.</p></div>`;
-      const good = t.better === 0 || t.dir === 0 ? null : t.dir === t.better;
-      const arrow = t.dir === 0 ? "≈ estable" : `${t.dir > 0 ? "▲" : "▼"} ${t.k === "pace" ? Math.round(Math.abs(t.delta) * 60) + " s/km" : t.fmt(Math.abs(t.delta)).replace(/^0\.(\d)/, "0.$1")}`;
-      const word = t.k === "pace" && t.dir !== 0 ? (t.delta < 0 ? " más rápido" : " más lento") : "";
-      return `<div class="tr-panel" style="--tone:var(--t-${t.tone})">
-        <div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div>
-        <div class="tr-val"><span class="mono">${t.fmt(t.recentV)}</span>${t.delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}${word}</span>` : ""}</div>
-        <div class="tr-cmp">últimas 5, desde ${MONTHS_SHORT[+t.since.slice(5, 7) - 1]} de ${t.since.slice(0, 4)}${t.prevV != null ? ` · antes ${t.fmt(t.prevV)}` : ""}</div>
-        ${newSince && !["pace", "dist"].includes(t.k) && t.delta != null && new Set(t.pts.slice(0, 15).map((x) => x.a.device)).size > 1 ? `<div class="tr-mix">Compara carreras de relojes distintos: parte del cambio puede ser el reloj.</div>` : ""}
-        <div class="tr-spark">${spark(t)}</div>
-      </div>`;
-    }).join("");
-    // One legend for the dashed line, under the grid.
-    let leg = document.getElementById("trendWatchNote");
-    if (newSince) {
-      if (!leg) { leg = document.createElement("p"); leg.id = "trendWatchNote"; leg.className = "caption tr-legend"; host.after(leg); }
-      leg.innerHTML = `<i></i>La línea punteada marca cuándo empezaste con el ${escAttr(devName)} (${MONTHS_SHORT[+newSince.slice(5, 7) - 1]} de ${newSince.slice(0, 4)}). Cada reloj mide la cadencia, la frecuencia cardíaca y el consumo máximo de oxígeno a su manera: un salto justo en esa línea puede ser el reloj, no un cambio tuyo.`;
-    }
-  })();
+  const trendModel = buildTrendModel(activities, med, kmR);
+  renderRunTrends(trendModel, activities);
+  renderRecoveryTrends();
+  tipSafe("sec-trends", () => tipsForTrends(trendModel, kmR));
+}
 
-  // Recovery, day by day, from docs/data/wellness.json (every finished day,
-  // kept forever). Value = average of the last 7 days with data, compared
-  // with the 7 before; nights where the watch lost contact are left out of
-  // sleep and variability.
-  (function renderRecoveryTrends() {
-    const host = document.getElementById("recoveryTrendGrid");
-    const note = document.getElementById("recoveryTrendNote");
-    if (!host) return;
-    const days = WELLNESS_DAYS ? Object.entries(WELLNESS_DAYS).sort(([a], [b]) => a.localeCompare(b)).slice(-90) : [];
-    const MIN = 5;
-    const fmtH = (s) => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return `${h}h ${String(m).padStart(2, "0")}m`; };
-    const R = [
-      { k: "resting_hr", label: "Frecuencia cardíaca en reposo", sub: "por día", tone: "coral", fmt: (v) => Math.round(v) + " ppm", better: -1, eps: 1 },
-      { k: "hrv", label: "Variabilidad cardíaca", sub: "promedio de la noche", tone: "teal", fmt: (v) => Math.round(v) + " ms", better: 1, eps: 2, night: true },
-      { k: "sleep_duration_s", label: "Sueño", sub: "horas por noche", tone: "violet", fmt: fmtH, better: 1, eps: 900, night: true },
-      { k: "stress_avg", label: "Estrés", sub: "promedio del día", tone: "amber", fmt: (v) => String(Math.round(v)), better: -1, eps: 2 },
-      { k: "body_battery_high", label: "Body Battery", sub: "máximo del día", tone: "blue", fmt: (v) => String(Math.round(v)), better: 1, eps: 3 },
-      { k: "steps", label: "Pasos", sub: "por día", tone: "sky", fmt: (v) => Math.round(v).toLocaleString("es-AR"), better: 0, eps: 500 },
-    ];
-    const avg = (l) => (l.length ? l.reduce((t, x) => t + x.v, 0) / l.length : null);
-    host.innerHTML = R.map((m) => {
-      const pts = days.filter(([, w]) => w[m.k] != null && !(m.night && w.incomplete)).map(([d, w]) => ({ d, v: w[m.k] }));
-      if (pts.length < MIN) {
-        return `<div class="tr-panel empty" style="--tone:var(--t-${m.tone})"><div class="tr-h"><b>${m.label}</b><span>${m.sub}</span></div><p class="caption">Se completa a medida que usás el reloj: ${pts.length} de ${MIN} días.</p></div>`;
-      }
-      const recent = avg(pts.slice(-7)), prev = pts.length >= 10 ? avg(pts.slice(-14, -7)) : null;
-      const delta = prev != null ? recent - prev : null;
-      const dir = delta == null || Math.abs(delta) < m.eps ? 0 : Math.sign(delta);
-      const good = m.better === 0 || dir === 0 ? null : dir === m.better;
-      const arrow = dir === 0 ? "≈ estable" : `${dir > 0 ? "▲" : "▼"} ${m.fmt(Math.abs(delta))}`;
-      const W = 300, H = 74, P = 6, vs = pts.map((x) => x.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-      const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d) || t0 + 1;
-      const X = (d) => P + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (W - 2 * P), Y = (v) => P + (1 - (v - lo) / span) * (H - 2 * P);
-      const path = pts.map((x, i) => `${i ? "L" : "M"}${X(x.d).toFixed(1)},${Y(x.v).toFixed(1)}`).join("");
-      const dots = pts.map((x, i) => `<circle cx="${X(x.d).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2}" fill="var(--tone)" ${i === pts.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${x.d.slice(8, 10)}/${x.d.slice(5, 7)}: ${m.fmt(x.v)}</title></circle>`).join("");
-      const dm = (d) => `${+d.slice(8, 10)}/${+d.slice(5, 7)}`;
-      return `<div class="tr-panel" style="--tone:var(--t-${m.tone})">
-        <div class="tr-h"><b>${m.label}</b><span>${m.sub}</span></div>
-        <div class="tr-val"><span class="mono">${m.fmt(recent)}</span>${delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}</span>` : ""}</div>
-        <div class="tr-cmp">promedio de los últimos ${Math.min(7, pts.length)} días${prev != null ? ` · los 7 anteriores: ${m.fmt(prev)}` : ""}</div>
-        <div class="tr-spark"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${m.label} por día"><path d="${path}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>
-        <div class="tr-axis"><span>${dm(pts[0].d)}</span><span></span><span>${dm(pts[pts.length - 1].d)}</span></div></div>
-      </div>`;
-    }).join("");
-    if (note) note.textContent = days.length
-      ? "Cada día terminado queda guardado para siempre. Las noches en que el reloj dejó de medir más de media hora no cuentan para el sueño ni la variabilidad."
-      : "Todavía no hay días guardados: se completan con cada sincronización.";
-  })();
-
-  tipSafe("sec-trends", () => {
-    const tips = [];
-    const by = Object.fromEntries(trendModel.map((t) => [t.k, t]));
-    const say = (t, goodTxt, badTxt) => {
-      if (!t || t.empty || t.delta == null || t.dir === 0 || t.better === 0) return;
-      tips.push(t.dir === t.better ? ["good", goodTxt] : ["improve", badTxt]);
-    };
-    const p = by.pace;
-    if (p && !p.empty && p.delta != null) say(p, `Tu ritmo en llano mejoró ${Math.round(Math.abs(p.delta) * 60)} s/km respecto de tus 10 carreras anteriores.`, `Tu ritmo en llano está ${Math.round(Math.abs(p.delta) * 60)} s/km más lento que en tus 10 carreras anteriores: normal al volver, se recupera con constancia.`);
-    say(by.cad, "Tu cadencia viene subiendo: zancada más eficiente.", "Tu cadencia bajó respecto de tus carreras anteriores: hacé foco en pasos cortos y rápidos.");
-    say(by.vo2, "Tu VO2 máx. está subiendo.", "Tu VO2 máx. bajó: suele recuperarse sumando 1 sesión de calidad por semana.");
-    say(by.eff, "Recorrés más metros por latido: mejora aeróbica real.", "Recorrés menos metros por latido que antes: más rodajes suaves (zona 2, a ritmo en el que podés hablar) lo mejoran.");
-    const d = by.dist;
-    if (d && !d.empty && d.recentV < 6) tips.push(["improve", `Tus últimas carreras rondan los ${kmR(d.recentV)} km: una salida larga por semana (+20–30% de lo habitual) es lo que más desarrolla la base aeróbica.`]);
-    if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de frecuencia cardíaca, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
-    return tips;
+// ---------- Tendencias: the pieces ----------
+// Per metric: your last 5 runs against the 10 before, and the median per month.
+function buildTrendModel(activities, med, kmR) {
+  const flat = (a) => a.distanceKm >= 2 && (a.elevationGainM == null || a.elevationGainM / a.distanceKm < 12);
+  const M = [
+    { k: "pace", label: "Ritmo", sub: "carreras planas", tone: "blue", get: (a) => (flat(a) ? a.gapPaceMinPerKm ?? a.paceMinPerKm : null), fmt: (v) => fmtPace(v), better: -1, invert: true, eps: 3 / 60 },
+    { k: "eff", label: "Eficiencia", sub: "metros por latido", tone: "teal", get: (a) => (a.avgHr && a.paceMinPerKm ? 1000 / a.paceMinPerKm / a.avgHr : null), fmt: (v) => v.toFixed(2) + " m", better: 1, eps: 0.02 },
+    { k: "vo2", label: "VO2 máx.", sub: "estimado por Garmin", tone: "violet", get: (a) => a.vo2max, fmt: (v) => v.toFixed(0), better: 1, eps: 0.5 },
+    { k: "cad", label: "Cadencia", sub: "pasos por minuto", tone: "sky", get: (a) => a.avgCadence, fmt: (v) => Math.round(v) + " pasos/min", better: 1, eps: 1 },
+    { k: "stride", label: "Zancada", sub: "metros por paso", tone: "pink", get: (a) => a.avgStrideM, fmt: (v) => (v / 100).toFixed(2) + " m", better: 0, eps: 2 },
+    { k: "hr", label: "Frecuencia cardíaca media", sub: "en carrera", tone: "coral", get: (a) => a.avgHr, fmt: (v) => Math.round(v) + " ppm", better: 0, eps: 2 },
+    { k: "dist", label: "Distancia", sub: "por carrera", tone: "amber", get: (a) => a.distanceKm, fmt: (v) => kmR(v) + " km", better: 1, eps: 0.3 },
+    { k: "pow", label: "Potencia", sub: "vatios", tone: "violet", get: (a) => a.avgPower, fmt: (v) => Math.round(v) + " W", better: 0, eps: 3 },
+    { k: "gct", label: "Contacto con el suelo", sub: "ms", tone: "teal", get: (a) => a.gctMs, fmt: (v) => Math.round(v) + " ms", better: -1, eps: 3 },
+    { k: "vosc", label: "Oscilación vertical", sub: "cm", tone: "sky", get: (a) => a.verticalOscCm, fmt: (v) => v.toFixed(1) + " cm", better: -1, eps: 0.2 },
+  ];
+  return M.map((m) => {
+    const pts = activities.map((a) => ({ a, v: m.get(a) })).filter((x) => x.v != null && isFinite(x.v)); // newest first
+    if (pts.length < 3) return { ...m, empty: true, n: pts.length };
+    const recentV = med(pts.slice(0, 5).map((x) => x.v)), prevV = med(pts.slice(5, 15).map((x) => x.v));
+    const byMonth = new Map();
+    for (const x of pts) { const key = x.a.date.slice(0, 7); (byMonth.get(key) || byMonth.set(key, []).get(key)).push(x.v); }
+    const months = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, vs]) => ({ key, v: med(vs), n: vs.length }));
+    const delta = prevV != null && pts.length >= 8 ? recentV - prevV : null;
+    const dir = delta == null || Math.abs(delta) < m.eps ? 0 : Math.sign(delta);
+    return { ...m, pts, recentV, prevV, delta, dir, months, since: pts[Math.min(4, pts.length - 1)].a.date };
   });
+}
+
+// One panel per running metric, with its monthly line; a dashed line marks a watch change.
+function renderRunTrends(trendModel, activities) {
+  const host = document.getElementById("trendGrid");
+  if (!host) return;
+  const ym = (key) => { const [y, m] = key.split("-"); return +y * 12 + (+m - 1); };
+  // Watch change: each watch measures cadence, oxygen uptake and heart rate
+  // its own way, so a jump right at the change is the watch, not you.
+  const curDev = activities.find((a) => a.device)?.device;
+  const newSince = curDev && activities.some((a) => a.device && a.device !== curDev)
+    ? activities.filter((a) => a.device === curDev).reduce((m, a) => (a.date < m ? a.date : m), "9999") : null;
+  const devName = curDev ? curDev.replace(/^Forerunner\s*/i, "Forerunner ") : "";
+  const spark = (t) => {
+    const W = 300, H = 74, P = 6;
+    const ms = t.months, x0 = ym(ms[0].key), x1 = ym(ms[ms.length - 1].key);
+    const vs = ms.map((m) => m.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const X = (k) => P + (x1 === x0 ? (W - 2 * P) / 2 : ((ym(k) - x0) / (x1 - x0)) * (W - 2 * P));
+    const Y = (v) => { const r = (v - lo) / span; return P + (t.invert ? r : 1 - r) * (H - 2 * P); };
+    let d = "";
+    ms.forEach((m, i) => { const gap = i && ym(m.key) - ym(ms[i - 1].key) > 3; d += `${!i || gap ? "M" : "L"}${X(m.key).toFixed(1)},${Y(m.v).toFixed(1)}`; });
+    const dots = ms.map((m, i) => `<circle cx="${X(m.key).toFixed(1)}" cy="${Y(m.v).toFixed(1)}" r="${i === ms.length - 1 ? 4 : 2.2}" fill="var(--tone)" ${i === ms.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${m.key}: ${t.fmt(m.v)} (${m.n})</title></circle>`).join("");
+    const yRec = Y(t.recentV);
+    const nk = newSince && newSince.slice(0, 7);
+    const mark = nk && ym(nk) > x0 && ym(nk) <= x1
+      ? `<line x1="${X(nk).toFixed(1)}" x2="${X(nk).toFixed(1)}" y1="0" y2="${H}" stroke="var(--ink-faint)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"><title>Desde acá: ${escAttr(devName)}</title></line>` : "";
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t.label} por mes">${mark}<path d="${d}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>
+      <div class="tr-axis"><span>${+ms[0].key.slice(5, 7)}/${ms[0].key.slice(0, 4)}</span><span>${t.invert ? "↑ más rápido" : ""}</span><span>${+ms[ms.length - 1].key.slice(5, 7)}/${ms[ms.length - 1].key.slice(0, 4)}</span></div>`;
+  };
+  const shown = trendModel.filter((t) => !t.empty || ["eff", "vo2", "hr"].includes(t.k));
+  host.innerHTML = shown.map((t) => {
+    if (t.empty) return `<div class="tr-panel empty" style="--tone:var(--t-${t.tone})"><div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div><p class="caption">Sin datos recientes: aparece solo cuando corras con frecuencia cardíaca en el 265.</p></div>`;
+    const good = t.better === 0 || t.dir === 0 ? null : t.dir === t.better;
+    const arrow = t.dir === 0 ? "≈ estable" : `${t.dir > 0 ? "▲" : "▼"} ${t.k === "pace" ? Math.round(Math.abs(t.delta) * 60) + " s/km" : t.fmt(Math.abs(t.delta)).replace(/^0\.(\d)/, "0.$1")}`;
+    const word = t.k === "pace" && t.dir !== 0 ? (t.delta < 0 ? " más rápido" : " más lento") : "";
+    return `<div class="tr-panel" style="--tone:var(--t-${t.tone})">
+      <div class="tr-h"><b>${t.label}</b><span>${t.sub}</span></div>
+      <div class="tr-val"><span class="mono">${t.fmt(t.recentV)}</span>${t.delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}${word}</span>` : ""}</div>
+      <div class="tr-cmp">últimas 5, desde ${MONTHS_SHORT[+t.since.slice(5, 7) - 1]} de ${t.since.slice(0, 4)}${t.prevV != null ? ` · antes ${t.fmt(t.prevV)}` : ""}</div>
+      ${newSince && !["pace", "dist"].includes(t.k) && t.delta != null && new Set(t.pts.slice(0, 15).map((x) => x.a.device)).size > 1 ? `<div class="tr-mix">Compara carreras de relojes distintos: parte del cambio puede ser el reloj.</div>` : ""}
+      <div class="tr-spark">${spark(t)}</div>
+    </div>`;
+  }).join("");
+  // One legend for the dashed line, under the grid.
+  let leg = document.getElementById("trendWatchNote");
+  if (newSince) {
+    if (!leg) { leg = document.createElement("p"); leg.id = "trendWatchNote"; leg.className = "caption tr-legend"; host.after(leg); }
+    leg.innerHTML = `<i></i>La línea punteada marca cuándo empezaste con el ${escAttr(devName)} (${MONTHS_SHORT[+newSince.slice(5, 7) - 1]} de ${newSince.slice(0, 4)}). Cada reloj mide la cadencia, la frecuencia cardíaca y el consumo máximo de oxígeno a su manera: un salto justo en esa línea puede ser el reloj, no un cambio tuyo.`;
+  }
+}
+
+// Recovery, day by day, from docs/data/wellness.json (every finished day,
+// kept forever). Value = average of the last 7 days with data, compared
+// with the 7 before; nights where the watch lost contact are left out of
+// sleep and variability.
+function renderRecoveryTrends() {
+  const host = document.getElementById("recoveryTrendGrid");
+  const note = document.getElementById("recoveryTrendNote");
+  if (!host) return;
+  const days = WELLNESS_DAYS ? Object.entries(WELLNESS_DAYS).sort(([a], [b]) => a.localeCompare(b)).slice(-90) : [];
+  const MIN = 5;
+  const fmtH = (s) => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return `${h}h ${String(m).padStart(2, "0")}m`; };
+  const R = [
+    { k: "resting_hr", label: "Frecuencia cardíaca en reposo", sub: "por día", tone: "coral", fmt: (v) => Math.round(v) + " ppm", better: -1, eps: 1 },
+    { k: "hrv", label: "Variabilidad cardíaca", sub: "promedio de la noche", tone: "teal", fmt: (v) => Math.round(v) + " ms", better: 1, eps: 2, night: true },
+    { k: "sleep_duration_s", label: "Sueño", sub: "horas por noche", tone: "violet", fmt: fmtH, better: 1, eps: 900, night: true },
+    { k: "stress_avg", label: "Estrés", sub: "promedio del día", tone: "amber", fmt: (v) => String(Math.round(v)), better: -1, eps: 2 },
+    { k: "body_battery_high", label: "Body Battery", sub: "máximo del día", tone: "blue", fmt: (v) => String(Math.round(v)), better: 1, eps: 3 },
+    { k: "steps", label: "Pasos", sub: "por día", tone: "sky", fmt: (v) => Math.round(v).toLocaleString("es-AR"), better: 0, eps: 500 },
+  ];
+  const avg = (l) => (l.length ? l.reduce((t, x) => t + x.v, 0) / l.length : null);
+  host.innerHTML = R.map((m) => {
+    const pts = days.filter(([, w]) => w[m.k] != null && !(m.night && w.incomplete)).map(([d, w]) => ({ d, v: w[m.k] }));
+    if (pts.length < MIN) {
+      return `<div class="tr-panel empty" style="--tone:var(--t-${m.tone})"><div class="tr-h"><b>${m.label}</b><span>${m.sub}</span></div><p class="caption">Se completa a medida que usás el reloj: ${pts.length} de ${MIN} días.</p></div>`;
+    }
+    const recent = avg(pts.slice(-7)), prev = pts.length >= 10 ? avg(pts.slice(-14, -7)) : null;
+    const delta = prev != null ? recent - prev : null;
+    const dir = delta == null || Math.abs(delta) < m.eps ? 0 : Math.sign(delta);
+    const good = m.better === 0 || dir === 0 ? null : dir === m.better;
+    const arrow = dir === 0 ? "≈ estable" : `${dir > 0 ? "▲" : "▼"} ${m.fmt(Math.abs(delta))}`;
+    const W = 300, H = 74, P = 6, vs = pts.map((x) => x.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d) || t0 + 1;
+    const X = (d) => P + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (W - 2 * P), Y = (v) => P + (1 - (v - lo) / span) * (H - 2 * P);
+    const path = pts.map((x, i) => `${i ? "L" : "M"}${X(x.d).toFixed(1)},${Y(x.v).toFixed(1)}`).join("");
+    const dots = pts.map((x, i) => `<circle cx="${X(x.d).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2}" fill="var(--tone)" ${i === pts.length - 1 ? 'stroke="var(--surface)" stroke-width="2"' : 'fill-opacity=".6"'}><title>${x.d.slice(8, 10)}/${x.d.slice(5, 7)}: ${m.fmt(x.v)}</title></circle>`).join("");
+    const dm = (d) => `${+d.slice(8, 10)}/${+d.slice(5, 7)}`;
+    return `<div class="tr-panel" style="--tone:var(--t-${m.tone})">
+      <div class="tr-h"><b>${m.label}</b><span>${m.sub}</span></div>
+      <div class="tr-val"><span class="mono">${m.fmt(recent)}</span>${delta != null ? `<span class="delta ${good == null ? "" : good ? "good" : "bad"}">${arrow}</span>` : ""}</div>
+      <div class="tr-cmp">promedio de los últimos ${Math.min(7, pts.length)} días${prev != null ? ` · los 7 anteriores: ${m.fmt(prev)}` : ""}</div>
+      <div class="tr-spark"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${m.label} por día"><path d="${path}" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>
+      <div class="tr-axis"><span>${dm(pts[0].d)}</span><span></span><span>${dm(pts[pts.length - 1].d)}</span></div></div>
+    </div>`;
+  }).join("");
+  if (note) note.textContent = days.length
+    ? "Cada día terminado queda guardado para siempre. Las noches en que el reloj dejó de medir más de media hora no cuentan para el sueño ni la variabilidad."
+    : "Todavía no hay días guardados: se completan con cada sincronización.";
+}
+
+// What the running trends say, as tips.
+function tipsForTrends(trendModel, kmR) {
+  const tips = [];
+  const by = Object.fromEntries(trendModel.map((t) => [t.k, t]));
+  const say = (t, goodTxt, badTxt) => {
+    if (!t || t.empty || t.delta == null || t.dir === 0 || t.better === 0) return;
+    tips.push(t.dir === t.better ? ["good", goodTxt] : ["improve", badTxt]);
+  };
+  const p = by.pace;
+  if (p && !p.empty && p.delta != null) say(p, `Tu ritmo en llano mejoró ${Math.round(Math.abs(p.delta) * 60)} s/km respecto de tus 10 carreras anteriores.`, `Tu ritmo en llano está ${Math.round(Math.abs(p.delta) * 60)} s/km más lento que en tus 10 carreras anteriores: normal al volver, se recupera con constancia.`);
+  say(by.cad, "Tu cadencia viene subiendo: zancada más eficiente.", "Tu cadencia bajó respecto de tus carreras anteriores: hacé foco en pasos cortos y rápidos.");
+  say(by.vo2, "Tu VO2 máx. está subiendo.", "Tu VO2 máx. bajó: suele recuperarse sumando 1 sesión de calidad por semana.");
+  say(by.eff, "Recorrés más metros por latido: mejora aeróbica real.", "Recorrés menos metros por latido que antes: más rodajes suaves (zona 2, a ritmo en el que podés hablar) lo mejoran.");
+  const d = by.dist;
+  if (d && !d.empty && d.recentV < 6) tips.push(["improve", `Tus últimas carreras rondan los ${kmR(d.recentV)} km: una salida larga por semana (+20–30% de lo habitual) es lo que más desarrolla la base aeróbica.`]);
+  if (by.hr && by.hr.empty) tips.push(["watch", "Las tendencias de frecuencia cardíaca, eficiencia y dinámica de carrera aparecen solas cuando acumules 3 carreras con el 265."]);
+  return tips;
 }
 
 // ---------- Zapatillas: km per pair from Garmin Connect ----------
