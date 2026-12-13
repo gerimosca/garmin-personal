@@ -362,16 +362,12 @@ function analyzeBike(a, detail, before, loadOf, planMin) {
   return { intensity, headline, findings, cadence, drift };
 }
 
-// ---------- Frase del día: a sentence for how you feel, and why ----------
-// What you say (mood) and what the watch says (score) together pick the
-// situation; the day picks one of its sentences, so it changes every day but
-// stays the same all day. "why" explains it with your own numbers.
-var MOODS = [
-  ["energia", "Con energía"],
-  ["normal", "Normal"],
-  ["cansado", "Con cansancio"],
-  ["singanas", "Sin ganas"],
-];
+// ---------- Frase del día: how the watch thinks you feel, a sentence, and why ----------
+// Last night's sleep, Body Battery, variability, resting pulse and the
+// recent training say how you probably feel; with this week's sessions that
+// picks the situation. The day picks one of its sentences, so it changes
+// every day but stays the same all day. "why" gives the numbers behind it.
+var FEELS = { energia: "Con energía", normal: "Normal", cansado: "Con poca energía" };
 var MOTIVATION = {
   done: [
     "Hecho. Lo que hiciste hoy ya cuenta, y nadie te lo saca.",
@@ -383,18 +379,17 @@ var MOTIVATION = {
     "Hoy gana el que sabe parar. Mañana vas a rendir mejor.",
     "Un día de descanso a tiempo vale más que una sesión hecha a la fuerza.",
   ],
-  tiredButOk: [
-    "Empezá suave y escuchate: si a los 10 minutos te sentís mejor, seguí.",
-    "No hace falta que sea un gran día. Alcanza con que sea un día.",
+  absorb: [
+    "Tu cuerpo está asimilando lo que entrenaste. Dejalo trabajar.",
+    "La mejora no pasa durante el esfuerzo, pasa en los días que vienen después.",
+  ],
+  shortSleep: [
+    "Dormiste poco: hoy la meta es moverte suave, no rendir.",
+    "Con poco sueño, lo fácil es lo inteligente.",
     "Hoy vale más hacerlo fácil que no hacerlo.",
   ],
-  noWill: [
-    "Las ganas no vienen antes de empezar: vienen a los 10 minutos.",
-    "No hace falta tener ganas. Alcanza con ponerte las zapatillas o subirte a la bici.",
-    "Hacelo por la versión tuya que va a estar contenta a la noche.",
-  ],
   comeback: [
-    "Volver es lo más difícil, y ya estás pensando en hacerlo.",
+    "Volver es lo más difícil, y tu cuerpo ya está listo.",
     "No hay que recuperar lo perdido: alcanza con volver hoy.",
     "Una sesión suave corta la pausa. Lo demás viene solo.",
   ],
@@ -408,13 +403,13 @@ var MOTIVATION = {
   ],
   strong: [
     "Buen día para disfrutarla: el cuerpo está listo.",
-    "Estás descansado y con ganas: es el día ideal para la sesión más larga de la semana.",
+    "Dormiste bien y tenés energía: es un buen día para la sesión más larga de la semana.",
     "Hoy todo suma a favor. Aprovechalo sin apurarte.",
   ],
   steady: [
     "La constancia le gana a la intensidad.",
     "No se trata de un gran día, sino de muchos días normales seguidos.",
-    "Cada sesión tranquila de hoy es la carrera fácil de dentro de unos meses.",
+    "Las ganas aparecen a los 10 minutos: lo difícil es solo empezar.",
   ],
 };
 function dayPick(list, key) {
@@ -422,42 +417,61 @@ function dayPick(list, key) {
   for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return list[h % list.length];
 }
-// f: { day, mood, score, worst, trainedToday, sessionsWeek, daysSince, streak }
+function listJoin(parts) {
+  return parts.length <= 1 ? parts.join("") : parts.slice(0, -1).join(", ") + " y " + parts[parts.length - 1];
+}
+// f: { day, score, sleepH, sleepScore, bodyBattery, hrvLow, rhrHigh, heavyTraining,
+//      trainedToday, sessionsWeek, daysSince, streak }
 function dailyMotivation(f) {
-  var s = f.score, mood = f.mood || null;
-  var feel = { energia: "que tenés energía", normal: "que te sentís normal", cansado: "que tenés cansancio", singanas: "que no tenés ganas" }[mood];
-  var said = feel ? "Dijiste " + feel + ". " : "";
-  var watch = s == null ? "" : "Tu puntaje de recuperación es " + s + " de 100" + (f.worst ? " (lo que más pesa: " + f.worst + ")" : "") + ". ";
+  var s = f.score, sh = f.sleepH, bb = f.bodyBattery;
+  var shortSleep = sh != null && sh < 6;
+  var tired = (s != null && s < 50) || shortSleep || (bb != null && bb < 35) || (f.hrvLow && f.rhrHigh);
+  var fresh = !tired && s != null && s >= 80 && (sh == null || sh >= 7) && (bb == null || bb >= 65);
+  var feel = tired ? "cansado" : fresh ? "energia" : "normal";
+
+  // What the watch saw, in words.
+  var facts = [];
+  if (sh != null) {
+    var tot = Math.round(sh * 60), hh = Math.floor(tot / 60), mm = tot % 60;
+    facts.push("dormiste " + hh + " " + (hh === 1 ? "hora" : "horas") + (mm ? " " + mm + " " + (mm === 1 ? "minuto" : "minutos") : "") + (f.sleepScore != null ? " (puntaje de sueño " + f.sleepScore + ")" : ""));
+  }
+  if (bb != null) facts.push("tu Body Battery llegó a " + bb);
+  if (f.hrvLow) facts.push("tu variabilidad cardíaca está por debajo de tu base");
+  if (f.rhrHigh) facts.push("tu pulso en reposo está más alto que lo habitual");
+  if (f.heavyTraining) facts.push("venís de días con bastante entrenamiento");
+  var seen = facts.length ? listJoin(facts) : "no hay datos de anoche";
+  seen = seen.charAt(0).toUpperCase() + seen.slice(1) + (s != null ? ": tu recuperación da " + s + " de 100. " : ". ");
+
   var kind, why;
   if (f.trainedToday) {
     kind = "done";
-    why = said + "Hoy ya entrenaste" + (f.sessionsWeek ? ": llevás " + f.sessionsWeek + " de 3 sesiones esta semana" : "") + ". Después de entrenar, lo que más ayuda es la recuperación.";
-  } else if ((s != null && s < 50) || (mood === "cansado" && (s == null || s < 65))) {
+    why = "Hoy ya entrenaste" + (f.sessionsWeek ? " y llevás " + f.sessionsWeek + " de 3 sesiones esta semana" : "") + ". Después de entrenar, lo que más ayuda es comer bien y dormir.";
+  } else if (tired && f.heavyTraining && !shortSleep) {
+    kind = "absorb";
+    why = seen + "El cansancio viene del entrenamiento: hoy descanso o 20 a 30 minutos muy suaves de bici, y mañana vas a estar mejor.";
+  } else if (shortSleep && (s == null || s >= 50)) {
+    kind = "shortSleep";
+    why = seen + "Con menos de 6 horas de sueño el cuerpo rinde menos y se recupera peor. Si entrenás, que sea suave: 30 minutos de bici o una carrera tranquila.";
+  } else if (tired) {
     kind = "rest";
-    why = said + watch + "Cuando el cansancio y los datos coinciden, entrenar fuerte suma poco y cuesta mucho. Descansá o hacé 20 o 30 minutos muy suaves de bici.";
-  } else if (mood === "cansado") {
-    kind = "tiredButOk";
-    why = said + watch + "Tu sensación y el reloj no coinciden, y las dos cuentan: una sesión suave, como 30 minutos de bici, respeta cómo te sentís sin perder el día.";
-  } else if (mood === "singanas") {
-    kind = "noWill";
-    why = said + watch + "Tu cuerpo está en condiciones: la falta de ganas suele pasar en los primeros minutos de movimiento. Si después de 10 minutos seguís igual, cortá sin culpa.";
+    why = seen + "Todo indica que hoy tenés poca energía. Entrenar fuerte suma poco y cuesta mucho: descansá o hacé algo muy suave.";
   } else if (f.daysSince != null && f.daysSince >= 4) {
     kind = "comeback";
-    why = said + "Hace " + f.daysSince + " días que no entrenás. No hace falta compensar: una sesión suave hoy ya rompe la pausa.";
+    why = seen + "Hace " + f.daysSince + " días que no entrenás y estás descansado. No hace falta compensar: una sesión suave hoy ya rompe la pausa.";
   } else if (f.sessionsWeek >= 3) {
     kind = "weekDone";
-    why = said + "Esta semana ya hiciste " + f.sessionsWeek + " sesiones, la meta del plan. La cuarta es opcional.";
+    why = seen + "Esta semana ya hiciste " + f.sessionsWeek + " sesiones, la meta del plan. La cuarta es opcional.";
   } else if (f.sessionsWeek === 2) {
     kind = "almost";
-    why = said + watch + "Llevás 2 de 3 sesiones esta semana. Puede ser corriendo o 45 minutos de bici, lo que tengas más ganas.";
-  } else if (s != null && s >= 75 && mood !== "normal") {
+    why = seen + "Llevás 2 de 3 sesiones esta semana. Puede ser corriendo o 45 minutos de bici, lo que tengas más ganas.";
+  } else if (fresh) {
     kind = "strong";
-    why = said + watch + "Cuando estás recuperado es cuando mejor aprovecha el cuerpo el entrenamiento.";
+    why = seen + "Estás recuperado, y es cuando mejor aprovecha el cuerpo el entrenamiento.";
   } else {
     kind = "steady";
-    why = said + watch + (f.streak > 1 ? "Llevás " + f.streak + " semanas seguidas entrenando: eso es lo que de verdad te hace mejorar." : "El progreso viene de sumar semanas, no de un día perfecto.");
+    why = seen + (f.streak > 1 ? "Llevás " + f.streak + " semanas seguidas entrenando: eso es lo que de verdad te hace mejorar." : "El progreso viene de sumar semanas, no de un día perfecto.");
   }
-  return { kind: kind, phrase: dayPick(MOTIVATION[kind], f.day + kind + (mood || "")), why: why.trim() };
+  return { kind: kind, feel: feel, feelLabel: FEELS[feel], phrase: dayPick(MOTIVATION[kind], f.day + kind), why: why };
 }
 
 // ---------- "Armar otro entrenamiento": any workout you choose, not only the plan's ----------

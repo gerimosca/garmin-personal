@@ -662,9 +662,6 @@
   .hoy-verdict { display: flex; flex-direction: column; gap: 8px; }
   .mood-box { margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--t-violet) 10%, var(--surface-2)); border-left: 3px solid var(--t-violet); }
   .mood-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: .85rem; color: var(--ink-muted); }
-  .mood-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-  .mood-btns button { background: var(--surface); border: 1px solid var(--border); color: var(--ink-muted); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .8rem; cursor: pointer; }
-  .mood-btns button.on { background: color-mix(in srgb, var(--t-violet) 30%, var(--surface)); color: var(--ink); border-color: transparent; font-weight: 600; }
   .mood-phrase { margin: 12px 0 6px; font-family: var(--font-display); font-size: 1.12rem; font-weight: 600; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
   .mood-phrase::before { content: "“"; color: var(--t-violet); margin-right: 2px; }
   .mood-phrase::after { content: "”"; color: var(--t-violet); margin-left: 2px; }
@@ -1005,9 +1002,9 @@
       <h2 data-icon="☀">Hoy</h2>
       <span class="hint" id="todayDate"></span>
     </div>
-    <!-- How you feel, and a sentence for today with its reason. -->
+    <!-- How the watch thinks you feel, a sentence for today and why. -->
     <div class="mood-box">
-      <div class="mood-q"><span>¿Cómo te sentís hoy?</span><div class="mood-btns" id="moodBtns"></div></div>
+      <div class="mood-q" id="moodFeel"></div>
       <p class="mood-phrase" id="moodPhrase"></p>
       <p class="mood-why" id="moodWhy"></p>
     </div>
@@ -1387,7 +1384,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-13e"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-13f"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -2797,35 +2794,26 @@ function renderReadiness(ctx) {
 }
 
 // ---------- Frase del día ----------
-// You say how you feel (kept for today on this device); with the score and
-// this week's sessions, dailyMotivation() in lib/calc.js picks the sentence.
-const MOOD_KEY = "garminMood";
+// How the watch thinks you feel (sleep, Body Battery, variability, resting
+// pulse, recent training), and a sentence for that: dailyMotivation() in lib/calc.js.
 function renderMotivation(ctx) {
-  const { todayStr, score, factors = [], ranToday, thisWeekActs = [], daysSinceSession, currentStreak } = ctx;
-  const read = () => { try { const m = JSON.parse(localStorage.getItem(MOOD_KEY) || "null"); return m && m.date === todayStr ? m.mood : null; } catch { return null; } };
-  const draw = () => {
-    const mood = read();
-    const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
-    const m = dailyMotivation({
-      day: todayStr, mood, score, worst: worst ? worst.label.toLowerCase() : "",
-      trainedToday: !!ranToday, sessionsWeek: thisWeekActs.filter(countsAsSession).length,
-      daysSince: daysSinceSession, streak: currentStreak || 0,
-    });
-    document.getElementById("moodBtns").innerHTML = MOODS.map(([k, l]) => `<button type="button" data-mood="${k}" class="${k === mood ? "on" : ""}" aria-pressed="${k === mood}">${l}</button>`).join("");
-    document.getElementById("moodPhrase").textContent = m.phrase;
-    document.getElementById("moodWhy").innerHTML = `<b>Por qué:</b> ${m.why}` + (mood ? "" : " Contame cómo te sentís y la frase se ajusta.");
-  };
-  if (!renderMotivation.wired) {
-    renderMotivation.wired = true;
-    document.getElementById("moodBtns").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-mood]");
-      if (!b) return;
-      const mood = read() === b.dataset.mood ? null : b.dataset.mood; // tap again to clear
-      try { localStorage.setItem(MOOD_KEY, JSON.stringify({ date: todayStr, mood })); } catch {}
-      draw();
-    });
-  }
-  draw();
+  const { todayStr, score, factors = [], wT, ranToday, thisWeekActs = [], daysSinceSession, currentStreak } = ctx;
+  const neg = (label) => factors.some((f) => f.label === label && f.pts < 0);
+  const night = wT && !isIncompleteNight(wT) ? wT : null;
+  const m = dailyMotivation({
+    day: todayStr, score,
+    sleepH: night && night.sleep_duration_s != null ? night.sleep_duration_s / 3600 : null,
+    sleepScore: night ? night.sleep_score ?? null : null,
+    bodyBattery: wT ? wT.body_battery_high ?? null : null,
+    hrvLow: neg("Variabilidad cardíaca"), rhrHigh: neg("Frecuencia cardíaca en reposo"),
+    heavyTraining: neg("Entrenamiento reciente") || neg("Carga de la semana"),
+    trainedToday: !!ranToday, sessionsWeek: thisWeekActs.filter(countsAsSession).length,
+    daysSince: daysSinceSession, streak: currentStreak || 0,
+  });
+  const tone = { energia: "good", normal: "", cansado: "warning" }[m.feel];
+  document.getElementById("moodFeel").innerHTML = `Hoy te imagino <span class="pill ${tone}">${m.feelLabel.toLowerCase()}</span>`;
+  document.getElementById("moodPhrase").textContent = m.phrase;
+  document.getElementById("moodWhy").innerHTML = `<b>Por qué:</b> ${m.why}`;
 }
 
 function mondayOfWeek(d) {
