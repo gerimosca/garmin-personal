@@ -479,6 +479,18 @@
   .tabbar button:hover { color: var(--ink); background: var(--surface-2); }
   .tabbar button.on { color: var(--ink); background: color-mix(in srgb, var(--tone) 22%, var(--surface)); }
   .tab-off { display: none !important; }
+  .sport-off { display: none !important; }
+  .sport-switch { display: flex; gap: 6px; justify-content: center; }
+  .sport-switch button {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--ink-muted);
+    border-radius: 999px; padding: 7px 16px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer;
+  }
+  .sport-switch button span { color: var(--tone, var(--ink-muted)); }
+  .sport-switch button.on { color: var(--ink); border-color: transparent; background: color-mix(in srgb, var(--tone, var(--accent)) 24%, var(--surface)); }
+  body[data-show="bike"] #sec-goals { grid-column: 1 / -1; }
+  #bikeHrChart .dot { fill: var(--t-pink); }
+  #bikeHrChart .line { fill: none; stroke: var(--t-pink); stroke-width: 2; opacity: .55; }
+  #bikeHrChart .med { stroke: var(--ink-muted); stroke-dasharray: 4 4; stroke-width: 1; }
 
   /* Plan de la semana */
   .plan-sum { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; }
@@ -648,6 +660,16 @@
 
   /* Hoy: verdict + 4 numbers */
   .hoy-verdict { display: flex; flex-direction: column; gap: 8px; }
+  .mood-box { margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--t-violet) 10%, var(--surface-2)); border-left: 3px solid var(--t-violet); }
+  .mood-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: .85rem; color: var(--ink-muted); }
+  .mood-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mood-btns button { background: var(--surface); border: 1px solid var(--border); color: var(--ink-muted); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .8rem; cursor: pointer; }
+  .mood-btns button.on { background: color-mix(in srgb, var(--t-violet) 30%, var(--surface)); color: var(--ink); border-color: transparent; font-weight: 600; }
+  .mood-phrase { margin: 12px 0 6px; font-family: var(--font-display); font-size: 1.12rem; font-weight: 600; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
+  .mood-phrase::before { content: "“"; color: var(--t-violet); margin-right: 2px; }
+  .mood-phrase::after { content: "”"; color: var(--t-violet); margin-left: 2px; }
+  .mood-why { margin: 0; font-size: .85rem; line-height: 1.5; color: var(--ink-muted); }
+  .mood-why b { color: var(--ink); font-weight: 600; }
   .hoy-verdict .t-value { display: flex; align-items: center; gap: 14px; font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
   .hoy-reason { margin: 0; font-size: .9rem; color: var(--ink); line-height: 1.4; }
   .hoy-reason span { color: var(--ink-muted); }
@@ -972,11 +994,22 @@
     <button type="button" data-tab="carreras" class="tone-sky"><span class="ti">▦</span><span class="tl">Actividades</span></button>
     <button type="button" data-tab="progreso" class="tone-teal"><span class="ti">↗</span><span class="tl">Progreso</span></button>
   </nav>
+  <div class="sport-switch" id="sportSwitch" role="group" aria-label="Qué actividades mostrar">
+    <button type="button" data-show="all"><span aria-hidden="true">◐</span> Todo</button>
+    <button type="button" data-show="run" class="tone-teal"><span aria-hidden="true">▲</span> Correr</button>
+    <button type="button" data-show="bike" class="tone-pink"><span aria-hidden="true">◎</span> Bici</button>
+  </div>
 
   <section class="card today-card tone-blue" id="sec-hoy">
     <div class="card-head">
       <h2 data-icon="☀">Hoy</h2>
       <span class="hint" id="todayDate"></span>
+    </div>
+    <!-- How you feel, and a sentence for today with its reason. -->
+    <div class="mood-box">
+      <div class="mood-q"><span>¿Cómo te sentís hoy?</span><div class="mood-btns" id="moodBtns"></div></div>
+      <p class="mood-phrase" id="moodPhrase"></p>
+      <p class="mood-why" id="moodWhy"></p>
     </div>
     <!-- One decision first: how you are + what to do, then 4 numbers. -->
     <p class="hoy-headline" id="todayHeadline" hidden></p>
@@ -1031,7 +1064,7 @@
     <details class="fold-more info"><summary>ⓘ Sobre estos datos</summary><div class="caption paras" id="wellnessCaption"></div></details>
   </section>
 
-  <section class="card tone-blue" id="sec-runs">
+  <section class="card tone-blue" id="sec-runs" data-only="run">
     <div class="card-head">
       <h2 data-icon="▦">Tus carreras</h2>
       <span class="hint" id="runsHint"></span>
@@ -1040,7 +1073,7 @@
     <button type="button" class="rep-open" id="runMore" hidden>Ver más carreras</button>
   </section>
 
-  <section class="card tone-blue" id="sec-report">
+  <section class="card tone-blue" id="sec-report" data-only="run">
     <div class="card-head">
       <h2 data-icon="◉">Informe de carrera</h2>
       <span class="hint" id="repHint"></span>
@@ -1055,7 +1088,7 @@
     <div class="tips rep-findings" id="repFindings"></div>
     <button type="button" class="rep-open" id="repOpen">Ver mapa, gráficos y tramos →</button>
   </section>
-  <section class="card tone-blue" id="activityDetailCard" hidden>
+  <section class="card tone-blue" id="activityDetailCard" data-only="run" hidden>
     <div class="detail-head">
       <div class="titles">
         <span class="d-eyebrow">Ficha de carrera</span>
@@ -1097,7 +1130,7 @@
     </div>
     <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
-  <section class="card tone-pink" id="sec-bikes">
+  <section class="card tone-pink" id="sec-bikes" data-only="bike">
     <div class="card-head">
       <h2 data-icon="◎">Tus sesiones de bici</h2>
       <span class="hint" id="bikesHint"></span>
@@ -1153,7 +1186,7 @@
     </div>
   </section>
 
-  <section class="card" id="sec-shoes">
+  <section class="card" id="sec-shoes" data-only="run">
     <div class="card-head">
       <h2 data-icon="👟">Zapatillas</h2>
       <span class="hint" id="shoesHint"></span>
@@ -1161,7 +1194,66 @@
     <div class="shoe-list" id="shoeList"></div>
   </section>
 
-  <section class="card tone-teal" id="improveCard">
+  <section class="card half tone-pink" id="sec-goals">
+    <div class="card-head">
+      <h2 data-icon="◎">Objetivos y rachas</h2>
+      <span class="hint" id="goalsHint"></span>
+    </div>
+    <div class="goals-grid">
+      <div class="progress-block">
+        <div class="progress-label"><span>Este mes</span><span class="mono" id="monthlyProgressLabel"></span></div>
+        <div class="progress-track"><div class="progress-fill" id="monthlyProgressFill"></div></div>
+      </div>
+      <div class="progress-block">
+        <div class="progress-label"><span>Este año</span><span class="mono" id="annualProgressLabel"></span></div>
+        <div class="progress-track"><div class="progress-fill" id="annualProgressFill"></div></div>
+      </div>
+    </div>
+    <div class="streak-row" id="streakRow"></div>
+    <div class="year-hist" id="yearHist" hidden></div>
+    <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
+  </section>
+  <section class="card half tone-amber" id="sec-records" data-only="run">
+    <div class="card-head">
+      <h2 data-icon="★">Récords y logros</h2>
+      <span class="hint">sobre todo tu historial</span>
+    </div>
+    <div class="pr-grid" id="prGrid"></div>
+    <div class="badges-grid" id="badgesGrid"></div>
+  </section>
+  <section class="card tone-sky" id="sec-summary">
+    <div class="card-head">
+      <h2 data-icon="Σ">Resumen general</h2>
+    </div>
+    <div class="stats" id="statsRow"></div>
+  </section>
+  <section class="card tone-pink" id="sec-mix">
+    <div class="card-head">
+      <h2 data-icon="⇄">Carreras y bici</h2>
+      <span class="hint">últimas 12 semanas</span>
+    </div>
+    <div class="eff-chart" id="mixWeeks"></div>
+    <div class="mini-legend" id="mixLegend"></div>
+    <div class="caption paras" id="mixCaption"></div>
+  </section>
+  <section class="card tone-pink" id="sec-bikeprog" data-only="bike">
+    <div class="card-head">
+      <h2 data-icon="◎">¿Estás mejorando en bici?</h2>
+      <span class="hint">constancia y pulso con el mismo esfuerzo</span>
+    </div>
+    <div class="evo-grid" id="bikeProgTiles"></div>
+    <div class="chart-block">
+      <span class="chart-t">Pulso medio de cada sesión · últimas 20</span>
+      <div class="eff-chart" id="bikeHrChart"></div>
+    </div>
+    <div class="chart-block">
+      <span class="chart-t">Minutos de bici por mes · últimos 6</span>
+      <div class="eff-chart" id="bikeMonths"></div>
+    </div>
+    <p class="eff-insight" id="bikeProgNote"></p>
+    <details class="fold-more info"><summary>ⓘ Cómo leerlo</summary><div class="caption paras" id="bikeProgCaption"></div></details>
+  </section>
+  <section class="card tone-teal" id="improveCard" data-only="run">
     <div class="card-head">
       <h2 data-icon="↗">¿Estás mejorando como corredor?</h2>
       <span class="hint">eficiencia, no volumen</span>
@@ -1220,56 +1312,13 @@
       <p>La “confianza” indica cuánto del peso total se pudo usar: con solo cadencia el número dice poco; con frecuencia cardíaca y potencia, bastante más.</p>
     </details>
   </section>
-  <section class="card predict-section tone-violet" id="sec-predict">
+  <section class="card predict-section tone-violet" id="sec-predict" data-only="run">
     <div class="card-head">
       <h2 data-icon="◷">Predicción de carreras</h2>
       <span class="hint">proyección, no una garantía</span>
     </div>
     <div class="predict-grid" id="predictGrid"></div>
     <details class="fold-more info"><summary>ⓘ Cómo se calcula</summary><div class="caption paras" id="predictCaption"></div></details>
-  </section>
-  <section class="card half tone-amber" id="sec-records">
-    <div class="card-head">
-      <h2 data-icon="★">Récords y logros</h2>
-      <span class="hint">sobre todo tu historial</span>
-    </div>
-    <div class="pr-grid" id="prGrid"></div>
-    <div class="badges-grid" id="badgesGrid"></div>
-  </section>
-  <section class="card half tone-pink" id="sec-goals">
-    <div class="card-head">
-      <h2 data-icon="◎">Objetivos y rachas</h2>
-      <span class="hint" id="goalsHint"></span>
-    </div>
-    <div class="goals-grid">
-      <div class="progress-block">
-        <div class="progress-label"><span>Este mes</span><span class="mono" id="monthlyProgressLabel"></span></div>
-        <div class="progress-track"><div class="progress-fill" id="monthlyProgressFill"></div></div>
-      </div>
-      <div class="progress-block">
-        <div class="progress-label"><span>Este año</span><span class="mono" id="annualProgressLabel"></span></div>
-        <div class="progress-track"><div class="progress-fill" id="annualProgressFill"></div></div>
-      </div>
-    </div>
-    <div class="streak-row" id="streakRow"></div>
-    <div class="year-hist" id="yearHist" hidden></div>
-    <div id="raceBoxWrap" hidden><div class="race-box" id="raceBox"></div></div>
-  </section>
-  <section class="card tone-sky" id="sec-summary">
-    <div class="card-head">
-      <h2 data-icon="Σ">Resumen general</h2>
-    </div>
-    <div class="stats" id="statsRow"></div>
-  </section>
-  <section class="card tone-pink" id="sec-mix">
-    <div class="card-head">
-      <h2 data-icon="⇄">Carreras y bici</h2>
-      <span class="hint">últimas 12 semanas</span>
-    </div>
-    <div class="eff-chart" id="mixWeeks"></div>
-    <div class="mini-legend" id="mixLegend"></div>
-    <div class="eff-chart" id="bikeMonths"></div>
-    <div class="caption paras" id="mixCaption"></div>
   </section>
   <section class="card fold-toggle" id="sec-adv">
     <button type="button" class="adv-btn" id="advBtn" data-fold="sec-trends,sec-load,sec-evo" aria-expanded="false">
@@ -1338,7 +1387,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-13c"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-13e"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -1509,6 +1558,22 @@ function renderTips(host, items, opts = {}) {
 // so the section that replaces them reaches the one that calls them.
 let openRunReport = null;
 let openBikeReport = null; // set by renderBikes: opens a bike session's report
+
+// ---------- Todo · Correr · Bici ----------
+// One switch for Actividades and Progreso: sections marked data-only="run"
+// or "bike" hide when the other sport is chosen; the rest are for both.
+// The choice is remembered on this device.
+const SPORT_KEY = "garminShow";
+let sportShown = (() => { try { return localStorage.getItem(SPORT_KEY) || "all"; } catch { return "all"; } })();
+function setSportShown(v) {
+  sportShown = ["all", "run", "bike"].includes(v) ? v : "all";
+  try { localStorage.setItem(SPORT_KEY, sportShown); } catch {}
+  document.body.dataset.show = sportShown;
+  document.querySelectorAll("[data-only]").forEach((el) => el.classList.toggle("sport-off", sportShown !== "all" && el.dataset.only !== sportShown));
+  document.querySelectorAll("#sportSwitch button").forEach((b) => { const on = b.dataset.show === sportShown; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+}
+// A report of the other sport was asked for: show it, without hiding the rest.
+function showSportFor(kind) { if (sportShown !== "all" && sportShown !== kind) setSportShown("all"); }
 let detailTipsFn = null;
 
 // render() only prepares the shared data and runs each section in order.
@@ -1560,6 +1625,7 @@ const RENDER_SECTIONS = [
   ["Datos de hoy", computeToday],
   ["Carga de entrenamiento y puntaje de hoy", renderTrainingLoad],
   ["Plan de la semana", renderPlan],
+  ["Frase del día", renderMotivation],
   ["Evolución", renderEvolution],
   ["¿Estás mejorando como corredor?", renderImproving],
   ["Bienestar", renderWellness],
@@ -1567,6 +1633,7 @@ const RENDER_SECTIONS = [
   ["Informe de carrera", renderRunReport],
   ["Sesiones de bici", renderBikes],
   ["Carreras y bici", renderMix],
+  ["¿Estás mejorando en bici?", renderBikeProgress],
   ["Tendencias", renderTrends],
   ["Zapatillas", renderShoes],
 ];
@@ -2727,6 +2794,38 @@ function renderReadiness(ctx) {
     .map((f) => `<span style="display:block">${f.label}: <b class="mono pts ${f.pts < 0 ? "neg" : ""}">${f.pts > 0 ? "+" + f.pts : f.pts}</b> <span style="color:var(--ink-faint)">· ${f.note}</span></span>`)
     .join("");
   return { wT, score, factors };
+}
+
+// ---------- Frase del día ----------
+// You say how you feel (kept for today on this device); with the score and
+// this week's sessions, dailyMotivation() in lib/calc.js picks the sentence.
+const MOOD_KEY = "garminMood";
+function renderMotivation(ctx) {
+  const { todayStr, score, factors = [], ranToday, thisWeekActs = [], daysSinceSession, currentStreak } = ctx;
+  const read = () => { try { const m = JSON.parse(localStorage.getItem(MOOD_KEY) || "null"); return m && m.date === todayStr ? m.mood : null; } catch { return null; } };
+  const draw = () => {
+    const mood = read();
+    const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
+    const m = dailyMotivation({
+      day: todayStr, mood, score, worst: worst ? worst.label.toLowerCase() : "",
+      trainedToday: !!ranToday, sessionsWeek: thisWeekActs.filter(countsAsSession).length,
+      daysSince: daysSinceSession, streak: currentStreak || 0,
+    });
+    document.getElementById("moodBtns").innerHTML = MOODS.map(([k, l]) => `<button type="button" data-mood="${k}" class="${k === mood ? "on" : ""}" aria-pressed="${k === mood}">${l}</button>`).join("");
+    document.getElementById("moodPhrase").textContent = m.phrase;
+    document.getElementById("moodWhy").innerHTML = `<b>Por qué:</b> ${m.why}` + (mood ? "" : " Contame cómo te sentís y la frase se ajusta.");
+  };
+  if (!renderMotivation.wired) {
+    renderMotivation.wired = true;
+    document.getElementById("moodBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-mood]");
+      if (!b) return;
+      const mood = read() === b.dataset.mood ? null : b.dataset.mood; // tap again to clear
+      try { localStorage.setItem(MOOD_KEY, JSON.stringify({ date: todayStr, mood })); } catch {}
+      draw();
+    });
+  }
+  draw();
 }
 
 function mondayOfWeek(d) {
@@ -4243,6 +4342,7 @@ function renderRunReport(ctx) {
   $("repHint").textContent = "tocá una carrera de la lista para verla";
   // Other places (the year/month history table) open a run here too.
   openRunReport = (id) => {
+    showSportFor("run");
     const a = runs.find((x) => x.id === id);
     if (!a) return showActivityDetail(id);
     if (runs.indexOf(a) >= shown) { shown = runs.indexOf(a) + 1; drawList(); }
@@ -4381,6 +4481,7 @@ function renderBikes(ctx) {
   openBikeReport = (id) => {
     const a = bikes.find((x) => x.id === id);
     if (!a) return;
+    showSportFor("bike");
     const tab = document.querySelector('#tabbar button[data-tab="carreras"]');
     if (tab && document.getElementById("sec-bikes").classList.contains("tab-off")) tab.click();
     if (bikes.indexOf(a) >= shown) { shown = bikes.indexOf(a) + 1; draw(); }
@@ -4428,35 +4529,88 @@ function renderMix(ctx) {
     <g class="axis">${bars}</g></svg>`;
   $("mixLegend").innerHTML = `<span><i style="background:var(--t-teal)"></i>carreras</span><span><i style="background:var(--t-pink)"></i>bici</span>`;
 
-  // The bike, the last 6 months.
+  const done = weeks.slice(0, 11), full = done.filter((w) => w.run + w.bike >= 3).length;
+  const runsN = weeks.reduce((t, w) => t + w.run, 0), bikesN = weeks.reduce((t, w) => t + w.bike, 0);
+  setParas("mixCaption", [
+    `Cada barra es una semana: en verde las carreras, en rosa las sesiones de bici de ${BIKE_MIN_SESSION} minutos o más. La línea es la meta del plan, 3 sesiones por semana.`,
+    runsN + bikesN ? `En estas 12 semanas: ${runsN} ${runsN === 1 ? "carrera" : "carreras"} y ${bikesN} ${bikesN === 1 ? "sesión" : "sesiones"} de bici. Llegaste a 3 sesiones en ${full} de las 11 semanas ya terminadas.` : "",
+  ]);
+}
+
+// ---------- ¿Estás mejorando en bici? ----------
+// Without a sensor the bike gives time and heart rate: progress is being
+// regular (sessions and minutes) and a lower pulse for the same effort.
+function renderBikeProgress(ctx) {
+  const { bikes, todayStr, estLoad } = ctx;
+  const $ = (id) => document.getElementById(id);
+  const W = 640;
   const now = new Date(todayStr + "T12:00:00");
+  const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   const months = [];
-  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ ym: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, m: d.getMonth() }); }
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ ym: ymOf(d), m: d.getMonth() }); }
   for (const mo of months) {
-    const l = bikes.filter((a) => a.date.slice(0, 7) === mo.ym);
-    const hrL = l.filter((a) => a.avgHr && (a.durationMin || 0) >= 20);
-    Object.assign(mo, { n: l.length, min: Math.round(l.reduce((t, a) => t + (a.durationMin || 0), 0)), hr: hrL.length ? Math.round(hrL.reduce((t, a) => t + a.avgHr, 0) / hrL.length) : null });
+    const l = bikes.filter((a) => a.date.slice(0, 7) === mo.ym && countsAsSession(a));
+    mo.n = l.length; mo.min = Math.round(l.reduce((t, a) => t + (a.durationMin || 0), 0));
   }
-  const anyBike = months.some((m) => m.n);
-  if (anyBike) {
+  const [prevM, curM] = months.slice(-2);
+  // Oldest first; only sessions long enough for the pulse to settle.
+  const hrS = bikes.filter((a) => a.avgHr && (a.durationMin || 0) >= 20).slice().sort((x, y) => x.date.localeCompare(y.date));
+  const last5 = hrS.slice(-5), prev5 = hrS.slice(-10, -5);
+  const medOf = (l) => (l.length ? median(l.map((a) => a.avgHr)) : null);
+  const hrNow = medOf(last5), hrBefore = prev5.length >= 3 ? medOf(prev5) : null;
+  const loads = bikes.filter(countsAsSession).slice().sort((x, y) => x.date.localeCompare(y.date)).slice(-5).map((a) => estLoad(a)).filter((x) => x != null);
+
+  $("bikeProgTiles").innerHTML = [
+    evoTile(`Sesiones en ${MONTHS[curM.m]}`, curM.n, prevM.n, true, (v) => String(v)),
+    evoTile(`Minutos en ${MONTHS[curM.m]}`, curM.min, prevM.min, true, (v) => v + " min"),
+    evoTile("Pulso medio · últimas 5", hrNow, hrBefore, false, (v) => Math.round(v) + " ppm"),
+    evoTile("Carga por sesión · últimas 5", loads.length ? loads.reduce((t, x) => t + x, 0) / loads.length : null, null, true, (v) => Math.round(v)),
+  ].join("");
+
+  // Pulse per session: dots joined by a soft line, with your median.
+  const pts = hrS.slice(-20);
+  if (pts.length >= 2) {
+    const H = 150, M = { l: 34, r: 10, t: 12, b: 22 }, iw = W - M.l - M.r, ih = H - M.t - M.b;
+    const v = pts.map((a) => a.avgHr), lo = Math.min(...v) - 4, hi = Math.max(...v) + 4;
+    const X = (i) => M.l + (pts.length === 1 ? iw / 2 : (i / (pts.length - 1)) * iw);
+    const Y = (hr) => M.t + ih - ((hr - lo) / (hi - lo)) * ih;
+    const med = median(v);
+    const dm = (a) => { const [, mm, dd] = a.date.slice(0, 10).split("-"); return `${+dd}/${+mm}`; };
+    $("bikeHrChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pulso medio de cada sesión de bici"><g class="axis">
+      <line class="med" x1="${M.l}" x2="${W - M.r}" y1="${Y(med).toFixed(1)}" y2="${Y(med).toFixed(1)}"/>
+      <text x="${M.l - 6}" y="${(Y(med) + 4).toFixed(1)}" text-anchor="end">${Math.round(med)}</text>
+      <path class="line" d="${pts.map((a, i) => (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(a.avgHr).toFixed(1)).join(" ")}"/>
+      ${pts.map((a, i) => `<circle class="dot" cx="${X(i).toFixed(1)}" cy="${Y(a.avgHr).toFixed(1)}" r="4"><title>${dm(a)}: ${Math.round(a.avgHr)} pulsaciones por minuto en ${Math.round(a.durationMin)} minutos</title></circle>`).join("")}
+      <text x="${M.l}" y="${H - 6}">${dm(pts[0])}</text><text x="${W - M.r}" y="${H - 6}" text-anchor="end">${dm(pts[pts.length - 1])}</text>
+    </g></svg>`;
+  } else $("bikeHrChart").innerHTML = `<p class="caption">Con 2 sesiones de bici de 20 minutos o más aparece acá tu pulso de cada sesión.</p>`;
+
+  if (months.some((m) => m.n)) {
     const H2 = 130, M2 = { l: 6, r: 6, t: 16, b: 22 }, ih2 = H2 - M2.t - M2.b, bw2 = (W - M2.l - M2.r) / 6;
     const maxMin = Math.max(60, ...months.map((m) => m.min));
     $("bikeMonths").innerHTML = `<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="Minutos de bici por mes"><g class="axis">${months.map((mo, i) => {
       const x = M2.l + i * bw2 + 10, w = bw2 - 20, h = (mo.min / maxMin) * ih2;
-      return `<g><title>${MONTHS[mo.m]}: ${mo.n} sesiones de bici, ${mo.min} minutos${mo.hr ? `, pulso medio ${mo.hr}` : ""}</title>` +
+      return `<g><title>${MONTHS[mo.m]}: ${mo.n} ${mo.n === 1 ? "sesión" : "sesiones"}, ${mo.min} minutos</title>` +
         (mo.min ? `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-pink)"/><text x="${(x + w / 2).toFixed(1)}" y="${(M2.t + ih2 - h - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${mo.min}</text>` : "") +
         `<text x="${(x + w / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${MONTHS[mo.m]}</text></g>`;
     }).join("")}</g></svg>`;
-  } else $("bikeMonths").innerHTML = "";
+  } else $("bikeMonths").innerHTML = `<p class="caption">Todavía no hay sesiones de bici.</p>`;
 
-  // In words: this month against the one before, and the heart rate trend.
-  const [prev, last] = months.slice(-2);
-  const withHr = months.filter((m) => m.hr != null);
-  const hrTrend = withHr.length >= 2 ? withHr[withHr.length - 1].hr - withHr[0].hr : null;
-  setParas("mixCaption", [
-    `Cada barra de arriba es una semana: en verde las carreras, en rosa las sesiones de bici de ${BIKE_MIN_SESSION} minutos o más. La línea es la meta del plan, 3 sesiones por semana.`,
-    anyBike ? `Abajo, los minutos de bici de cada mes. Este mes llevás ${last.n} ${last.n === 1 ? "sesión" : "sesiones"} (${last.min} minutos); el mes pasado, ${prev.n} (${prev.min} minutos).` : "Todavía no hay sesiones de bici: cuando empieces, abajo aparecen los minutos de cada mes y cómo evoluciona tu pulso.",
-    hrTrend != null ? `Pulso medio en bici: ${withHr[0].hr} en ${MONTHS[withHr[0].m]} y ${withHr[withHr.length - 1].hr} en ${MONTHS[withHr[withHr.length - 1].m]}${hrTrend <= -3 ? ": baja, señal de mejor forma si la resistencia es la misma." : hrTrend >= 3 ? ": sube; si subiste la resistencia, es lo esperable." : ": estable."}` : "",
+  // The verdict, in one line.
+  let note;
+  if (!bikes.length) note = insightHtml("Todavía no hiciste bici", "", "Desde tu primera sesión, acá vas a ver cuántas hacés por mes y cómo cambia tu pulso con el mismo esfuerzo.");
+  else if (hrNow == null || hrBefore == null) note = insightHtml("Juntando sesiones", "", `Llevás ${hrS.length} ${hrS.length === 1 ? "sesión" : "sesiones"} de 20 minutos o más. Con 8 se puede comparar tu pulso de las últimas 5 con las anteriores.`);
+  else {
+    const d = Math.round(hrNow - hrBefore), ad = Math.abs(d), p = `${ad} ${ad === 1 ? "pulsación" : "pulsaciones"} por minuto`;
+    note = d <= -3 ? insightHtml(`${p} menos que antes`, "good", "Con la misma resistencia y el mismo tiempo, un pulso más bajo es señal de que tu corazón trabaja más cómodo: estás mejorando.")
+      : d >= 3 ? insightHtml(`${p} más que antes`, "", "Si subiste la resistencia, es lo esperable. Si no, puede ser cansancio, calor o poco descanso: mirá tu recuperación de hoy.")
+      : insightHtml("Pulso estable", "", "Tu pulso medio de las últimas 5 sesiones es parecido al de las 5 anteriores. Si te resulta más fácil, podés subir un poco la resistencia.");
+  }
+  $("bikeProgNote").innerHTML = note;
+  setParas("bikeProgCaption", [
+    "Sin un sensor en la bici, el reloj mide el tiempo y el pulso desde la muñeca. Por eso el progreso en bici se mira por dos lados: la constancia (sesiones y minutos de cada mes) y el pulso con el mismo esfuerzo.",
+    "El pulso se compara entre tus últimas 5 sesiones de 20 minutos o más y las 5 anteriores, con la mediana para que un día raro no cambie el resultado. Sirve si mantenés una resistencia parecida: anotá el nivel de la Technogym que usás.",
+    `La línea punteada del gráfico es tu pulso medio habitual. Las sesiones de menos de ${BIKE_MIN_SESSION} minutos no cuentan como sesión del plan.`,
   ]);
 }
 
@@ -5147,7 +5301,7 @@ const ABBR = (() => {
   const TABS = {
     hoy: ["sec-hoy", "sec-plan", "sec-well", "sec-bienestar"],
     carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-bikes", "sec-history", "sec-shoes"],
-    progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-mix", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
+    progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-mix", "sec-bikeprog", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
   };
   // Folded sections: a row button with data-fold="id,id" shows/hides them
   // (Análisis detallado in Progreso, Bienestar completo in Hoy).
@@ -5170,11 +5324,14 @@ const ABBR = (() => {
     if (!TABS[tab]) tab = "hoy";
     for (const [t, ids] of Object.entries(TABS))
       for (const id of ids) { const el = document.getElementById(id); if (el) el.classList.toggle("tab-off", t !== tab); }
+    document.getElementById("sportSwitch")?.classList.toggle("tab-off", tab === "hoy");
     btns.forEach((b) => { b.classList.toggle("on", b.dataset.tab === tab); b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"); });
     try { history.replaceState(null, "", tab === "hoy" ? location.pathname + location.search : "#" + tab); } catch (e) {}
     if (scroll) window.scrollTo(0, 0);
   };
   btns.forEach((b) => b.addEventListener("click", () => show(b.dataset.tab, true)));
+  document.querySelectorAll("#sportSwitch button").forEach((b) => b.addEventListener("click", () => setSportShown(b.dataset.show)));
+  setSportShown(sportShown);
   show(location.hash.slice(1), false);
 })();
 

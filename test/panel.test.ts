@@ -334,3 +334,23 @@ test("render() runs every section, and each one exists", () => {
   const n = render.split("\n").length;
   assert.ok(n < 60, `render() grew to ${n} lines`);
 });
+
+test("the daily sentence follows how you feel and what the watch says, and says why", () => {
+  const base = { day: "2026-12-14", score: 85, worst: "", trainedToday: false, sessionsWeek: 0, daysSince: 1, streak: 4 };
+  const m = (o: object) => calc.dailyMotivation({ ...base, ...o });
+  assert.equal(m({}).kind, "strong");
+  assert.equal(m({ mood: "normal" }).kind, "steady");
+  assert.match(m({ mood: "normal" }).why, /4 semanas seguidas/);
+  assert.equal(m({ score: 40 }).kind, "rest");
+  assert.equal(m({ mood: "cansado", score: 60 }).kind, "rest");
+  assert.equal(m({ mood: "cansado" }).kind, "tiredButOk");
+  assert.equal(m({ mood: "singanas" }).kind, "noWill");
+  assert.match(m({ mood: "singanas" }).why, /^Dijiste que no tenés ganas\. Tu puntaje de recuperación es 85 de 100/);
+  assert.equal(m({ daysSince: 5 }).kind, "comeback");
+  assert.equal(m({ sessionsWeek: 2 }).kind, "almost");
+  assert.equal(m({ sessionsWeek: 3 }).kind, "weekDone");
+  assert.equal(m({ trainedToday: true, score: 30 }).kind, "done");
+  // Same day, same sentence; every situation has one.
+  assert.equal(m({}).phrase, m({}).phrase);
+  for (const list of Object.values(calc.MOTIVATION) as string[][]) assert.ok(list.length >= 2);
+});

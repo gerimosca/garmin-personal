@@ -362,6 +362,104 @@ function analyzeBike(a, detail, before, loadOf, planMin) {
   return { intensity, headline, findings, cadence, drift };
 }
 
+// ---------- Frase del día: a sentence for how you feel, and why ----------
+// What you say (mood) and what the watch says (score) together pick the
+// situation; the day picks one of its sentences, so it changes every day but
+// stays the same all day. "why" explains it with your own numbers.
+var MOODS = [
+  ["energia", "Con energía"],
+  ["normal", "Normal"],
+  ["cansado", "Con cansancio"],
+  ["singanas", "Sin ganas"],
+];
+var MOTIVATION = {
+  done: [
+    "Hecho. Lo que hiciste hoy ya cuenta, y nadie te lo saca.",
+    "Una sesión más en la cuenta. Así se construye la forma: de a una.",
+    "Hoy cumpliste. Ahora toca lo que más se olvida: comer bien y dormir.",
+  ],
+  rest: [
+    "Descansar también es entrenar: el cuerpo se hace más fuerte mientras se recupera.",
+    "Hoy gana el que sabe parar. Mañana vas a rendir mejor.",
+    "Un día de descanso a tiempo vale más que una sesión hecha a la fuerza.",
+  ],
+  tiredButOk: [
+    "Empezá suave y escuchate: si a los 10 minutos te sentís mejor, seguí.",
+    "No hace falta que sea un gran día. Alcanza con que sea un día.",
+    "Hoy vale más hacerlo fácil que no hacerlo.",
+  ],
+  noWill: [
+    "Las ganas no vienen antes de empezar: vienen a los 10 minutos.",
+    "No hace falta tener ganas. Alcanza con ponerte las zapatillas o subirte a la bici.",
+    "Hacelo por la versión tuya que va a estar contenta a la noche.",
+  ],
+  comeback: [
+    "Volver es lo más difícil, y ya estás pensando en hacerlo.",
+    "No hay que recuperar lo perdido: alcanza con volver hoy.",
+    "Una sesión suave corta la pausa. Lo demás viene solo.",
+  ],
+  almost: [
+    "Una más y la semana está completa.",
+    "Estás a una sesión de cerrar la semana como la planeaste.",
+  ],
+  weekDone: [
+    "Semana cumplida. Lo que sumes ahora es un regalo, no una obligación.",
+    "Ya hiciste tu parte esta semana: hoy podés elegir con tranquilidad.",
+  ],
+  strong: [
+    "Buen día para disfrutarla: el cuerpo está listo.",
+    "Estás descansado y con ganas: es el día ideal para la sesión más larga de la semana.",
+    "Hoy todo suma a favor. Aprovechalo sin apurarte.",
+  ],
+  steady: [
+    "La constancia le gana a la intensidad.",
+    "No se trata de un gran día, sino de muchos días normales seguidos.",
+    "Cada sesión tranquila de hoy es la carrera fácil de dentro de unos meses.",
+  ],
+};
+function dayPick(list, key) {
+  var h = 0;
+  for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return list[h % list.length];
+}
+// f: { day, mood, score, worst, trainedToday, sessionsWeek, daysSince, streak }
+function dailyMotivation(f) {
+  var s = f.score, mood = f.mood || null;
+  var feel = { energia: "que tenés energía", normal: "que te sentís normal", cansado: "que tenés cansancio", singanas: "que no tenés ganas" }[mood];
+  var said = feel ? "Dijiste " + feel + ". " : "";
+  var watch = s == null ? "" : "Tu puntaje de recuperación es " + s + " de 100" + (f.worst ? " (lo que más pesa: " + f.worst + ")" : "") + ". ";
+  var kind, why;
+  if (f.trainedToday) {
+    kind = "done";
+    why = said + "Hoy ya entrenaste" + (f.sessionsWeek ? ": llevás " + f.sessionsWeek + " de 3 sesiones esta semana" : "") + ". Después de entrenar, lo que más ayuda es la recuperación.";
+  } else if ((s != null && s < 50) || (mood === "cansado" && (s == null || s < 65))) {
+    kind = "rest";
+    why = said + watch + "Cuando el cansancio y los datos coinciden, entrenar fuerte suma poco y cuesta mucho. Descansá o hacé 20 o 30 minutos muy suaves de bici.";
+  } else if (mood === "cansado") {
+    kind = "tiredButOk";
+    why = said + watch + "Tu sensación y el reloj no coinciden, y las dos cuentan: una sesión suave, como 30 minutos de bici, respeta cómo te sentís sin perder el día.";
+  } else if (mood === "singanas") {
+    kind = "noWill";
+    why = said + watch + "Tu cuerpo está en condiciones: la falta de ganas suele pasar en los primeros minutos de movimiento. Si después de 10 minutos seguís igual, cortá sin culpa.";
+  } else if (f.daysSince != null && f.daysSince >= 4) {
+    kind = "comeback";
+    why = said + "Hace " + f.daysSince + " días que no entrenás. No hace falta compensar: una sesión suave hoy ya rompe la pausa.";
+  } else if (f.sessionsWeek >= 3) {
+    kind = "weekDone";
+    why = said + "Esta semana ya hiciste " + f.sessionsWeek + " sesiones, la meta del plan. La cuarta es opcional.";
+  } else if (f.sessionsWeek === 2) {
+    kind = "almost";
+    why = said + watch + "Llevás 2 de 3 sesiones esta semana. Puede ser corriendo o 45 minutos de bici, lo que tengas más ganas.";
+  } else if (s != null && s >= 75 && mood !== "normal") {
+    kind = "strong";
+    why = said + watch + "Cuando estás recuperado es cuando mejor aprovecha el cuerpo el entrenamiento.";
+  } else {
+    kind = "steady";
+    why = said + watch + (f.streak > 1 ? "Llevás " + f.streak + " semanas seguidas entrenando: eso es lo que de verdad te hace mejorar." : "El progreso viene de sumar semanas, no de un día perfecto.");
+  }
+  return { kind: kind, phrase: dayPick(MOTIVATION[kind], f.day + kind + (mood || "")), why: why.trim() };
+}
+
 // ---------- "Armar otro entrenamiento": any workout you choose, not only the plan's ----------
 // Everything here ends up in Garmin's step format (src/workouts/structured.ts
 // validates it again before it reaches Garmin, with the same limits).
