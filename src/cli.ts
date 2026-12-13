@@ -4,7 +4,7 @@ import { getGarminClient, rawGet } from "./garmin/client.js";
 import { getCurrentPmc } from "./analytics/trainingLoad.js";
 import { getAllTrends } from "./analytics/trends.js";
 import { getDb, closeDb } from "./db/db.js";
-import { inspectWorkout, pushRunningWorkout, listCalendarWorkouts } from "./workouts/push.js";
+import { inspectWorkout, pushWorkout, listCalendarWorkouts } from "./workouts/push.js";
 import { addDays, toDateStr } from "./util/date.js";
 import { checkWorkoutRequest } from "./workouts/request.js";
 import { buildSnapshot } from "./export/exportSnapshot.js";
@@ -119,6 +119,7 @@ async function main() {
       // shell — and are validated here before anything touches Garmin.
       const { request, problems } = checkWorkoutRequest({
         name: process.env.WK_NAME ?? args[0],
+        sport: process.env.WK_SPORT,
         distanceMeters: process.env.WK_DISTANCE_M ?? args[1],
         date: process.env.WK_DATE ?? args[2],
         description: process.env.WK_DESC ?? args[3],
@@ -128,9 +129,9 @@ async function main() {
         console.error("Invalid workout: " + problems.join("; "));
         process.exit(1);
       }
-      const res = await pushRunningWorkout(request);
+      const res = await pushWorkout(request);
       if (res.status === "already-scheduled") console.log(`Already scheduled on ${res.scheduledDate}: "${request.name}" — nothing to do.`);
-      else console.log(`Scheduled "${request.name}" (${request.steps ? request.steps.length + " steps" : request.distanceMeters + " m"}) on ${res.scheduledDate} — workout ${res.workoutId}.`);
+      else console.log(`Scheduled ${request.sport} "${request.name}" (${request.steps ? request.steps.length + " steps" : request.distanceMeters + " m"}) on ${res.scheduledDate} — workout ${res.workoutId}.`);
       break;
     }
 

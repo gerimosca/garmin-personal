@@ -100,7 +100,7 @@ function readiness(inp) {
   factors.push({
     label: "Entrenamiento reciente",
     pts: -clamp(Math.round((recent / L.typical - 1) * 12), 0, 30),
-    note: recent === 0 ? "sin carreras en los últimos 3 días" : inp.lastRunNote || "",
+    note: recent === 0 ? "sin entrenar en los últimos 3 días" : inp.lastRunNote || "",
   });
 
   // 3) This week vs the 4 before. Only when the week itself was substantial:
@@ -226,11 +226,15 @@ function planCheckHtml(c, actId) {
 }
 
 // Human summary of a step list, e.g. "10' calentamiento · 6 × (1' a 5:15–4:55 + 2' trote) · final con LAP".
-function stepsText(steps) {
+// On the bike ("cycling") the same steps read as pedalling: "5' suave · 35' moderado · 5' suave".
+function stepsText(steps, sport) {
   if (!steps || !steps.length) return "";
   const p = paceText;
   const dur = (e) => e.type === "time" ? (e.s % 60 ? `${e.s}"` : `${e.s / 60}'`) : e.type === "distance" ? (e.m < 1000 ? `${e.m} m` : `${String(Math.round(e.m / 100) / 10).replace(".", ",")} km`) : "hasta LAP";
-  const one = (x) => {
+  const one = sport === "cycling" ? (x) =>
+    x.end.type === "lap" ? (x.kind === "cooldown" ? "pedaleo suave hasta LAP" : "hasta LAP")
+      : `${dur(x.end)} ${x.kind === "warmup" || x.kind === "cooldown" || /^Suave/.test(x.note || "") ? "suave" : x.kind === "recovery" ? "pedaleo suave" : "moderado"}`
+    : (x) => {
     const base = x.kind === "warmup" ? `${dur(x.end)} calentamiento` : x.kind === "cooldown" ? (x.end.type === "lap" ? "vuelta a la calma (LAP)" : `${dur(x.end)} vuelta a la calma`)
       : x.kind === "recovery" ? `${dur(x.end)} ${/^Camin/.test(x.note || "") ? "caminando" : "trote"}` : dur(x.end);
     return x.pace ? `${base} a ${p(x.pace.slow)}–${p(x.pace.fast)}` : base;
@@ -243,6 +247,47 @@ function rescaleSteps(steps, km) {
   if (!steps || !steps.every((x) => x.kind !== "repeat" && x.end.type === "distance")) return steps;
   const total = steps.reduce((t, x) => t + x.end.m, 0);
   return steps.map((x) => ({ ...x, end: { type: "distance", m: Math.max(100, Math.round((x.end.m / total) * km * 1000)) } }));
+}
+
+// ---------- Stationary bike ----------
+// Garmin's activity types for a bike; the stationary bike is "indoor_cycling".
+// Same list as BIKE_TYPES in src/analytics/trainingLoad.ts (the tests check it).
+var BIKE_TYPES = ["indoor_cycling", "cycling", "road_biking", "virtual_ride", "mountain_biking", "gravel_cycling"];
+function isBike(a) {
+  return !!a && BIKE_TYPES.includes(a.type);
+}
+
+// A bike session shorter than this doesn't fill a session of the plan.
+var BIKE_MIN_SESSION = 15;
+
+// A bike session for the watch, by time only: the bike has no distance or
+// pace sensor. 5 easy minutes, the main block, 5 easy minutes (under 20
+// minutes, one single block).
+function bikeSteps(min) {
+  const m = Math.max(5, Math.min(240, Math.round(min)));
+  const main = { kind: "run", end: { type: "time", s: (m >= 20 ? m - 10 : m) * 60 }, note: "Moderado: podés hablar en frases cortas. Cadencia 80 a 90" };
+  if (m < 20) return [main];
+  return [
+    { kind: "warmup", end: { type: "time", s: 300 }, note: "Pedaleo suave, resistencia baja" },
+    main,
+    { kind: "cooldown", end: { type: "time", s: 300 }, note: "Pedaleo suave para terminar" },
+  ];
+}
+
+// The minutes a bike workout lasts (the steps that end by time).
+function bikeStepsMinutes(steps) {
+  return Math.round((steps || []).reduce((t, x) => t + (x.end && x.end.type === "time" ? x.end.s : 0), 0) / 60);
+}
+
+// Planned vs done for a bike session: the minutes. The average heart rate is
+// only shown, never judged (the plan doesn't use heart rate targets).
+function bikeCheck(planMin, a) {
+  const min = Math.round(a.durationMin || 0);
+  const ratio = min / planMin;
+  const hr = a.avgHr ? ` · pulso medio ${Math.round(a.avgHr)} pulsaciones por minuto` : "";
+  if (ratio < 0.8) return { tone: "improve", short: "A medias", text: `Hiciste ${min} de ${planMin} minutos de bici${hr}.` };
+  if (ratio > 1.4) return { tone: "good", short: "Cumplido", text: `Hiciste ${min} minutos de bici, más de lo previsto (${planMin})${hr}.` };
+  return { tone: "good", short: "Cumplido", text: `${min} minutos de bici ✓${hr}.` };
 }
 
 // ---------- "Armar otro entrenamiento": any workout you choose, not only the plan's ----------
@@ -275,6 +320,7 @@ var WORKOUT_TYPES = [
   { key: "progresivo", label: "Progresivo", about: "Arrancás suave y terminás más rápido." },
   { key: "fartlek", label: "Fartlek", about: "Cambios de ritmo por tiempo: rápido y trote, alternando." },
   { key: "cuestas", label: "Cuestas", about: "Subidas a buen ritmo por tiempo, bajando al trote. Fuerza y técnica." },
+  { key: "bici", label: "Bici", about: "Bici estática por tiempo, sin ritmo: se guía por esfuerzo y por la cadencia que muestra la bici. En el reloj, empezala desde la actividad \"Bici indoor\"." },
 ];
 
 // Starting values for each type, from your usual pace (minutes per kilometre).
@@ -287,6 +333,7 @@ function workoutDefaults(type, habit) {
     case "cuestas": return { warmMin: 10, times: 6, workBy: "time", workM: 150, workS: 45, pace: "", recBy: "time", recS: 90, recM: 150, recWalk: false, coolMin: 0 };
     case "ritmo": return { warmMin: 10, blockBy: "time", km: 4, min: 20, pace: paceText(Math.max(3, h - 0.35)), coolMin: 0 };
     case "progresivo": return { km: 6, part: "third", pace: paceText(Math.max(3, h - 0.3)) };
+    case "bici": return { min: 45, effort: "moderate" };
   }
   return {};
 }
@@ -399,6 +446,16 @@ function buildCustomWorkout(o, base) {
       name = `Progresivo ${kmTxt(km || 0)} km${p != null ? ` a ${paceText(p)}` : ""}`;
       how = `Arrancá suave (entre ${paceText(easy.slow)} y ${paceText(easy.fast)} por kilómetro) y en ${share === 1 / 2 ? "la última mitad" : "el último tercio"} subí a ${p != null ? `${paceText(p)} por kilómetro` : "ritmo firme"}, sin llegar al máximo.${p != null ? alertNote : ""}`;
       break;
+    }
+    case "bici": {
+      const min = num(o.min, 10, 240, "la bici va de 10 a 240 minutos", true);
+      const easyRide = o.effort === "easy";
+      bikeSteps(min || 10).forEach((x) => steps.push(x.kind === "run" && easyRide ? { ...x, note: "Suave: tenés que poder hablar sin esfuerzo" } : x));
+      name = `${easyRide ? "Bici suave" : "Bici"} ${min || ""} min`;
+      how = easyRide
+        ? `${min || ""} minutos de bici estática, todo suave: tenés que poder hablar sin esfuerzo. Resistencia baja y cadencia cómoda, de 80 a 90 pedaladas por minuto.`
+        : `${min || ""} minutos de bici estática${min >= 20 ? `: 5 suaves para entrar en calor, ${min - 10} a ritmo moderado y 5 suaves para terminar` : " a ritmo moderado"}. Moderado es poder hablar en frases cortas, con una cadencia de 80 a 90 pedaladas por minuto. Si se vuelve fácil, subí un nivel de resistencia.`;
+      return { name: name.slice(0, 40), how: how.slice(0, 900), steps, sport: "cycling", km: 0, min: min || 0, open: false, problems };
     }
     default:
       problems.push("elegí qué querés hacer");

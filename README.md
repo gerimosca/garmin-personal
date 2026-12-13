@@ -41,6 +41,7 @@ npm run cli -- weather 40      # clima de Garmin al empezar cada carrera → doc
 npm run cli -- gear            # zapatillas registradas en Garmin Connect → docs/data/gear.json
 npm run cli -- export-pages    # regenera snapshot.json y wellness.json para el panel
 npm run cli -- push-workout "Suave 5 km" 5000 2026-12-05   # agenda un entrenamiento (lo usa el botón del panel)
+# Bici estática: WK_SPORT=cycling y pasos por tiempo (WK_STEPS), sin distancia ni ritmo; así la manda el panel.
 npm run cli -- backfill-location  # completa lat/lon/lugar en actividades ya sincronizadas, sin llamar a Garmin
 npm test                       # pruebas: entrenamientos, carga, puntaje del día, cálculos del panel y datos publicados
 ```

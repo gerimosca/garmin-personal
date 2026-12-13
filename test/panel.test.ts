@@ -5,7 +5,8 @@ import { runInNewContext } from "node:vm";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSteps, toGarminSteps } from "../src/workouts/structured.js";
-import { pmcFromDailyLoad } from "../src/analytics/trainingLoad.js";
+import { pmcFromDailyLoad, BIKE_TYPES } from "../src/analytics/trainingLoad.js";
+import { checkWorkoutRequest } from "../src/workouts/request.js";
 import { dateRange } from "../src/util/date.js";
 import * as acorn from "acorn";
 // @ts-ignore: plain JS helper
@@ -87,15 +88,50 @@ test("paces are read as minutes:seconds per kilometre", () => {
 });
 
 test("every kind of workout, with its starting values, passes the server's own validation", () => {
-  assert.equal(calc.WORKOUT_TYPES.length, 6);
+  assert.equal(calc.WORKOUT_TYPES.length, 7);
   for (const t of calc.WORKOUT_TYPES) {
     const r = calc.buildCustomWorkout({ type: t.key, ...calc.workoutDefaults(t.key, BASE.habit) }, BASE);
     assert.deepEqual([...r.problems], [], t.key);
     assert.ok(r.name && r.name.length <= 40 && r.how, t.key);
     const steps = parseSteps(JSON.stringify(r.steps)); // what push-workout.yml runs before Garmin
     assert.ok(toGarminSteps(steps).length >= 1, t.key);
-    assert.ok(r.km > 0 && r.min > 0, t.key);
+    const { problems } = checkWorkoutRequest({ name: r.name, sport: r.sport, distanceMeters: Math.round(r.km * 1000), date: "2026-12-05", steps: JSON.stringify(r.steps) }, new Date("2026-12-04T10:00:00Z"));
+    assert.deepEqual(problems, [], t.key);
+    assert.ok(r.sport === "cycling" ? r.min > 0 : r.km > 0 && r.min > 0, t.key);
   }
+});
+
+// ---- Stationary bike ----
+
+test("the bike types are the same in the dashboard and in the sync's training load", () => {
+  assert.deepEqual([...calc.BIKE_TYPES], BIKE_TYPES);
+  assert.ok(calc.isBike({ type: "indoor_cycling" }));
+  assert.ok(!calc.isBike({ type: "running" }) && !calc.isBike({ type: "indoor_cardio" }));
+});
+
+test("a 45-minute bike session: 5 easy, 35 moderate, 5 easy, by time, no pace", () => {
+  const s = calc.bikeSteps(45);
+  assert.deepEqual([...s.map((x: any) => x.kind)], ["warmup", "run", "cooldown"]);
+  assert.deepEqual([...s.map((x: any) => x.end.s)], [300, 2100, 300]);
+  assert.ok(s.every((x: any) => !x.pace && x.end.type === "time"));
+  assert.equal(calc.bikeStepsMinutes(s), 45);
+  assert.equal(calc.stepsText(s, "cycling"), "Guiado: 5' suave · 35' moderado · 5' suave");
+  assert.equal(calc.bikeSteps(15).length, 1); // too short for warm-up and cool-down
+});
+
+test("the bike session is checked by its minutes only", () => {
+  assert.equal(calc.bikeCheck(45, { durationMin: 46, avgHr: 128 }).short, "Cumplido");
+  assert.match(calc.bikeCheck(45, { durationMin: 46, avgHr: 128 }).text, /128 pulsaciones por minuto/);
+  assert.equal(calc.bikeCheck(45, { durationMin: 25 }).tone, "improve");
+});
+
+test("the builder's bike: minutes and intensity, sent as cycling", () => {
+  const r = calc.buildCustomWorkout({ type: "bici", min: "30", effort: "easy" }, BASE);
+  assert.equal(r.sport, "cycling");
+  assert.equal(r.name, "Bici suave 30 min");
+  assert.equal(calc.bikeStepsMinutes(r.steps), 30);
+  assert.match(r.steps[1].note, /^Suave/);
+  assert.equal(calc.buildCustomWorkout({ type: "bici", min: "5" }, BASE).problems.length, 1);
 });
 
 test("pasadas: 6 x 400 m at 4:50 with 90 seconds walking, alerts 6 seconds either side", () => {

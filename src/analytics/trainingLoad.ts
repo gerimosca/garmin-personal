@@ -8,6 +8,14 @@ const ATL_DAYS = 7; // ~fatigue, "acute" exponential time constant
 // and load; anything under 2 minutes is left out everywhere.
 export const MIN_ACTIVITY_S = 120;
 
+// Garmin's activity types for a bike: the stationary bike is
+// "indoor_cycling". The dashboard uses the same list (BIKE_TYPES in
+// docs/lib/calc.js; test/panel.test.ts checks they match).
+export const BIKE_TYPES = ["indoor_cycling", "cycling", "road_biking", "virtual_ride", "mountain_biking", "gravel_cycling"];
+
+/** Runs and bike sessions, 2 minutes or more: what counts as training. */
+export const TRAINING_SQL = `(type = 'running' OR type IN (${BIKE_TYPES.map((t) => `'${t}'`).join(", ")})) AND COALESCE(duration_s, 0) >= ${MIN_ACTIVITY_S}`;
+
 export interface PmcPoint {
   date: string;
   dailyTss: number;
@@ -40,14 +48,14 @@ export function pmcFromDailyLoad(tssByDate: Map<string, number>, dates: string[]
 }
 
 /**
- * Recomputes the full Performance Management Chart from the runs' resolved
- * load (heart-rate load, or the pace estimate for runs without heart rate),
- * from the first run through today. Runs only, 2 minutes or more: the same
- * activities the dashboard counts, so Claude and the dashboard agree.
+ * Recomputes the full Performance Management Chart from the resolved load of
+ * runs and bike sessions (heart-rate load, or the pace estimate for runs
+ * without heart rate), from the first one through today. 2 minutes or more:
+ * the same activities the dashboard counts, so Claude and the dashboard agree.
  */
 export function recomputeTrainingLoad(): PmcPoint[] {
   const db = getDb();
-  const RUNS = `type = 'running' AND COALESCE(duration_s, 0) >= ${MIN_ACTIVITY_S}`;
+  const RUNS = TRAINING_SQL;
 
   const earliest = db
     .prepare(`SELECT MIN(substr(start_time, 1, 10)) AS d FROM activities WHERE ${RUNS}`)

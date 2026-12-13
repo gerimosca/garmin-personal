@@ -9,7 +9,7 @@ import { syncAll } from "../sync/syncAll.js";
 import { getCurrentPmc, getPmcRange } from "../analytics/trainingLoad.js";
 import { getAllTrends, getTrend } from "../analytics/trends.js";
 import {
-  pushRunningWorkout,
+  pushWorkout,
   listWorkouts,
   listScheduledWorkouts,
   unscheduleWorkout,
@@ -135,11 +135,12 @@ server.registerTool(
 server.registerTool(
   "push_running_workout",
   {
-    title: "Push a running workout to the watch",
+    title: "Push a workout (run or stationary bike) to the watch",
     description:
-      "Creates a running workout in Garmin Connect and schedules it on a date (once: the same name on the same date is not sent twice), so it syncs to the watch. Without steps it is one distance step; with steps it is guided step by step. Targets are pace ranges in minutes per kilometre.",
+      "Creates a workout in Garmin Connect and schedules it on a date (once: the same name on the same date is not sent twice), so it syncs to the watch. sport 'running' (default) or 'cycling' (the user's stationary bike: no distance or pace sensor, so steps go by time or lap, with no pace). Without steps (running only) it is one distance step; with steps it is guided step by step. Running targets are pace ranges in minutes per kilometre.",
     inputSchema: {
       name: z.string().describe("Name shown on the watch, up to 60 characters"),
+      sport: z.enum(["running", "cycling"]).optional().describe("running (default) or cycling: the stationary bike, steps required, by time or lap, no pace"),
       distanceMeters: z.number().min(0).describe("Distance in meters (500–50000 without steps; with steps only an estimate, 0 allowed)"),
       description: z.string().optional(),
       date: z.string().describe("YYYY-MM-DD, today to 3 weeks ahead"),
@@ -154,7 +155,7 @@ server.registerTool(
   async (args) => {
     const { request, problems } = checkWorkoutRequest(args);
     if (!request) return textResult({ error: "Invalid workout", problems });
-    return textResult(await pushRunningWorkout(request));
+    return textResult(await pushWorkout(request));
   },
 );
 

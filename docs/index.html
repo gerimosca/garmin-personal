@@ -516,6 +516,12 @@
   .send-ok { font-size: .78rem; font-weight: 600; color: var(--good); white-space: nowrap; }
   .send-err { display: block; font-size: .72rem; color: var(--critical); margin-top: 4px; white-space: normal; }
   .send-host { margin-top: 8px; --tone: var(--t-teal); }
+  .send-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .plan-or { font-size: .78rem; color: var(--ink-muted); }
+  .bike-row { cursor: default; }
+  .bike-row:hover { background: transparent; }
+  .bike-sum { margin-bottom: 10px; }
+  .bike-hr { margin-top: 10px; }
   .plan-row.editing .plan-act { grid-column: 1 / -1; }
   .garmin-cal { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--border); padding-top: 12px; }
   .garmin-cal ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -960,7 +966,7 @@
 
   <nav class="tabbar" id="tabbar" aria-label="Secciones">
     <button type="button" data-tab="hoy" class="tone-blue"><span class="ti">☀</span><span class="tl">Hoy</span></button>
-    <button type="button" data-tab="carreras" class="tone-sky"><span class="ti">▦</span><span class="tl">Carreras</span></button>
+    <button type="button" data-tab="carreras" class="tone-sky"><span class="ti">▦</span><span class="tl">Actividades</span></button>
     <button type="button" data-tab="progreso" class="tone-teal"><span class="ti">↗</span><span class="tl">Progreso</span></button>
   </nav>
 
@@ -1088,6 +1094,17 @@
     </div>
     <p class="no-detail-note" id="detailMissingNote" hidden></p>
   </section>
+  <section class="card tone-pink" id="sec-bikes">
+    <div class="card-head">
+      <h2 data-icon="◎">Tus sesiones de bici</h2>
+      <span class="hint" id="bikesHint"></span>
+    </div>
+    <div class="bike-sum" id="bikeSum"></div>
+    <div class="run-list" id="bikeList"></div>
+    <button type="button" class="rep-open" id="bikeMore" hidden>Ver más sesiones de bici</button>
+    <details class="fold-more info"><summary>ⓘ Sobre estos datos</summary><div class="caption paras" id="bikeCaption"></div></details>
+  </section>
+
   <section class="card tone-blue" id="sec-history">
     <div class="card-head">
       <h2 data-icon="▦">Historial por año</h2>
@@ -1307,7 +1324,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-03m"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-13a"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -1489,9 +1506,13 @@ function render(DATA, GOALS) {
   SNAPSHOT_AT = Date.parse(DATA.generatedAt) || 0;
 
   // This account also has Camino de Santiago walking days and a few indoor
-  // cycling/cardio sessions mixed into the activity list — every feature on
-  // this page uses the running-only subset.
+  // cardio sessions mixed into the activity list. The running analysis uses
+  // the runs only (activities); the bike sessions (bikes, see BIKE_TYPES in
+  // lib/calc.js) count with the runs for the load, the score of the day and
+  // the weekly plan (sessions, newest first).
   const activities = DATA.activities.filter((a) => a.type === "running");
+  const bikes = DATA.activities.filter(isBike);
+  const sessions = DATA.activities.filter((a) => a.type === "running" || isBike(a));
   // Every finished night (sleep, variability, resting heart rate), oldest
   // first, from docs/data/wellness.json: the one wellness history. Snapshots
   // made before carried their own copy, used only if the archive didn't load.
@@ -1501,7 +1522,7 @@ function render(DATA, GOALS) {
         .sort((a, b) => a.date.localeCompare(b.date))
     : DATA.wellness.history || [];
 
-  const ctx = { DATA, GOALS, activities, wellHist };
+  const ctx = { DATA, GOALS, activities, bikes, sessions, wellHist };
   const failed = [];
   for (const [name, section] of RENDER_SECTIONS) {
     try {
@@ -1529,6 +1550,7 @@ const RENDER_SECTIONS = [
   ["Bienestar", renderWellness],
   ["Para mejorar y tener en cuenta", renderAdvice],
   ["Informe de carrera", renderRunReport],
+  ["Sesiones de bici", renderBikes],
   ["Tendencias", renderTrends],
   ["Zapatillas", renderShoes],
 ];
@@ -1643,7 +1665,8 @@ function renderGoals(ctx) {
     d.setDate(d.getDate() - dow);
     return Math.round(d.getTime() / 86400000 / 7);
   }
-  const weekSet = [...new Set(activities.map((a) => mondayWeekIndex(a.date)))].sort((a, b) => a - b);
+  // Weeks with a run or a bike session: both keep the habit going.
+  const weekSet = [...new Set(ctx.sessions.map((a) => mondayWeekIndex(a.date)))].sort((a, b) => a - b);
   let bestStreak = 0, run = 0;
   for (let i = 0; i < weekSet.length; i++) {
     run = i > 0 && weekSet[i] === weekSet[i - 1] + 1 ? run + 1 : 1;
@@ -1664,7 +1687,7 @@ function renderGoals(ctx) {
     }
   }
   document.getElementById("streakRow").innerHTML = `
-    <div class="streak-tile"><span class="big">${currentStreak}</span><span class="lbl">semanas seguidas corriendo</span></div>
+    <div class="streak-tile"><span class="big">${currentStreak}</span><span class="lbl">semanas seguidas entrenando</span></div>
     <div class="streak-tile"><span class="big">${bestStreak}</span><span class="lbl">mejor racha histórica</span></div>
   `;
 
@@ -2436,7 +2459,7 @@ function renderDetailTips(summary, detail) {
 
 // ---------- Today Overview ----------
 function computeToday(ctx) {
-  const { activities } = ctx;
+  const { activities, sessions } = ctx;
   // A transparent 0–100 readiness score — a heuristic, not a validated
   // sports-science model. Starts at 100 and subtracts points per factor,
   // each one shown to the user so the result is never a black box:
@@ -2463,28 +2486,33 @@ function computeToday(ctx) {
   // pace / pace)², so a fast 30' weighs more than an easy 30' (same formula as
   // the sync, see estimateLoadFromPace in src/sync/syncActivities.ts).
   const refPaceLoad = med(activities.filter((a) => a.tss != null).map((a) => a.paceMinPerKm)) || med(activities.map((a) => a.paceMinPerKm)) || 6;
+  // A bike session without heart rate (rare: the watch measures it at the
+  // wrist): its minutes at 80% of a run's load per minute, a moderate effort.
   const estLoad = (a) => a.tss != null ? a.tss
+    : isBike(a) ? (a.durationMin || 0) * loadPerMin * 0.8
     : (a.durationMin || 0) * loadPerMin * clamp(Math.pow(refPaceLoad / (a.paceMinPerKm || refPaceLoad), 2), 0.6, 1.6);
-  const runLoad = estLoad;
-  const typicalLoad = med(activities.slice(0, 20).map(runLoad)) || 60;
-  const loadOnDay = (n) => activities.filter((a) => daysAgo(a.date) === n).reduce((s, a) => s + runLoad(a), 0);
-  const loadInWindow = (from, to) => activities.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; }).reduce((s, a) => s + runLoad(a), 0);
-  return { estLoad, todayStr, daysAgo, loadOnDay, loadInWindow, typicalLoad, med, clamp };
+  // Load counts runs and bike sessions alike (sessions); "ran" is runs only.
+  const typicalLoad = med(sessions.slice(0, 20).map(estLoad)) || 60;
+  const loadOnDay = (n) => sessions.filter((a) => daysAgo(a.date) === n).reduce((s, a) => s + estLoad(a), 0);
+  const loadInWindow = (from, to) => sessions.filter((a) => { const d = daysAgo(a.date); return d >= from && d <= to; }).reduce((s, a) => s + estLoad(a), 0);
+  const ranOnDay = (n) => activities.some((a) => daysAgo(a.date) === n);
+  const bikedOnDay = (n) => sessions.some((a) => isBike(a) && daysAgo(a.date) === n);
+  return { estLoad, todayStr, daysAgo, loadOnDay, loadInWindow, ranOnDay, bikedOnDay, typicalLoad, med, clamp };
 }
 
 // ---------- Carga de entrenamiento (recomputed here, so runs without HR count) ----------
 function renderTrainingLoad(ctx) {
-  const { activities, estLoad, todayStr, daysAgo } = ctx;
-  // Per run: estLoad above. The series itself is pmcSeries() in lib/calc.js,
-  // the same formulas as the sync's (src/analytics/trainingLoad.ts).
-  const pmcHist = buildPmcHistory(activities, estLoad, todayStr);
+  const { activities, bikes, sessions, estLoad, todayStr, daysAgo } = ctx;
+  // Per run or bike session: estLoad above. The series itself is pmcSeries()
+  // in lib/calc.js, the same formulas as the sync's (src/analytics/trainingLoad.ts).
+  const pmcHist = buildPmcHistory(sessions, estLoad, todayStr);
   const pmc = pmcHist.length ? pmcHist[pmcHist.length - 1] : null;
   const acwr = acwrOf(pmcHist);
   if (pmc) {
     renderLoadTiles(pmc, acwr);
     renderFitnessChart(pmcHist);
-    renderWeeklyKmChart(activities, todayStr);
-    renderLoadCaption(activities, daysAgo);
+    renderWeeklyKmChart(activities, todayStr, bikes);
+    renderLoadCaption(sessions, daysAgo);
   } else document.getElementById("loadTiles").innerHTML = "";
 
   const { wT, score, factors } = renderReadiness(ctx);
@@ -2557,21 +2585,26 @@ function renderFitnessChart(pmcHist) {
     <circle cx="${X(last)}" cy="${Y(rows[last].ctl)}" r="4" fill="var(--t-blue)" stroke="var(--surface)" stroke-width="2"/>
     <circle cx="${X(last)}" cy="${Y(rows[last].atl)}" r="4" fill="var(--t-coral)" stroke="var(--surface)" stroke-width="2"/>
     ${runTicks}</svg>`;
-  $("pmcLegend").innerHTML = `<span><i style="background:var(--t-blue)"></i>Estado físico</span><span><i style="background:var(--t-coral)"></i>Fatiga</span><span><i style="background:var(--ink-faint)"></i>día con carrera</span>`;
+  $("pmcLegend").innerHTML = `<span><i style="background:var(--t-blue)"></i>Estado físico</span><span><i style="background:var(--t-coral)"></i>Fatiga</span><span><i style="background:var(--ink-faint)"></i>día con carrera o bici</span>`;
 }
 
-// Weekly km, last 12 weeks (Monday-based), with the 12-week average.
-function renderWeeklyKmChart(activities, todayStr) {
+// Weekly km, last 12 weeks (Monday-based), with the 12-week average. The
+// bike minutes of each week go in its tooltip and as a small mark under the bar.
+function renderWeeklyKmChart(activities, todayStr, bikes = []) {
   const $ = (id) => document.getElementById(id);
   const W = 640;
   const monday = (dt) => { const d = new Date(dt); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); };
   const weeks = [];
   const cur = new Date(monday(new Date(todayStr + "T12:00:00")) + "T12:00:00");
-  for (let i = 11; i >= 0; i--) { const d = new Date(cur); d.setDate(d.getDate() - 7 * i); weeks.push({ key: isoDay(d), km: 0, n: 0 }); }
+  for (let i = 11; i >= 0; i--) { const d = new Date(cur); d.setDate(d.getDate() - 7 * i); weeks.push({ key: isoDay(d), km: 0, n: 0, bikeMin: 0, bikeN: 0 }); }
   for (const a of activities) {
     const wk = monday(new Date(a.date.slice(0, 10) + "T12:00:00"));
     const w = weeks.find((x) => x.key === wk);
     if (w) { w.km += a.distanceKm || 0; w.n++; }
+  }
+  for (const a of bikes) {
+    const w = weeks.find((x) => x.key === monday(new Date(a.date.slice(0, 10) + "T12:00:00")));
+    if (w) { w.bikeMin += a.durationMin || 0; w.bikeN++; }
   }
   const maxKm = Math.max(5, ...weeks.map((w) => w.km));
   const avgKm = weeks.slice(0, 11).reduce((s, w) => s + w.km, 0) / 11;
@@ -2580,7 +2613,8 @@ function renderWeeklyKmChart(activities, todayStr) {
   const bars = weeks.map((w, i) => {
     const x = M2.l + i * bw + 4, h = Math.max(w.km > 0 ? 3 : 0, (w.km / maxKm) * ih2), isCur = i === 11;
     const [, m, d] = w.key.split("-");
-    return `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${(bw - 8).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-amber)" fill-opacity="${isCur ? 0.55 : 1}"><title>Semana del ${+d}/${+m}: ${w.km.toFixed(1)} km · ${w.n} carreras</title></rect>` +
+    return `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${(bw - 8).toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-amber)" fill-opacity="${isCur ? 0.55 : 1}"><title>Semana del ${+d}/${+m}: ${w.km.toFixed(1)} km · ${w.n} carreras${w.bikeN ? ` · ${w.bikeN} de bici (${Math.round(w.bikeMin)} minutos)` : ""}</title></rect>` +
+      (w.bikeN ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${(M2.t + ih2 - 4).toFixed(1)}" text-anchor="middle" class="bar-val" style="fill:var(--t-violet)">${"●".repeat(Math.min(4, w.bikeN))}</text>` : "") +
       (w.km > 0 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${(M2.t + ih2 - h - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${w.km.toFixed(0)}</text>` : "") +
       (i % 2 === 1 || i === 11 ? `<text x="${(x + (bw - 8) / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${isCur ? "esta" : +d + "/" + +m}</text>` : "");
   }).join("");
@@ -2589,36 +2623,38 @@ function renderWeeklyKmChart(activities, todayStr) {
     ${avgKm > 0 ? `<g class="ref"><line x1="${M2.l}" x2="${W - M2.r}" y1="${Y2(avgKm)}" y2="${Y2(avgKm)}"/><text x="${W - M2.r}" y="${Y2(avgKm) - 4}" text-anchor="end">promedio ${avgKm.toFixed(1)} km</text></g>` : ""}</svg>`;
 }
 
-// What each number means, and how many runs had no heart rate.
-function renderLoadCaption(activities, daysAgo) {
-  const recent120 = activities.filter((a) => daysAgo(a.date) <= 120);
+// What each number means, and how many sessions had no heart rate.
+function renderLoadCaption(sessions, daysAgo) {
+  const recent120 = sessions.filter((a) => daysAgo(a.date) <= 120);
   const est = recent120.filter((a) => a.tss == null).length;
+  const nBike = recent120.filter(isBike).length;
   setParas("loadCaption", recent120.length
     ? [
-        `Carga: cuánto te exigió cada carrera, según la duración y la frecuencia cardíaca.`,
-        est ? `${est} de tus ${recent120.length} carreras de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración y ritmo.` : "",
+        `Carga: cuánto te exigió cada carrera o sesión de bici, según la duración y la frecuencia cardíaca. La bici suma a la carga igual que correr.`,
+        est ? `${est} de tus ${recent120.length} entrenamientos de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración${nBike ? "" : " y ritmo"}.` : "",
+        nBike ? `Los kilómetros por semana son solo de carrera; los puntos violetas debajo de cada barra son las sesiones de bici de esa semana.` : "",
         `Estado físico: tu carga promedio de las últimas 6 semanas. Sube con la constancia.`,
         `Fatiga: tu carga promedio de la última semana.`,
         `Forma: estado físico menos fatiga hasta ayer, o sea cómo llegás al día. Es negativa cuando venís cargado y positiva cuando estás descansado.`,
         `Aumento de carga: esta semana comparada con tu promedio de las 4 anteriores. Entre 0,8 y 1,3 veces es la zona segura para progresar.`,
       ]
-    : ["Sin carreras en los últimos 120 días."]);
+    : ["Sin carreras ni bici en los últimos 120 días."]);
 }
 
 // Today's score: see readiness() in lib/calc.js (tested there). Draws the ring,
 // the calibration note and the factors, and returns what the rest of Hoy needs.
 function renderReadiness(ctx) {
-  const { DATA, activities, todayStr, wellHist, loadOnDay, loadInWindow, typicalLoad, daysAgo } = ctx;
+  const { DATA, sessions, todayStr, wellHist, loadOnDay, loadInWindow, typicalLoad, daysAgo } = ctx;
   const wT = DATA.wellness.today;
   const todayIncomplete = isIncompleteNight(wT);
-  const lastRun = activities[0];
+  const lastRun = sessions[0];
   const { score, factors, hrvNights } = readiness({
     todayStr,
     today: wT ? { sleep_duration_s: wT.sleep_duration_s, sleep_score: wT.sleep_score, hrv: wT.hrv_last_night_avg, resting_hr: wT.resting_hr, body_battery_high: wT.body_battery_high, incomplete: todayIncomplete } : null,
     // Nights where the watch stopped measuring are left out of the baselines.
     nights: wellHist.filter((h) => h.date < todayStr && !h.incomplete),
     load: { day0: loadOnDay(0), day1: loadOnDay(1), day2: loadOnDay(2), day3: loadOnDay(3), week: loadInWindow(0, 6), chronicWeekly: loadInWindow(7, 34) / 4, typical: typicalLoad },
-    lastRunNote: lastRun ? `última: ${lastRun.distanceKm.toFixed(1)} km hace ${daysAgo(lastRun.date)} día${daysAgo(lastRun.date) === 1 ? "" : "s"}` : "",
+    lastRunNote: lastRun ? `último: ${isBike(lastRun) ? `bici ${Math.round(lastRun.durationMin || 0)} minutos` : `${(lastRun.distanceKm || 0).toFixed(1)} km`} hace ${daysAgo(lastRun.date)} día${daysAgo(lastRun.date) === 1 ? "" : "s"}` : "",
   });
 
   // New watch: say plainly that the numbers settle after ~2 weeks of nights.
@@ -2663,28 +2699,32 @@ function mondayOfWeek(d) {
 
 // This week so far, and the facts the plan and the suggestion are sized from.
 function computeWeekFacts(ctx, wT) {
-  const { now, activities, t, med, loadOnDay, typicalLoad } = ctx;
+  const { now, activities, sessions, t, med, loadOnDay, typicalLoad, ranOnDay, bikedOnDay, daysAgo } = ctx;
   const weekStart = mondayOfWeek(now);
-  const thisWeekActs = activities.filter((a) => new Date(a.date.slice(0, 10) + "T00:00:00") >= weekStart);
-  const kmThisWeek = thisWeekActs.reduce((s, a) => s + (a.distanceKm || 0), 0);
+  // This week's runs and bike sessions: they fill the plan's sessions.
+  const thisWeekActs = sessions.filter((a) => new Date(a.date.slice(0, 10) + "T00:00:00") >= weekStart);
+  const kmThisWeek = thisWeekActs.reduce((s, a) => s + (isBike(a) ? 0 : a.distanceKm || 0), 0);
 
-  const daysSince = t.daysSinceLastActivity;
+  const daysSince = t.daysSinceLastActivity; // since the last run
+  const daysSinceSession = sessions.length ? daysAgo(sessions[0].date) : null; // since the last run or bike
   // Suggestion: driven by the readiness score, sized from your own recent
   // runs (median distance of the last 8) and your usual easy pace.
   const recentRuns = activities.slice(0, 8);
   const typicalKm = med(recentRuns.map((a) => a.distanceKm)) || 5;
   const easyPace = med(recentRuns.map((a) => a.paceMinPerKm));
   const kmR = (x) => (Math.round(x * 2) / 2).toFixed(1).replace(".0", "");
-  const ranToday = loadOnDay(0) > 0;
+  // ranToday: you trained today (a run or the bike); ranTodayRun: it was a run.
+  const ranTodayRun = ranOnDay(0);
+  const ranToday = ranTodayRun || bikedOnDay(0);
   const hardYesterday = loadOnDay(1) > typicalLoad * 1.2;
   // Short sleep vetoes intensity even when the overall score is fine.
   const shortSleep = wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 6 * 3600;
   const isWeekend = [0, 6].includes(new Date().getDay());
   const longThisWeek = thisWeekActs.some((a) => a.distanceKm >= typicalKm * 1.3);
-  return { weekStart, easyPace, thisWeekActs, ranToday, isWeekend, daysSince, hardYesterday, shortSleep, kmThisWeek, typicalKm, kmR };
+  return { weekStart, easyPace, thisWeekActs, ranToday, ranTodayRun, isWeekend, daysSince, daysSinceSession, hardYesterday, shortSleep, kmThisWeek, typicalKm, kmR };
 }
 
-// ---------- Plan de la semana: 3 carreras (una más larga) + 1 opcional, sin días fijos ----------
+// ---------- Plan de la semana: 3 sesiones (una más larga) + 1 opcional, cada una corriendo o en bici, sin días fijos ----------
 function renderPlan(ctx) {
   const { DATA } = ctx;
   const week = buildWeekPlan(ctx);
@@ -2700,10 +2740,12 @@ function renderPlan(ctx) {
     if (cancel) { closeWorkoutEditor(cancel.closest("form.wk-form")); return; }
     const step = e.target.closest("button.wk-step, button.wk-q");
     if (step) {
-      const form = step.closest("form.wk-form"), inp = form.elements.km;
+      // Kilometres for a run (steps of half a kilometre), minutes for the bike (steps of 5).
+      const form = step.closest("form.wk-form"), inp = form.elements.km || form.elements.min;
+      const bike = inp.name === "min", unit = bike ? 5 : 0.5;
       const cur = Number(String(inp.value).replace(",", ".")) || 0;
-      const next = step.dataset.km != null ? Number(step.dataset.km) : Math.round((cur + Number(step.dataset.d)) * 2) / 2;
-      inp.value = Math.min(50, Math.max(0.5, next));
+      const next = step.dataset.v != null ? Number(step.dataset.v) : Math.round((cur + Number(step.dataset.d)) / unit) * unit;
+      inp.value = bike ? Math.min(240, Math.max(10, next)) : Math.min(50, Math.max(0.5, next));
       syncWorkoutEditor(form);
       return;
     }
@@ -2715,7 +2757,7 @@ function renderPlan(ctx) {
     const form = e.target.closest("form.wk-form");
     if (!form || form.classList.contains("wk-builder")) return;
     if (e.target.name === "name") e.target.dataset.auto = "0"; // you typed your own name: stop renaming it
-    if (e.target.name === "km") syncWorkoutEditor(form);
+    if (e.target.name === "km" || e.target.name === "min") syncWorkoutEditor(form);
   });
   document.getElementById("page").addEventListener("submit", (e) => {
     const form = e.target.closest("form.wk-form");
@@ -2733,6 +2775,9 @@ function renderPlan(ctx) {
 // every 4th week 20% lighter to absorb the load. The long run grows at most
 // 1.5 km over your longest run of the last 4 weeks. It's computed from the
 // weeks BEFORE this Monday, so it stays fixed while you run it.
+// Every session can also be done on the stationary bike instead: 45 minutes
+// (your choice), whichever you feel like that day.
+var BIKE_MIN = 45;
 function buildWeekPlan(ctx) {
   const { weekStart, activities, easyPace } = ctx;
   const DAY_MS = 864e5;
@@ -2766,49 +2811,59 @@ function buildWeekPlan(ctx) {
   const pr = (slow, fast) => ({ slow: Math.round(Math.min(15, slow) * 100) / 100, fast: Math.round(Math.max(2.5, fast) * 100) / 100 });
   const EASY_PACE = pr(habit + 1.5, habit + 0.35);
   const easySteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, pace: EASY_PACE, note }];
-  const cool = { kind: "cooldown", end: { type: "lap" }, note: "Trote suave. Apretá LAP para terminar." };
-  const warm = { kind: "warmup", end: { type: "time", s: 600 }, note: "Trote suave para entrar en calor" };
   // Your runs have real climbs (50–70 m in 5 km): the pace range is wide on
   // the slow side, so the watch doesn't nag you on every uphill.
   const RUN_PACE = pr(habit + 1, habit - 0.25);
   const runHow = `A tu ritmo de siempre (≈${pc(habit)}/km), cómodo. En las subidas está bien ir más lento: guiate por el esfuerzo, no por el ritmo.`;
   const runSteps = (km, note) => [{ kind: "run", end: { type: "distance", m: Math.round(km * 1000) }, pace: RUN_PACE, note }];
   const easyHow = `Ritmo cómodo, ${pc(habit + 0.4)}/km o más lento: tenés que poder hablar.`;
+  // The stationary bike has no distance or pace: by time, guided by effort
+  // and by the cadence the bike shows on its screen.
+  const bikeSes = (min, easy) => ({
+    sport: "cycling", kind: "Bici", min, name: `${easy ? "Bici suave" : "Bici"} ${min} min`,
+    how: easy
+      ? `${min} minutos de bici estática, todo suave: tenés que poder hablar sin esfuerzo. Resistencia baja y cadencia cómoda, de 80 a 90 pedaladas por minuto.`
+      : `${min} minutos de bici estática: 5 suaves para entrar en calor, ${min - 10} a ritmo moderado y 5 suaves para terminar. Moderado es poder hablar en frases cortas, con una cadencia de 80 a 90 pedaladas por minuto (la bici la muestra en la pantalla). Si se vuelve fácil, subí un nivel de resistencia.`,
+    steps: easy ? bikeSteps(min).map((x) => (x.kind === "run" ? { ...x, note: "Suave: tenés que poder hablar sin esfuerzo" } : x)) : bikeSteps(min),
+  });
   BUILDER_BASE = { habit, easy: EASY_PACE }; // "Armar otro entrenamiento" starts from your own paces
-  // No fixed days: run whenever suits you; each run fills the next session.
+  // No fixed days: train whenever suits you; each run or bike session fills the next session.
   const plan = [
-    { key: "run1", order: 0, kind: "Carrera", tone: "teal", km: easyKm, name: `Carrera ${fmtKm(easyKm)} km`, how: runHow, steps: runSteps(easyKm, "A tu ritmo, cómodo") },
-    { key: "run2", order: 1, kind: "Carrera", tone: "teal", km: qualKm, name: `Carrera ${fmtKm(qualKm)} km`, how: runHow, steps: runSteps(qualKm, "A tu ritmo, cómodo") },
+    { key: "run1", order: 0, kind: "Carrera", tone: "teal", km: easyKm, name: `Carrera ${fmtKm(easyKm)} km`, how: runHow, steps: runSteps(easyKm, "A tu ritmo, cómodo"), bike: bikeSes(BIKE_MIN) },
+    { key: "run2", order: 1, kind: "Carrera", tone: "teal", km: qualKm, name: `Carrera ${fmtKm(qualKm)} km`, how: runHow, steps: runSteps(qualKm, "A tu ritmo, cómodo"), bike: bikeSes(BIKE_MIN) },
     { key: "long", order: 2, kind: "Carrera larga", tone: "violet", km: longKm, name: `Carrera larga ${fmtKm(longKm)} km`,
-      how: `La más larga de la semana, tranquila (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga tranquila. Si cuesta, caminá 1' cada 10'") },
+      how: `La más larga de la semana, tranquila (≈${pc(habit + 0.3)}/km). Si cuesta, caminá 1' cada 10'.`, steps: easySteps(longKm, "Larga tranquila. Si cuesta, caminá 1' cada 10'"), bike: bikeSes(BIKE_MIN) },
     { key: "extra", order: 3, optional: true, kind: "Opcional", tone: "blue", km: RUN_KM, name: `Opcional ${fmtKm(RUN_KM)} km`,
-      how: `Una cuarta carrera si tenés ganas y te sentís bien, tranquila. ${easyHow} Si no salís, la semana igual queda cumplida.`, steps: easySteps(RUN_KM, "Opcional: tranquila") },
+      how: `Una cuarta carrera si tenés ganas y te sentís bien, tranquila. ${easyHow} Si no salís, la semana igual queda cumplida.`, steps: easySteps(RUN_KM, "Opcional: tranquila"), bike: bikeSes(BIKE_MIN, true) },
   ];
   const fixed = plan.filter((s) => !s.optional), extra = plan.find((s) => s.optional);
   const planTotal = fixed.reduce((s, x) => s + x.km, 0); // the goal: the 3 fixed sessions; the optional one adds on top
-  return { DAY_MS, DOW_LONG, DOW_SHORT, dayIdxOf, baseKm, lighter, half, fmtKm, RUN_KM, easySteps, easyHow, plan, fixed, extra, planTotal };
+  return { DAY_MS, DOW_LONG, DOW_SHORT, dayIdxOf, baseKm, lighter, half, fmtKm, RUN_KM, easySteps, easyHow, bikeSes, plan, fixed, extra, planTotal };
 }
 
-// What today is for: the session to run now, if any, and the next date to run.
-// A day between runs is ideal; after running yesterday, today is rest unless
-// the runs left don't fit in the days left that way.
+// What today is for: the session to do now, if any, and the next date.
+// After a run yesterday the legs rest from the impact: today the session is
+// offered on the bike only (or rest), unless the sessions left don't fit in
+// the days left that way. The bike the day before doesn't restrict anything.
 function pickTodaySession(week, ctx) {
   const { plan, fixed } = week;
-  const { weekStart, now, loadOnDay, ranToday, isWeekend, todayStr } = ctx;
+  const { weekStart, now, ranOnDay, ranToday, isWeekend, todayStr } = ctx;
   const tIdx = (now.getDay() + 6) % 7;
   const pendingS = fixed.filter((s) => !s.done).sort((a, b) => a.order - b.order);
   const dateOfDay = (d) => { const x = new Date(weekStart); x.setDate(x.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
-  const ranYesterday = loadOnDay(1) > 0;
+  const ranYesterday = ranOnDay(1);
   const restFits = pendingS.length <= Math.ceil((6 - tIdx) / 2);
+  const bikeOnly = ranYesterday && restFits;
   let todaySession = null;
-  if (!ranToday && pendingS.length && (!ranYesterday || !restFits)) {
+  if (!ranToday && pendingS.length) {
     const lg = plan[2];
     const plain = pendingS.find((s) => s !== lg);
-    // The long one on the weekend if you can, or when it's the only one left.
-    todaySession = !plain || (pendingS.includes(lg) && isWeekend) ? lg : plain;
+    // The long one on the weekend if you can, or when it's the only one left
+    // (a bike-only day takes a plain one when there is one).
+    todaySession = !plain || (pendingS.includes(lg) && isWeekend && !bikeOnly) ? lg : plain;
   }
-  const nextRunDate = ranToday || (!todaySession && ranYesterday) ? (tIdx < 6 ? dateOfDay(tIdx + 1) : todayStr) : todayStr;
-  return { tIdx, pendingS, dateOfDay, todaySession, nextRunDate };
+  const nextRunDate = ranToday ? (tIdx < 6 ? dateOfDay(tIdx + 1) : todayStr) : todayStr;
+  return { tIdx, pendingS, dateOfDay, todaySession, bikeOnly: !!todaySession && bikeOnly, nextRunDate };
 }
 
 // Automatic goals (goals.json "auto"): the month's goal follows this week's plan, and the year shows where the plan takes you.
@@ -2832,91 +2887,110 @@ function updateAutoGoals(week, ctx) {
   return monthlyGoal;
 }
 
-// This week's runs fill the sessions in order: a run as long as the long one fills it; otherwise the next plain run. Once the 3 are done, the next run is the optional one.
+// This week's runs and bike sessions fill the sessions in order: a run as
+// long as the long one fills it; otherwise (a run or the bike) the next plain
+// one. Once the 3 are done, the next one is the optional one. A bike session
+// under BIKE_MIN_SESSION minutes doesn't count.
 function matchRunsToPlan(week, ctx) {
   const { plan, fixed, extra } = week;
   const { thisWeekActs } = ctx;
   const pend = new Set(fixed);
   for (const a of [...thisWeekActs].sort((x, y) => x.date.localeCompare(y.date))) {
+    const bike = isBike(a);
+    if (bike && (a.durationMin || 0) < BIKE_MIN_SESSION) continue;
     if (!pend.size) {
       if (!extra.done) { extra.done = a; PLAN_MATCH.set(a.id, extra); }
       continue;
     }
     const lg = plan[2];
-    const pick = pend.has(lg) && a.distanceKm >= lg.km - 0.25 ? lg : [...pend].filter((s) => s !== lg).sort((x, y) => x.order - y.order)[0] || lg;
+    const pick = !bike && pend.has(lg) && a.distanceKm >= lg.km - 0.25 ? lg : [...pend].filter((s) => s !== lg).sort((x, y) => x.order - y.order)[0] || lg;
     pick.done = a;
     PLAN_MATCH.set(a.id, pick);
     pend.delete(pick);
   }
 }
 
-// "¿Qué entrenar hoy?": what to do today, and the workout to send to the watch, if any.
+// A session as it reads in a sentence: "carrera de 5 km o bici de 45 minutos".
+const sesText = (s, fmtKm) => `${s.kind.toLowerCase()} de ${fmtKm(s.km)} km o bici de ${s.bike.min} minutos`;
+
+// "¿Qué entrenar hoy?": what to do today, and the workouts to send to the
+// watch, if any: the run and its bike alternative. Returns the run (or the
+// bike, on a bike-only day) for the headline.
 function renderTodaySuggestion(week, today, ctx) {
-  const { half, fmtKm, easySteps, easyHow, extra } = week;
-  const { tIdx, pendingS, todaySession } = today;
-  const { ranToday, todayStr, daysSince, score, hardYesterday, shortSleep } = ctx;
+  const { half, fmtKm, easySteps, easyHow, extra, bikeSes } = week;
+  const { tIdx, pendingS, todaySession, bikeOnly } = today;
+  const { ranToday, ranTodayRun, todayStr, daysSinceSession, score, hardYesterday, shortSleep } = ctx;
   let suggestion;
-  let sendable = null; // { name, km, how, date }
-  if (daysSince == null) {
-    suggestion = "Todavía no hay carreras registradas.";
+  let run = null, bike = null; // { name, km | min, how, steps, sport }
+  const left = () => `${pendingS.length === 1 ? "Te queda 1" : `Te quedan ${pendingS.length}`} de 3 esta semana`;
+  if (daysSinceSession == null) {
+    suggestion = "Todavía no hay carreras ni sesiones de bici registradas.";
   } else if (ranToday) {
-    suggestion = "Ya corriste hoy — el resto del día, descanso y buena hidratación.";
+    suggestion = `${ranTodayRun ? "Ya corriste hoy" : "Ya hiciste bici hoy"} — el resto del día, descanso y buena hidratación.`;
   } else if (score < 50) {
     suggestion = "Descanso. Si tenés ganas de moverte: 20–30 min de caminata o movilidad suave." +
-      (todaySession ? ` La carrera de hoy (${fmtKm(todaySession.km)} km) queda para ${tIdx < 6 ? "mañana" : "la semana que viene"}.` : "");
+      (todaySession ? ` La sesión de hoy queda para ${tIdx < 6 ? "mañana" : "la semana que viene"}.` : "");
   } else if (!todaySession) {
-    suggestion = !pendingS.length
-        ? (extra.done ? "Semana cumplida, con la opcional incluida. Hoy, descanso o caminata."
-          : `Semana cumplida: hiciste las 3 salidas del plan. Si hoy tenés ganas, la cuarta es opcional: ${fmtKm(extra.km)} km suaves.`)
-      : `Hoy descanso: ayer corriste, y lo ideal es dejar un día entre carreras. ${pendingS.length === 1 ? "Te queda 1" : `Te quedan ${pendingS.length}`} de 3 esta semana; la próxima, mañana: ${pendingS[0].kind.toLowerCase()} de ${fmtKm(pendingS[0].km)} km.`;
-    if (!pendingS.length && !extra.done) sendable = { name: extra.name, km: extra.km, how: extra.how, steps: extra.steps, date: todayStr };
+    suggestion = extra.done ? "Semana cumplida, con la opcional incluida. Hoy, descanso o caminata."
+      : `Semana cumplida: hiciste las 3 sesiones del plan. Si hoy tenés ganas, la cuarta es opcional: ${fmtKm(extra.km)} km suaves o ${extra.bike.min} minutos de bici suave.`;
+    if (!extra.done) { run = { name: extra.name, km: extra.km, how: extra.how, steps: extra.steps }; bike = { ...extra.bike }; }
   } else {
     const s = todaySession;
     const tired = score < 75 || hardYesterday || shortSleep;
-    if (s.key !== "long" && tired) {
-      const why = shortSleep ? "Dormiste poco" : hardYesterday ? "Ayer fue exigente" : "Tu recuperación no está al 100%";
-      suggestion = `${why}: hoy la carrera (${fmtKm(s.km)} km), más tranquila que de costumbre. ${easyHow}`;
-      sendable = { name: `Carrera tranquila ${fmtKm(s.km)} km`, km: s.km, how: easyHow, steps: easySteps(s.km, "Hoy más tranquila: tenés que poder hablar") };
-    } else if (s.key === "long" && (tired || daysSince >= 5)) {
-      const km = half(Math.max(3, s.km * 0.75));
-      suggestion = `Larga recortada: ${fmtKm(km)} km suaves (tu recuperación no está al 100%). ${easyHow}`;
-      sendable = { name: `Carrera larga ${fmtKm(km)} km`, km, how: easyHow, steps: easySteps(km, "Larga recortada, todo tranquilo") };
+    bike = tired ? bikeSes(s.bike.min, true) : { ...s.bike };
+    if (bikeOnly) {
+      // Yesterday was a run: no run today, the bike doesn't load the legs with impact.
+      suggestion = `Ayer corriste: hoy, mejor sin impacto para las piernas. Si tenés ganas de entrenar, bici: ${bike.min} minutos ${tired ? "suaves" : "a ritmo moderado"} (cuenta como una de las sesiones). Si no, descanso. ${left()}.`;
     } else {
-      suggestion = `${s.kind}: ${fmtKm(s.km)} km. ${s.how}`;
-      sendable = { name: s.name, km: s.km, how: s.how, steps: s.steps };
+      let runTxt;
+      if (s.key !== "long" && tired) {
+        const why = shortSleep ? "Dormiste poco" : hardYesterday ? "Ayer fue exigente" : "Tu recuperación no está al 100%";
+        runTxt = `${why}: hoy la carrera (${fmtKm(s.km)} km), más tranquila que de costumbre. ${easyHow}`;
+        run = { name: `Carrera tranquila ${fmtKm(s.km)} km`, km: s.km, how: easyHow, steps: easySteps(s.km, "Hoy más tranquila: tenés que poder hablar") };
+      } else if (s.key === "long" && (tired || daysSinceSession >= 5)) {
+        const km = half(Math.max(3, s.km * 0.75));
+        runTxt = `Larga recortada: ${fmtKm(km)} km suaves (tu recuperación no está al 100%). ${easyHow}`;
+        run = { name: `Carrera larga ${fmtKm(km)} km`, km, how: easyHow, steps: easySteps(km, "Larga recortada, todo tranquilo") };
+      } else {
+        runTxt = `${s.kind}: ${fmtKm(s.km)} km. ${s.how}`;
+        run = { name: s.name, km: s.km, how: s.how, steps: s.steps };
+      }
+      if (shortSleep && s.key === "long") runTxt = "Dormiste poco: sin apurar. " + runTxt;
+      suggestion = `${runTxt} O, si hoy preferís bici: ${bike.min} minutos ${tired ? "suaves" : "a ritmo moderado"}.`;
     }
-    if (shortSleep && s.key === "long") suggestion = "Dormiste poco: sin apurar. " + suggestion;
-    sendable.date = todayStr;
   }
+  if (run) run.date = todayStr;
+  if (bike) bike.date = todayStr;
   document.getElementById("todaySuggestion").textContent = suggestion;
   const todaySendHost = document.getElementById("todaySendHost");
-  todaySendHost.innerHTML = sendable ? sendButtonHtml(sendable, "today") : "";
-  todaySendHost.hidden = !sendable;
-  return sendable;
+  const html = sendChoicesHtml([run, bike]);
+  todaySendHost.innerHTML = html;
+  todaySendHost.hidden = !html;
+  return run || bike;
 }
 
 // One sentence on top of Hoy: how you are + what to do today + what comes next.
 function renderTodayHeadline(week, today, sendable, ctx) {
-  const { DOW_LONG, fmtKm, extra } = week;
-  const { tIdx, pendingS, todaySession } = today;
-  const { ranToday, daysSince, score, factors } = ctx;
+  const { fmtKm, extra } = week;
+  const { tIdx, pendingS, todaySession, bikeOnly } = today;
+  const { ranToday, ranTodayRun, daysSinceSession, score, factors } = ctx;
   const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
   const WHY = {
     "Sueño": "Dormiste poco", "Body Battery": "Tenés poca energía", "Carga de la semana": "Venís con mucha carga esta semana",
-    "Entrenamiento reciente": "Todavía estás asimilando lo último que corriste", "Variabilidad cardíaca": "Tu cuerpo todavía se está recuperando",
+    "Entrenamiento reciente": "Todavía estás asimilando lo último que entrenaste", "Variabilidad cardíaca": "Tu cuerpo todavía se está recuperando",
     "Frecuencia cardíaca en reposo": "Tu frecuencia cardíaca en reposo está alta", "Tope de una sola noche": "Tu recuperación no está al 100%",
   };
   const state = worst && score < 75 ? WHY[worst.label] || "Tu recuperación no está al 100%" : score >= 75 ? "Estás recuperado" : "";
-  const ses = (s) => `${s.kind.toLowerCase()} de ${fmtKm(s.km)} km`;
-  const dayName = (d) => (d === tIdx + 1 ? "mañana" : `el ${DOW_LONG[d]}`);
+  const ses = (s) => sesText(s, fmtKm);
   let todo, next = null;
-  if (daysSince == null) todo = "";
-  else if (ranToday) todo = "ya corriste hoy, ahora a descansar";
+  if (daysSinceSession == null) todo = "";
+  else if (ranToday) todo = ranTodayRun ? "ya corriste hoy, ahora a descansar" : "ya hiciste bici hoy, ahora a descansar";
   else if (score < 50) {
     todo = "hoy descanso";
     next = todaySession && tIdx < 6 ? `Mañana, ${ses(todaySession)}` : null;
-  } else if (todaySession) todo = `hoy toca ${sendable ? sendable.name.replace(/ \d.*$/, "").toLowerCase() : todaySession.kind.toLowerCase()} de ${fmtKm((sendable || todaySession).km)} km`;
-  else todo = pendingS.length ? "hoy descanso, ayer corriste" : extra.done ? "semana cumplida, hoy descanso" : "semana cumplida; si tenés ganas, la opcional";
+  } else if (todaySession && bikeOnly) todo = `ayer corriste: hoy bici de ${sendable.min} minutos o descanso`;
+  else if (todaySession) todo = `hoy toca ${sendable ? sendable.name.replace(/ \d.*$/, "").toLowerCase() : todaySession.kind.toLowerCase()} de ${fmtKm((sendable || todaySession).km)} km, o bici de ${todaySession.bike.min} minutos`;
+  else todo = pendingS.length ? "hoy descanso" : extra.done ? "semana cumplida, hoy descanso" : "semana cumplida; si tenés ganas, la opcional";
   if (!next && !(todaySession && !ranToday && score >= 50)) {
     const n = pendingS.find((s) => s !== todaySession);
     if (n) next = `${pendingS.length === 1 ? "Te queda 1" : `Te quedan ${pendingS.length}`} de 3: ${ses(n)}`;
@@ -2929,24 +3003,29 @@ function renderTodayHeadline(week, today, sendable, ctx) {
   }
 }
 
-// The plan card: the week's kilometers, and one row per session (done, today, or when you want).
+// The plan card: the week's sessions, and one row per session (done, today,
+// or when you want), each one as a run or on the bike.
 function renderPlanCard(week, today, ctx) {
-  const { DOW_SHORT, dayIdxOf, baseKm, lighter, fmtKm, RUN_KM, plan, fixed, extra, planTotal } = week;
-  const { tIdx, dateOfDay, todaySession, nextRunDate } = today;
-  const { ranToday, todayStr, daysSince, score } = ctx;
+  const { DOW_SHORT, dayIdxOf, baseKm, lighter, fmtKm, RUN_KM, plan, fixed, extra } = week;
+  const { tIdx, dateOfDay, todaySession, bikeOnly, nextRunDate } = today;
+  const { ranToday, todayStr, daysSinceSession, score } = ctx;
   const fmtD = (iso) => { const [, m, d] = iso.split("-"); return `${+d}/${+m}`; };
   document.getElementById("planHint").textContent = `semana del ${fmtD(dateOfDay(0))} al ${fmtD(dateOfDay(6))}`;
-  const doneKm = plan.filter((s) => s.done).reduce((t, s) => t + (s.done.distanceKm || 0), 0);
+  const doneS = plan.filter((s) => s.done);
+  const doneKm = doneS.filter((s) => !isBike(s.done)).reduce((t, s) => t + (s.done.distanceKm || 0), 0);
+  const doneBikeMin = doneS.filter((s) => isBike(s.done)).reduce((t, s) => t + (s.done.durationMin || 0), 0);
+  const doneFixed = fixed.filter((s) => s.done).length;
+  const doneWhat = [doneKm > 0 ? `${fmtKm(doneKm)} km corriendo` : "", doneBikeMin > 0 ? `${Math.round(doneBikeMin)} minutos de bici` : ""].filter(Boolean).join(" y ");
   document.getElementById("planSum").innerHTML = `
-    <div class="plan-total"><span class="mono">${fmtKm(doneKm)}</span><small> / ${fmtKm(planTotal)} km</small></div>
+    <div class="plan-total"><span class="mono">${doneFixed}</span><small> / 3 sesiones${extra.done ? " + la opcional" : ""}</small></div>
     <div class="plan-meta">
       <span class="pill ${lighter ? "warning" : "good"}">${lighter ? "semana liviana" : "semana de progresión"}</span>
-      <span>${fixed.filter((s) => s.done).length} de 3 carreras${extra.done ? " + la opcional" : " · la cuarta es opcional"} · tu base reciente: ${fmtKm(baseKm)} km/semana</span>
+      <span>${doneWhat ? `llevás ${doneWhat}` : "cada sesión, corriendo o en bici"}${extra.done ? "" : " · la cuarta es opcional"} · tu base reciente corriendo: ${fmtKm(baseKm)} km/semana</span>
     </div>
-    <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, (doneKm / planTotal) * 100).toFixed(0)}%"></div></div>`;
+    <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, (doneFixed / 3) * 100).toFixed(0)}%"></div></div>`;
   // When "¿Qué entrenar hoy?" says rest, the plan must say the same: today's
   // session is shown as moved to tomorrow, and "Enviar al reloj" schedules it there.
-  const restToday = !ranToday && daysSince != null && score < 50;
+  const restToday = !ranToday && daysSinceSession != null && score < 50;
   const tomorrow = tIdx < 6 ? dateOfDay(tIdx + 1) : null;
   // Compact rows: day · session · km · state. Only the next pending session
   // starts unfolded (with its instructions and "Enviar al reloj"); tap any
@@ -2959,14 +3038,23 @@ function renderPlanCard(week, today, ctx) {
     const moved = restToday && !s.done && s === todaySession;
     const state = s.done ? "done" : moved ? "next" : s === todaySession ? "today" : "next";
     const date = moved && tomorrow ? tomorrow : s === todaySession ? todayStr : nextRunDate;
+    const doneBike = s.done && isBike(s.done);
+    // On a bike-only day (a run yesterday), today's row offers the bike; the run goes from tomorrow.
+    const runDate = state === "today" && bikeOnly && tomorrow ? tomorrow : date;
     const right = s.done
-      ? `<span class="plan-ok">✓ ${String(Math.round(s.done.distanceKm * 10) / 10).replace(".", ",")} km</span>`
-      : sendButtonHtml({ name: s.name, km: s.km, how: s.how, steps: s.steps, date }, s.key);
+      ? `<span class="plan-ok">✓ ${doneBike ? `${Math.round(s.done.durationMin || 0)} minutos de bici` : `${String(Math.round(s.done.distanceKm * 10) / 10).replace(".", ",")} km`}</span>`
+      : sendChoicesHtml([{ name: s.name, km: s.km, how: s.how, steps: s.steps, date: runDate }, { ...s.bike, date }]);
     const tag = moved ? `<span class="plan-flag rest">hoy descanso · ${tomorrow ? "pasa a mañana" : "pendiente"}</span>`
-      : state === "today" ? `<span class="plan-flag">hoy</span>` : s.optional && !s.done ? `<span class="plan-flag">si tenés ganas</span>` : "";
-    return `<div class="plan-row ${state}${open ? " open" : ""}" style="--tone:var(--t-${s.tone})" tabindex="0" aria-expanded="${open}">
+      : state === "today" ? `<span class="plan-flag">${bikeOnly ? "hoy, en bici" : "hoy"}</span>` : s.optional && !s.done ? `<span class="plan-flag">si tenés ganas</span>` : "";
+    const title = doneBike
+      ? `<span class="plan-kind">Bici${s.key === "long" ? " · la larga" : s.optional ? " · opcional" : ""}</span><b class="mono">${Math.round(s.done.durationMin || 0)} minutos</b>`
+      : `<span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${s.done ? "" : `<span class="plan-or">o bici ${s.bike.min} minutos</span>`}`;
+    const more = s.done
+      ? (doneBike ? planCheckHtml(bikeCheck(s.bike.min, s.done), s.done.id) : `<p>${s.how}</p>${planCheckHtml(planCheck(s, s.done, null), s.done.id)}`)
+      : `<p><b>Corriendo:</b> ${s.how}</p><p class="plan-steps">⌚ ${stepsText(s.steps)}</p><p><b>En bici:</b> ${s.bike.how}</p><p class="plan-steps">⌚ ${stepsText(s.bike.steps, "cycling")}</p>`;
+    return `<div class="plan-row ${state}${open ? " open" : ""}" style="--tone:var(--t-${doneBike ? "pink" : s.tone})" tabindex="0" aria-expanded="${open}">
       <div class="plan-day">${s.done ? `<b>${DOW_SHORT[dayIdxOf(s.done.date)]}</b><small>${fmtD(s.done.date.slice(0, 10))}</small>` : state === "today" ? "<b>Hoy</b>" : "<b>Cuando quieras</b>"}</div>
-      <div class="plan-body"><div class="plan-title"><span class="plan-kind">${s.kind}</span><b class="mono">${fmtKm(s.km)} km</b>${tag}</div><div class="plan-more"><p>${s.how}</p>${s.done ? planCheckHtml(planCheck(s, s.done, null), s.done.id) : `<p class="plan-steps">⌚ ${stepsText(s.steps)}</p>`}</div></div>
+      <div class="plan-body"><div class="plan-title">${title}${tag}</div><div class="plan-more">${more}</div></div>
       <div class="plan-act">${right}</div>
     </div>`;
   }).join("");
@@ -2982,8 +3070,8 @@ function renderPlanCard(week, today, ctx) {
       if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("plan-row")) { e.preventDefault(); toggle(e.target); }
     });
   }
-  // Refine the verdicts with each done run's splits (first km, halves).
-  for (const s of plan.filter((x) => x.done && x.done.hasDetail !== false)) {
+  // Refine the verdicts of the done runs with their splits (first km, halves).
+  for (const s of plan.filter((x) => x.done && !isBike(x.done) && x.done.hasDetail !== false)) {
     fetch(`./data/details/${s.done.id}.json`, { cache: "force-cache" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { const el = document.querySelector(`.plan-check[data-act="${s.done.id}"]`); if (d && el) el.outerHTML = planCheckHtml(planCheck(s, s.done, d), s.done.id); })
@@ -3001,12 +3089,14 @@ function renderPlanCard(week, today, ctx) {
     } else box.hidden = true;
   }
   setParas("planCaption", [
-    `Plan de base para volver a la constancia: 3 carreras por semana de ${fmtKm(RUN_KM)} kilómetros o más, una de ellas un poco más larga, y una cuarta opcional. La meta de la semana se cumple con las 3; la opcional suma por encima.`,
-    `No hay días fijos: corrés cuando te queda bien y cada carrera completa la siguiente. Una carrera tan larga como la larga cuenta como la larga. Lo ideal es dejar un día entre carreras.`,
-    `Cuando lo que venís corriendo supere eso, la semana sube alrededor de un 10%, y 1 de cada 4 semanas es más liviana para asimilar.`,
-    `Como tus recorridos tienen subidas, el ritmo se juzga con el ritmo ajustado por desnivel de Garmin (lo que habrías corrido en llano), cuando está.`,
-    `"Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el Forerunner 265, en "Entrenamientos", cuando el reloj sincroniza con el teléfono.`,
-    `"Armar otro entrenamiento" te deja mandar lo que vos quieras, fuera del plan: una carrera, pasadas, ritmo sostenido, progresivo, fartlek o cuestas.`,
+    `Plan de base para volver a la constancia: 3 sesiones por semana, una de ellas un poco más larga, y una cuarta opcional. La meta de la semana se cumple con las 3; la opcional suma por encima.`,
+    `Cada sesión la hacés como tengas ganas ese día: corriendo (${fmtKm(RUN_KM)} kilómetros o más) o en la bici estática (${BIKE_MIN} minutos). Puede ser toda la semana en bici, toda corriendo, o mezclado.`,
+    `No hay días fijos: cada carrera o sesión de bici completa la siguiente. Una carrera tan larga como la larga cuenta como la larga. Una sesión de bici de menos de ${BIKE_MIN_SESSION} minutos no cuenta.`,
+    `Lo ideal es dejar un día entre carreras. La bici no tiene impacto: al día siguiente de correr, la sesión se te ofrece en bici.`,
+    `Los kilómetros de la semana suben alrededor de un 10% cuando lo que venís corriendo supera el plan, y 1 de cada 4 semanas es más liviana para asimilar. La bici suma a la carga, al estado físico y al puntaje del día, pero no a los kilómetros.`,
+    `Como tus recorridos tienen subidas, el ritmo se juzga con el ritmo ajustado por desnivel de Garmin (lo que habrías corrido en llano), cuando está. En la bici no hay ritmo: se guía por esfuerzo y por la cadencia que muestra la bici.`,
+    `"Enviar al reloj" la agenda en Garmin Connect para esa fecha: aparece en el Forerunner 265, en "Entrenamientos", cuando el reloj sincroniza con el teléfono. La de bici se usa empezando la actividad "Bici indoor" en el reloj.`,
+    `"Armar otro entrenamiento" te deja mandar lo que vos quieras, fuera del plan: una carrera, pasadas, ritmo sostenido, progresivo, fartlek, cuestas o bici.`,
   ]);
 }
 
@@ -4090,6 +4180,69 @@ function renderRunReport(ctx) {
   select(runs[0]);
 }
 
+// ---------- Tus sesiones de bici ----------
+// The stationary bike gives time, heart rate, calories and load (no distance
+// or pace without a sensor): the list, this month and the last 4 weeks, and
+// the average heart rate of the last sessions against the ones before.
+function renderBikes(ctx) {
+  const { bikes, estLoad, med, daysAgo } = ctx;
+  const $ = (id) => document.getElementById(id);
+  const DOW3 = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const minOf = (l) => Math.round(l.reduce((t, a) => t + (a.durationMin || 0), 0));
+  $("bikesHint").textContent = bikes.length ? `${bikes.length} en total` : "";
+  setParas("bikeCaption", [
+    `Aparecen las actividades de bici del reloj: en el Forerunner 265, empezá la actividad "Bici indoor" (o el entrenamiento de bici que mandaste desde el plan).`,
+    `Sin un sensor conectado, el reloj mide el tiempo y la frecuencia cardíaca desde la muñeca, no la distancia ni la velocidad. Por eso la bici se cuenta en minutos.`,
+    `La carga de cada sesión sale de la duración y la frecuencia cardíaca, igual que en las carreras, y suma al estado físico, la fatiga y el puntaje del día.`,
+    `Algunas bicis Technogym transmiten la cadencia o la potencia por Bluetooth: si la tuya lo hace, podés agregarla en el reloj desde Sensores y accesorios, y Garmin la guarda con la sesión.`,
+  ]);
+  if (!bikes.length) {
+    $("bikeSum").innerHTML = `<p class="caption">Todavía no hay sesiones de bici. Cuando hagas la primera con el reloj, aparece acá con su tiempo, su pulso y su carga.</p>`;
+    $("bikeList").innerHTML = "";
+    return;
+  }
+  const month = bikes.filter((a) => a.date.slice(0, 7) === ym);
+  const last28 = bikes.filter((a) => daysAgo(a.date) < 28);
+  const tiles = [
+    { label: "Este mes", value: String(month.length), unit: month.length === 1 ? "sesión" : "sesiones" },
+    { label: "Minutos este mes", value: String(minOf(month)), unit: "minutos" },
+    { label: "Por semana", value: String(Math.round(minOf(last28) / 4)), unit: "minutos, últimas 4 semanas" },
+  ];
+  // Same bike, same resistance: fewer beats per minute for the same work means
+  // better fitness. Only with 6 sessions of 20 minutes or more, 3 against 3.
+  const withHr = bikes.filter((a) => a.avgHr && (a.durationMin || 0) >= 20);
+  let hrNote = "";
+  if (withHr.length >= 6) {
+    const avg = (l) => l.reduce((t, a) => t + a.avgHr, 0) / l.length;
+    const cur = avg(withHr.slice(0, 3)), prev = avg(withHr.slice(3, 6)), d = Math.round(cur - prev);
+    hrNote = insightHtml(d <= -3 ? "Pulso más bajo" : d >= 3 ? "Pulso más alto" : "Pulso parejo", d <= -3 ? "good" : d >= 3 ? "watch" : "",
+      ` Pulso medio de tus últimas 3 sesiones: ${Math.round(cur)} ppm; de las 3 anteriores: ${Math.round(prev)} ppm. Con la misma resistencia y cadencia, un pulso más bajo es señal de mejor forma; si subiste la resistencia, es normal que suba.`);
+  }
+  $("bikeSum").innerHTML = `<div class="evo-grid">${tiles.map((x) => `<div class="evo-tile"><span class="label">${x.label}</span><span class="value">${x.value}</span><span class="delta flat">${x.unit}</span></div>`).join("")}</div>` +
+    (hrNote ? `<p class="caption bike-hr">${hrNote}</p>` : "");
+  const PAGE = 6;
+  let shown = PAGE;
+  const row = (a) => {
+    const d = new Date(a.date.slice(0, 10) + "T12:00:00");
+    const plan = PLAN_MATCH.get(a.id);
+    const meta = [a.avgHr ? `pulso medio ${Math.round(a.avgHr)} ppm` : "", a.maxHr ? `máximo ${Math.round(a.maxHr)}` : "", a.calories ? `${Math.round(a.calories)} kcal` : "", `carga ${Math.round(estLoad(a))}`].filter(Boolean).join(" · ");
+    return `<div class="run-row bike-row">
+      <span class="run-date"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}/${d.getMonth() + 1}</b></span>
+      <span class="run-main"><span class="run-km mono">${Math.round(a.durationMin || 0)} <small>minutos</small></span><span class="run-meta">${meta}</span></span>
+      ${plan ? `<span class="run-tag">del plan${plan.key === "long" ? " · la larga" : plan.optional ? " · opcional" : ""}</span>` : "<span></span>"}
+      <span></span>
+    </div>`;
+  };
+  const draw = () => {
+    $("bikeList").innerHTML = bikes.slice(0, shown).map(row).join("");
+    $("bikeMore").hidden = shown >= bikes.length;
+  };
+  $("bikeMore").addEventListener("click", () => { shown += PAGE * 2; draw(); });
+  draw();
+}
+
 // ---------- Informe de carrera: the analysis of one run ----------
 // Every topic compares the run with the same base (your runs before it, at a
 // similar distance) and adds its findings to the same report.
@@ -4776,7 +4929,7 @@ const ABBR = (() => {
 (function () {
   const TABS = {
     hoy: ["sec-hoy", "sec-plan", "sec-well", "sec-bienestar"],
-    carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-history", "sec-shoes"],
+    carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-bikes", "sec-history", "sec-shoes"],
     progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
   };
   // Folded sections: a row button with data-fold="id,id" shows/hides them
@@ -4908,15 +5061,29 @@ let SNAP_LM = null; // Last-Modified of the snapshot this page loaded (GitHub Pa
 let WELLNESS_DAYS = null; // { "YYYY-MM-DD": { steps, resting_hr, hrv, stress_avg, ... } } // "hoy 17:01": when the data last changed (set in main)
 function sentMap() { try { return JSON.parse(localStorage.getItem(SENT_KEY) || "{}"); } catch { return {}; } }
 function sentId(w) { return w.date + "|" + w.name; }
+// The button's text: a run picks kilometres, the bike (sport "cycling") minutes.
+const sendLabel = (w) => w.sport === "cycling" ? "⌚ Bici: elegir minutos y enviar al reloj" : "⌚ Correr: elegir kilómetros y enviar al reloj";
 function sendButtonHtml(w) {
   // Source of truth: what the last sync saw on the Garmin calendar that day.
   const onCal = GARMIN_SCHED && GARMIN_SCHED.find((x) => x.date === w.date);
   if (onCal) return `<span class="send-ok">⌚ Agendado en Garmin<small>${escAttr(onCal.title)}</small></span>`;
-  // Sent from this device but not synced yet. If a sync newer than the send
-  // doesn't show it, it was deleted in Garmin Connect: offer the button again.
+  if (isSentHere(w)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
+  return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">${sendLabel(w)}</button>`;
+}
+// Sent from this device but not synced yet. If a sync newer than the send
+// doesn't show it, it was deleted in Garmin Connect: offer the button again.
+function isSentHere(w) {
   const sentAt = sentMap()[sentId(w)];
-  if (sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000)) return `<span class="send-ok">⌚ En el reloj ✓</span>`;
-  return `<button type="button" class="send-btn" data-w="${encodeURIComponent(JSON.stringify(w))}">⌚ Elegir kilómetros y enviar al reloj</button>`;
+  return !!sentAt && !(GARMIN_SCHED && SNAPSHOT_AT > sentAt + 5 * 60_000);
+}
+// A session that can be a run or the bike: one button each, unless one of
+// them is already on the watch for that day (then only that one shows).
+function sendChoicesHtml(ws) {
+  ws = ws.filter(Boolean);
+  if (!ws.length) return "";
+  const done = ws.find((w) => (GARMIN_SCHED && GARMIN_SCHED.some((x) => x.date === w.date)) || isSentHere(w));
+  if (done) return sendButtonHtml(done);
+  return `<div class="send-choices">${ws.map(sendButtonHtml).join("")}</div>`;
 }
 
 
@@ -4931,22 +5098,32 @@ function openWorkoutEditor(btn) {
   const form = document.createElement("form");
   form.className = "wk-form";
   form.dataset.orig = btn.dataset.w;
-  // Distance first: it's what you most often change ("hoy tengo ganas de 7").
-  const quick = [...new Set([3, 5, 7, 10, w.km])].sort((a, b) => a - b);
-  form.innerHTML = `
+  const bike = w.sport === "cycling";
+  // Distance (or minutes, on the bike) first: it's what you most often change ("hoy tengo ganas de 7").
+  const quick = bike ? [...new Set([30, 45, 60, w.min])].sort((a, b) => a - b) : [...new Set([3, 5, 7, 10, w.km])].sort((a, b) => a - b);
+  form.innerHTML = (bike ? `
+    <div class="wk-f">¿Cuántos minutos de bici tenés ganas de hacer?
+      <div class="wk-km">
+        <button type="button" class="wk-step" data-d="-5" aria-label="5 minutos menos">−</button>
+        <input name="min" type="number" inputmode="numeric" min="10" max="240" step="1" required value="${w.min}" aria-label="Minutos">
+        <button type="button" class="wk-step" data-d="5" aria-label="5 minutos más">+</button>
+      </div>
+      <div class="wk-quick">${quick.map((k) => `<button type="button" class="wk-q" data-v="${k}">${k}</button>`).join("")}</div>
+      <small class="wk-prop">Propuesta del plan: ${w.min} minutos</small>
+    </div>` : `
     <div class="wk-f">¿Cuántos kilómetros tenés ganas de correr?
       <div class="wk-km">
         <button type="button" class="wk-step" data-d="-0.5" aria-label="Medio kilómetro menos">−</button>
         <input name="km" type="number" inputmode="decimal" min="0.5" max="50" step="0.1" required value="${w.km}" aria-label="Kilómetros">
         <button type="button" class="wk-step" data-d="0.5" aria-label="Medio kilómetro más">+</button>
       </div>
-      <div class="wk-quick">${quick.map((k) => `<button type="button" class="wk-q" data-km="${k}">${String(k).replace(".", ",")}</button>`).join("")}</div>
+      <div class="wk-quick">${quick.map((k) => `<button type="button" class="wk-q" data-v="${k}">${String(k).replace(".", ",")}</button>`).join("")}</div>
       <small class="wk-prop">Propuesta del plan: ${String(w.km).replace(".", ",")} kilómetros</small>
-    </div>
+    </div>`) + `
     <label class="wk-f">Fecha<input name="date" type="date" min="${isoLocal(today)}" max="${isoLocal(max)}" required value="${w.date < isoLocal(today) ? isoLocal(today) : w.date}"></label>
     <label class="wk-f">Nombre en el reloj<input name="name" maxlength="40" required value="${escAttr(w.name)}"></label>
     <label class="wk-f">Indicaciones<textarea name="how" rows="3" maxlength="900">${escAttr(ABBR.text(w.how || ""))}</textarea></label>
-    ${w.steps && w.steps.length ? `<label class="wk-check"><input type="checkbox" name="guided" checked> <span>Guiado paso a paso: el reloj te avisa cada cambio y si vas fuera de ritmo<small class="wk-steps">${escAttr(stepsText(w.steps))}</small></span></label>` : ""}
+    ${w.steps && w.steps.length ? `<label class="wk-check"><input type="checkbox" name="guided" checked> <span>${bike ? "Guiado paso a paso: el reloj te avisa cada cambio" : "Guiado paso a paso: el reloj te avisa cada cambio y si vas fuera de ritmo"}<small class="wk-steps">${escAttr(stepsText(w.steps, w.sport))}</small></span></label>` : ""}
     <div class="wk-actions"><button type="submit" class="send-btn">⌚ Enviar al reloj</button><button type="button" class="wk-cancel">Cancelar</button></div>`;
   btn.closest(".plan-row")?.classList.add("editing");
   btn.replaceWith(form);
@@ -4955,8 +5132,18 @@ function openWorkoutEditor(btn) {
 // Live preview while editing the distance: name and guided steps follow it.
 function syncWorkoutEditor(form) {
   const orig = JSON.parse(decodeURIComponent(form.dataset.orig));
+  if (orig.sport === "cycling") {
+    const min = Math.round(Number(form.elements.min.value));
+    form.querySelectorAll(".wk-q").forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === min));
+    if (!(min >= 10 && min <= 240)) return;
+    const nameEl = form.elements.name, re = /\d+\s?min/;
+    if (nameEl.dataset.auto !== "0" && re.test(orig.name)) nameEl.value = orig.name.replace(re, min + " min");
+    const st = form.querySelector(".wk-steps");
+    if (st && orig.steps) st.textContent = stepsText(min === orig.min ? orig.steps : bikeStepsLike(orig.steps, min), "cycling");
+    return;
+  }
   const km = Math.round(Number(String(form.elements.km.value).replace(",", ".")) * 10) / 10;
-  form.querySelectorAll(".wk-q").forEach((b) => b.classList.toggle("on", Number(b.dataset.km) === km));
+  form.querySelectorAll(".wk-q").forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === km));
   if (!(km >= 0.5 && km <= 50)) return;
   const nameEl = form.elements.name;
   const k = (x) => String(x).replace(".", ",");
@@ -4968,13 +5155,35 @@ function syncWorkoutEditor(form) {
 function closeWorkoutEditor(form) {
   if (!form) return;
   form.closest(".plan-row")?.classList.remove("editing");
-  form.outerHTML = `<button type="button" class="send-btn" data-w="${form.dataset.orig}">⌚ Elegir kilómetros y enviar al reloj</button>`;
+  form.outerHTML = `<button type="button" class="send-btn" data-w="${form.dataset.orig}">${sendLabel(JSON.parse(decodeURIComponent(form.dataset.orig)))}</button>`;
+}
+// The plan's bike steps at another length: same notes (suave or moderado), new minutes.
+function bikeStepsLike(steps, min) {
+  const main = (steps || []).find((x) => x.kind === "run");
+  return bikeSteps(min).map((x) => (x.kind === "run" && main ? { ...x, note: main.note } : x));
 }
 function submitWorkoutEditor(form) {
   const f = new FormData(form);
   const today = isoLocal(new Date()), max = new Date();
   max.setDate(max.getDate() + 21);
   const orig = JSON.parse(decodeURIComponent(form.dataset.orig));
+  if (orig.sport === "cycling") {
+    const w = { sport: "cycling", name: String(f.get("name") || "").trim(), min: Math.round(Number(f.get("min"))), date: String(f.get("date") || ""), how: String(f.get("how") || "").trim() };
+    // The bike always goes step by step (it measures no distance): unticking "guiado" leaves one single block.
+    w.steps = !(w.min >= 10 && w.min <= 240) ? [] : f.get("guided") ? (w.min === orig.min ? orig.steps : bikeStepsLike(orig.steps, w.min)) : [{ kind: "run", end: { type: "time", s: w.min * 60 } }];
+    if (w.min !== orig.min && w.name === orig.name) w.name = w.name.replace(/\d+\s?min/, w.min + " min");
+    const problems = [];
+    if (!w.name) problems.push("poné un nombre");
+    if (!(w.min >= 10 && w.min <= 240)) problems.push("los minutos van de 10 a 240");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date) || w.date < today || w.date > isoLocal(max)) problems.push("la fecha tiene que ser de hoy a 3 semanas");
+    form.querySelector(".send-err")?.remove();
+    if (problems.length) {
+      form.querySelector(".wk-actions").insertAdjacentHTML("afterend", `<span class="send-err">Revisá: ${problems.join(", ")}.</span>`);
+      return;
+    }
+    sendWorkout(w, form.querySelector("button[type=submit]"), orig);
+    return;
+  }
   const w = {
     name: String(f.get("name") || "").trim(),
     km: Math.round(Number(String(f.get("km") || "").replace(",", ".")) * 10) / 10,
@@ -5018,7 +5227,7 @@ async function sendWorkout(w, btn, orig) {
     const d = await gh("/actions/workflows/push-workout.yml/dispatches", token, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "master", inputs: { name: w.name, distance_m: String(Math.round((w.km || 0) * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora", steps: w.steps && w.steps.length ? JSON.stringify(w.steps) : "" } }),
+      body: JSON.stringify({ ref: "master", inputs: { name: w.name, sport: w.sport === "cycling" ? "cycling" : "running", distance_m: w.sport === "cycling" ? "0" : String(Math.round((w.km || 0) * 1000)), date: w.date, description: w.how ? `${w.how} (Plan Bitácora)` : "Plan Bitácora", steps: w.steps && w.steps.length ? JSON.stringify(w.steps) : "" } }),
     });
     if (d.status === 401) { setSyncToken(null); throw new Error("El token venció o no es válido: pegá uno nuevo arriba."); }
     if (d.status === 403 || d.status === 404) throw new Error("GitHub no dejó lanzar el envío (¿el token tiene permiso de Actions?).");
@@ -5087,6 +5296,8 @@ function builderFieldsHtml(type, o) {
     case "progresivo":
       return two(num("km", "Kilómetros en total", 2, 42, 0.5), sel("part", "Parte rápida", [["third", "El último tercio"], ["half", "La última mitad"]]))
         + pace("pace", "Ritmo del final (minutos:segundos por kilómetro)");
+    case "bici":
+      return two(num("min", "Minutos", 10, 240, 5), sel("effort", "Intensidad", [["moderate", "Moderada: podés hablar en frases cortas"], ["easy", "Suave: hablás sin esfuerzo"]]));
   }
   return "";
 }
@@ -5110,8 +5321,8 @@ function refreshBuilder(form) {
   if (r.problems.length) {
     sum.innerHTML = `Revisá: ${escAttr(r.problems.join(", "))}.`;
   } else {
-    const est = r.km == null ? "libre: termina cuando apretás LAP" : `unos ${String(r.km).replace(".", ",")} kilómetros y ${r.min} minutos${r.open ? ", más la vuelta a la calma" : ""}`;
-    sum.innerHTML = `${escAttr(stepsText(r.steps))}<small>${escAttr(est)}</small>`;
+    const est = r.sport === "cycling" ? `${r.min} minutos de bici` : r.km == null ? "libre: termina cuando apretás LAP" : `unos ${String(r.km).replace(".", ",")} kilómetros y ${r.min} minutos${r.open ? ", más la vuelta a la calma" : ""}`;
+    sum.innerHTML = `${escAttr(stepsText(r.steps, r.sport))}<small>${escAttr(est)}</small>`;
   }
   const nameEl = form.elements.name, howEl = form.elements.how;
   if (nameEl.dataset.auto !== "0") nameEl.value = r.name;
@@ -5175,7 +5386,7 @@ function openBuilder(host) {
     const f = new FormData(form);
     const max = new Date();
     max.setDate(max.getDate() + 21);
-    const w = { name: String(f.get("name") || "").trim(), date: String(f.get("date") || ""), how: String(f.get("how") || "").trim(), km: r.km || 0, steps: r.steps };
+    const w = { name: String(f.get("name") || "").trim(), date: String(f.get("date") || ""), how: String(f.get("how") || "").trim(), km: r.km || 0, steps: r.steps, ...(r.sport ? { sport: r.sport, min: r.min } : {}) };
     const problems = [...r.problems];
     if (!w.name) problems.push("poné un nombre");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date) || w.date < isoLocal(new Date()) || w.date > isoLocal(max)) problems.push("la fecha tiene que ser de hoy a 3 semanas");

@@ -1,16 +1,25 @@
 import { getGarminClient, rawGet, rawPost, rawDelete, RAW_ENDPOINTS } from "../garmin/client.js";
 import { getDb } from "../db/db.js";
 import { toGarminSteps, type StepSpec } from "./structured.js";
-import type { WorkoutRequest } from "./request.js";
+import type { WorkoutRequest, WorkoutSport } from "./request.js";
+
+// Garmin's workout sport types. A "cycling" workout is offered on the watch
+// when you start a bike activity (on the Forerunner 265, "Bici indoor").
+const SPORT_TYPE = {
+  running: { sportTypeId: 1, sportTypeKey: "running" },
+  cycling: { sportTypeId: 2, sportTypeKey: "cycling" },
+} as const;
 
 /**
- * Builds a running workout for Garmin Connect. With `steps`, a step-by-step
- * workout (warm-up, pace-targeted blocks, repeats, cool-down — see
- * structured.ts); without, one distance step. Either way the instructions go
- * in the step note too: the watch shows the step (and its note) during the
- * run, while the workout description only lives in Garmin Connect.
+ * Builds a workout for Garmin Connect: a run, or a session on the stationary
+ * bike. With `steps`, a step-by-step workout (warm-up, blocks, repeats,
+ * cool-down — see structured.ts); without, one distance step (runs only).
+ * Either way the instructions go in the step note too: the watch shows the
+ * step (and its note) during the session, while the workout description only
+ * lives in Garmin Connect.
  */
-export function buildRunningWorkout(opts: { name: string; distanceMeters: number; description?: string; steps?: StepSpec[] }) {
+export function buildWorkout(opts: { name: string; sport?: WorkoutSport; distanceMeters: number; description?: string; steps?: StepSpec[] }) {
+  const sportType = SPORT_TYPE[opts.sport ?? "running"];
   const note = (opts.description ?? "").replace(/\s*\(Plan Bitácora\)\s*$/, "").trim();
   const workoutSteps = opts.steps?.length
     ? toGarminSteps(opts.steps)
@@ -18,15 +27,15 @@ export function buildRunningWorkout(opts: { name: string; distanceMeters: number
   return {
     workoutName: opts.name,
     description: opts.description || opts.name,
-    sportType: { sportTypeId: 1, sportTypeKey: "running" },
-    workoutSegments: [{ segmentOrder: 1, sportType: { sportTypeId: 1, sportTypeKey: "running" }, workoutSteps }],
+    sportType,
+    workoutSegments: [{ segmentOrder: 1, sportType, workoutSteps }],
   };
 }
 
 /** What scheduling a workout needs from Garmin (injected, so it can be tested without Garmin). */
 export interface WorkoutOps {
   findOnDate(date: string): Promise<{ title: string }[]>;
-  create(workout: ReturnType<typeof buildRunningWorkout>): Promise<string>; // the new workoutId
+  create(workout: ReturnType<typeof buildWorkout>): Promise<string>; // the new workoutId
   schedule(workoutId: string, date: string): Promise<void>;
   remove(workoutId: string): Promise<void>;
 }
@@ -58,7 +67,7 @@ export async function scheduleWorkoutOnce(req: WorkoutRequest, ops: WorkoutOps, 
   }
   if (existing.some((w) => w.title.trim() === req.name)) return { status: "already-scheduled", scheduledDate: req.date };
 
-  const workoutId = await ops.create(buildRunningWorkout(req));
+  const workoutId = await ops.create(buildWorkout(req));
   try {
     await ops.schedule(workoutId, req.date);
   } catch (err) {
@@ -73,7 +82,7 @@ export async function scheduleWorkoutOnce(req: WorkoutRequest, ops: WorkoutOps, 
 }
 
 /** Creates the workout and schedules it on a date (once), so it syncs to the watch on its next Garmin Connect sync. */
-export async function pushRunningWorkout(req: WorkoutRequest): Promise<PushResult> {
+export async function pushWorkout(req: WorkoutRequest): Promise<PushResult> {
   const gc = await getGarminClient();
   const result = await scheduleWorkoutOnce(req, {
     findOnDate: (date) => listCalendarWorkouts(date, date),

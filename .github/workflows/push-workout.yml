@@ -1,8 +1,8 @@
 name: Push workout to watch
 
 # Triggered by the PWA's "Enviar al reloj" button (workflow_dispatch with the
-# same fine-grained token as "Sincronizar ahora"). Creates a distance-goal
-# running workout in Garmin Connect and schedules it on the given date; the
+# same fine-grained token as "Sincronizar ahora"). Creates a run or a
+# stationary-bike workout in Garmin Connect and schedules it on the given date; the
 # Forerunner picks it up on its next sync with the phone.
 on:
   workflow_dispatch:
@@ -11,8 +11,13 @@ on:
         description: "Workout name (shown on the watch)"
         required: true
         type: string
+      sport:
+        description: "running, or cycling (stationary bike)"
+        required: false
+        type: string
+        default: "running"
       distance_m:
-        description: "Distance in meters"
+        description: "Distance in meters (0 for the bike)"
         required: true
         type: string
       date:
@@ -68,6 +73,7 @@ jobs:
           # Inputs go through env vars, never straight into the script, and
           # src/cli.ts validates them before anything reaches Garmin.
           WK_NAME: ${{ inputs.name }}
+          WK_SPORT: ${{ inputs.sport }}
           WK_DISTANCE_M: ${{ inputs.distance_m }}
           WK_DATE: ${{ inputs.date }}
           WK_DESC: ${{ inputs.description }}

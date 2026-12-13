@@ -5,7 +5,7 @@ import { hrTss } from "../src/sync/syncActivities.js";
 import { isIncompleteNight } from "../src/export/exportSnapshot.js";
 import { sleepHasGaps } from "../src/sync/syncWellness.js";
 import { checkWorkoutRequest } from "../src/workouts/request.js";
-import { scheduleWorkoutOnce, type WorkoutOps } from "../src/workouts/push.js";
+import { scheduleWorkoutOnce, buildWorkout, type WorkoutOps } from "../src/workouts/push.js";
 
 // ---- Workouts sent to the watch (format confirmed against Garmin) ----
 
@@ -106,6 +106,23 @@ test("a request is checked the same way from the app and from Claude", () => {
   assert.equal(bad.problems.length, 3); // name, distance, date
 });
 
+test("a bike workout goes as cycling, by time, never by distance or pace", () => {
+  const BIKE = '[{"kind":"warmup","end":{"type":"time","s":300}},{"kind":"run","end":{"type":"time","s":2100}},{"kind":"cooldown","end":{"type":"time","s":300}}]';
+  const ok = checkWorkoutRequest({ name: "Bici 45 min", sport: "cycling", distanceMeters: "0", date: "2026-12-05", steps: BIKE }, NOW);
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.request?.sport, "cycling");
+  const w = buildWorkout(ok.request!);
+  assert.deepEqual(w.sportType, { sportTypeId: 2, sportTypeKey: "cycling" });
+  assert.deepEqual(w.workoutSegments[0].sportType, w.sportType);
+  // Without a sport it's a run, as from copies of the app from before the bike.
+  assert.equal(checkWorkoutRequest({ name: "Suave 5 km", distanceMeters: 5000, date: "2026-12-05" }, NOW).request?.sport, "running");
+  assert.equal(buildWorkout({ name: "x", distanceMeters: 5000 }).sportType.sportTypeKey, "running");
+  const paced = '[{"kind":"run","end":{"type":"time","s":600},"pace":{"slow":6,"fast":5}}]';
+  assert.match(checkWorkoutRequest({ name: "Bici", sport: "cycling", distanceMeters: 0, date: "2026-12-05", steps: paced }, NOW).problems.join(), /without pace/);
+  assert.match(checkWorkoutRequest({ name: "Bici", sport: "cycling", distanceMeters: 0, date: "2026-12-05" }, NOW).problems.join(), /needs steps/);
+  assert.match(checkWorkoutRequest({ name: "Natación", sport: "swimming", distanceMeters: 500, date: "2026-12-05" }, NOW).problems.join(), /sport/);
+});
+
 function fakeGarmin(over: Partial<WorkoutOps> = {}) {
   const calls: string[] = [];
   const ops: WorkoutOps = {
@@ -117,7 +134,7 @@ function fakeGarmin(over: Partial<WorkoutOps> = {}) {
   };
   return { ops, calls };
 }
-const REQ = { name: "Pasadas 6x400 m", distanceMeters: 5000, date: "2026-12-05", description: "" };
+const REQ = { name: "Pasadas 6x400 m", sport: "running" as const, distanceMeters: 5000, date: "2026-12-05", description: "" };
 const FAST = { tries: 3, waitMs: 1 };
 
 test("the same name on the same date is not sent twice", async () => {
