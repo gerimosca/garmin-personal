@@ -1338,7 +1338,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-13b"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-13c"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -3315,7 +3315,7 @@ async function renderEvoZones(curList, detailCache) {
     document.getElementById("evoZoneBar").innerHTML = "";
     document.getElementById("evoZoneLegend").innerHTML = "";
     document.getElementById("evoZoneCoverage").textContent =
-      "Todavía no hay carreras con zonas de frecuencia cardíaca descargadas en este período (se completan de a poco en cada sync).";
+      "Todavía no hay carreras ni sesiones de bici con zonas de frecuencia cardíaca descargadas en este período (se completan de a poco en cada sync).";
     return;
   }
   document.getElementById("evoZoneBar").innerHTML = radialZoneSVG(
@@ -3324,18 +3324,27 @@ async function renderEvoZones(curList, detailCache) {
   document.getElementById("evoZoneLegend").innerHTML = zoneTotals
     .map((secs, i) => (secs > 0 ? `<span><span class="sw" style="background:${ZONE_COLORS[i]}"></span>Z${i + 1}${zoneLow[i] ? " ≥" + zoneLow[i] + " ppm" : ""} · ${Math.round(secs / 60)} min</span>` : ""))
     .join("");
-  document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} carreras del período con zonas de frecuencia cardíaca descargadas.`;
+  document.getElementById("evoZoneCoverage").textContent = `Basado en ${covered} de ${curList.length} entrenamientos del período (carreras y bici) con zonas de frecuencia cardíaca descargadas.`;
 }
 
 // The tiles, the efficiency note and the zones for one range (7 días … 1 año).
 function renderEvoRange(range, ctx) {
-  const { activities, pmcHist, detailCache, isoDay } = ctx;
+  const { activities, bikes = [], pmcHist, detailCache, isoDay } = ctx;
   const now = new Date();
   const prevEnd = new Date(now);
   prevEnd.setDate(prevEnd.getDate() - range.days);
 
   const cur = windowOf(activities, now, range.days);
   const prev = windowOf(activities, prevEnd, range.days);
+  // The bike sessions of each window (only the ones that count as a session).
+  const bikesOf = (endExclusive) => {
+    const end = new Date(endExclusive), start = new Date(end);
+    start.setDate(start.getDate() - range.days);
+    return bikes.filter((a) => { const d = new Date(a.date.slice(0, 10) + "T00:00:00"); return d > start && d <= end && countsAsSession(a); });
+  };
+  const bikeCur = bikesOf(now);
+  const bikePrev = bikesOf(prevEnd);
+  const bikeMin = (l) => l.reduce((s, a) => s + (a.durationMin || 0), 0);
 
   const kmCur = cur.reduce((s, a) => s + (a.distanceKm || 0), 0);
   const kmPrev = prev.reduce((s, a) => s + (a.distanceKm || 0), 0);
@@ -3350,7 +3359,9 @@ function renderEvoRange(range, ctx) {
   const ctlPast = ctlAt(pmcHist, isoDay(prevEnd));
 
   document.getElementById("evoGrid").innerHTML = [
-    evoTile(`Km en ${range.label.toLowerCase()}`, kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
+    evoTile(`Sesiones en ${range.label.toLowerCase()} · ${cur.length} corriendo, ${bikeCur.length} en bici`, cur.length + bikeCur.length, prev.length + bikePrev.length, true, (v) => String(v)),
+    evoTile("Km corriendo", kmCur, kmPrev, true, (v) => v.toFixed(1) + " km"),
+    evoTile("Minutos de bici", bikeMin(bikeCur), bikeMin(bikePrev), true, (v) => Math.round(v) + " min"),
     evoTile("Ritmo medio", paceCur, pacePrev, false, fmtPace),
     evoTile("Frecuencia cardíaca a ritmo parecido", hrCur, hrPrev, false, (v) => Math.round(v) + " ppm"),
     evoTile("VO2 máx. promedio", vo2Cur, vo2Prev, true, (v) => v.toFixed(0)),
@@ -3358,7 +3369,7 @@ function renderEvoRange(range, ctx) {
   ].join("");
   document.getElementById("evoEfficiencyNote").innerHTML = efficiencyNote(hrCur, hrPrev, paceRef, nCur, nPrev);
 
-  renderEvoZones(cur, detailCache);
+  renderEvoZones([...cur, ...bikeCur], detailCache);
 }
 
 // ---------- ¿Estás mejorando como corredor? ----------
