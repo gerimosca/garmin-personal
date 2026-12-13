@@ -518,8 +518,11 @@
   .send-host { margin-top: 8px; --tone: var(--t-teal); }
   .send-choices { display: flex; flex-wrap: wrap; gap: 8px; }
   .plan-or { font-size: .78rem; color: var(--ink-muted); }
-  .bike-row { cursor: default; }
-  .bike-row:hover { background: transparent; }
+  .bike-report { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+  .bike-rep-head { display: flex; flex-direction: column; gap: 4px; }
+  .bike-rep-head h3 { margin: 0; font-size: 1.05rem; }
+  .bike-streams { display: grid; gap: 10px; }
+  .bike-zones { display: grid; grid-template-columns: minmax(120px, 160px) 1fr; gap: 12px; align-items: center; }
   .bike-sum { margin-bottom: 10px; }
   .bike-hr { margin-top: 10px; }
   .plan-row.editing .plan-act { grid-column: 1 / -1; }
@@ -1102,6 +1105,7 @@
     <div class="bike-sum" id="bikeSum"></div>
     <div class="run-list" id="bikeList"></div>
     <button type="button" class="rep-open" id="bikeMore" hidden>Ver más sesiones de bici</button>
+    <div class="bike-report" id="bikeReport" hidden></div>
     <details class="fold-more info"><summary>ⓘ Sobre estos datos</summary><div class="caption paras" id="bikeCaption"></div></details>
   </section>
 
@@ -1257,6 +1261,16 @@
     </div>
     <div class="stats" id="statsRow"></div>
   </section>
+  <section class="card tone-pink" id="sec-mix">
+    <div class="card-head">
+      <h2 data-icon="⇄">Carreras y bici</h2>
+      <span class="hint">últimas 12 semanas</span>
+    </div>
+    <div class="eff-chart" id="mixWeeks"></div>
+    <div class="mini-legend" id="mixLegend"></div>
+    <div class="eff-chart" id="bikeMonths"></div>
+    <div class="caption paras" id="mixCaption"></div>
+  </section>
   <section class="card fold-toggle" id="sec-adv">
     <button type="button" class="adv-btn" id="advBtn" data-fold="sec-trends,sec-load,sec-evo" aria-expanded="false">
       <span><b>Análisis detallado</b><small>tendencias de cada métrica, carga y forma, evolución por período</small></span>
@@ -1324,7 +1338,7 @@
 <script>
 // Safety net: if anything in the main script fails (including a syntax error
 // on an older browser), show the error on screen instead of a blank page.
-var APP_BUILD = "2026-12-13a"; // bump on each panel release: the error message says which copy is running
+var APP_BUILD = "2026-12-13b"; // bump on each panel release: the error message says which copy is running
 (function () {
   function showFatal(msg) {
     var el = document.getElementById("errorMsg");
@@ -1494,6 +1508,7 @@ function renderTips(host, items, opts = {}) {
 // Hooks one section sets and another calls later (from clicks): module level,
 // so the section that replaces them reaches the one that calls them.
 let openRunReport = null;
+let openBikeReport = null; // set by renderBikes: opens a bike session's report
 let detailTipsFn = null;
 
 // render() only prepares the shared data and runs each section in order.
@@ -1551,6 +1566,7 @@ const RENDER_SECTIONS = [
   ["Para mejorar y tener en cuenta", renderAdvice],
   ["Informe de carrera", renderRunReport],
   ["Sesiones de bici", renderBikes],
+  ["Carreras y bici", renderMix],
   ["Tendencias", renderTrends],
   ["Zapatillas", renderShoes],
 ];
@@ -1575,14 +1591,17 @@ function renderHeader(ctx) {
   document.getElementById("footerGenerated").textContent = "datos de Garmin generados el " + syncedAt + " hs";
 
   const t = DATA.totals;
-  const freshness = t.daysSinceLastActivity == null ? "warning" : t.daysSinceLastActivity <= 7 ? "good" : t.daysSinceLastActivity <= 21 ? "warning" : "critical";
+  // Freshness counts the bike too: training is training.
+  const lastS = ctx.sessions[0];
+  const lastDays = lastS ? Math.round((new Date(new Date().toDateString()) - new Date(lastS.date.slice(0, 10) + "T00:00:00")) / 864e5) : t.daysSinceLastActivity;
+  const freshness = lastDays == null ? "warning" : lastDays <= 7 ? "good" : lastDays <= 21 ? "warning" : "critical";
   const firstYear = t.firstActivityDate ? new Date(t.firstActivityDate).getFullYear() : new Date().getFullYear();
   const yearsRunning = new Date().getFullYear() - firstYear;
   const stats = [
     { label: "Distancia total", value: t.totalDistanceKm.toFixed(0), unit: "km", tone: "blue" },
-    { label: "Carreras registradas", value: String(t.activityCount), unit: "", tone: "violet" },
+    { label: "Carreras registradas", value: String(t.activityCount), unit: ctx.bikes.length ? `y ${ctx.bikes.length} de bici` : "", tone: "violet", block: true },
     { tone: "teal", label: "Primera carrera registrada", value: t.firstActivityDate ? MONTHS_SHORT[Number(t.firstActivityDate.slice(5, 7)) - 1] + " " + t.firstActivityDate.slice(0, 4) : "—", unit: "hace " + yearsRunning + " años", block: true },
-    { label: "Última carrera", value: relDays(t.daysSinceLastActivity), unit: "", pill: freshness, tone: "pink" },
+    { label: "Último entrenamiento", value: relDays(lastDays), unit: lastS && isBike(lastS) ? "en bici" : lastS ? "corriendo" : "", pill: freshness, tone: "pink", block: true },
   ];
   document.getElementById("statsRow").innerHTML = stats.map(s => `
     <div class="stat" style="--tone:var(--t-${s.tone})">
@@ -1637,7 +1656,7 @@ function renderGoals(ctx) {
       const list = activities.filter((a) => a.year === y);
       const km = list.reduce((t, a) => t + (a.distanceKm || 0), 0);
       const goal = y === curYear ? annualGoal : (GOALS.annualKmGoals && GOALS.annualKmGoals[y]) || null;
-      return { y, km, n: list.length, goal };
+      return { y, km, n: list.length, nb: ctx.bikes.filter((a) => a.year === y).length, goal };
     });
     const maxKm = Math.max(1, ...rows.map((r) => Math.max(r.km, r.goal || 0)));
     host.innerHTML = `<span class="yh-title">Año por año</span>` + rows.map((r) => {
@@ -1649,7 +1668,7 @@ function renderGoals(ctx) {
       return `<div class="yh-row">
         <span class="yr">${r.y}</span>
         <div class="progress-track"><div class="progress-fill${met ? " over" : ""}" style="width:${pct.toFixed(1)}%"></div></div>
-        <span class="yh-val"><b>${Math.round(r.km)}</b>${r.goal ? " / " + r.goal : ""} km · ${r.n} carr.${state}</span>
+        <span class="yh-val"><b>${Math.round(r.km)}</b>${r.goal ? " / " + r.goal : ""} km · ${r.n} carr.${r.nb ? ` · ${r.nb} bici` : ""}${state}</span>
       </div>`;
     }).join("");
     host.hidden = false;
@@ -1852,7 +1871,11 @@ function renderPredictions(ctx) {
 
 // ---------- Drill-down: years -> months -> days ----------
 function renderPeriods(ctx) {
-  const { activities } = ctx;
+  const { activities, bikes } = ctx;
+  // The bars are running km; the bike sessions of each period go in its
+  // tooltip, its caption and the month's table (tap one to open its report).
+  const bikesIn = (year, month) => bikes.filter((a) => a.year === year && (month == null || a.month === month));
+  const bikeTxt = (l) => l.length ? `${l.length} de bici (${Math.round(l.reduce((t, a) => t + (a.durationMin || 0), 0))} minutos)` : "";
   const drillState = { year: null, month: null };
   const renderPeriodCompare = setupPeriodCompare(activities, drillState);
 
@@ -1884,7 +1907,8 @@ function renderPeriods(ctx) {
     if (drillState.year == null) {
       // Level: years
       const years = [...new Set(activities.map(a => a.year))].sort();
-      const rows = years.map(y => ({ key: y, label: y, ...aggregate(activitiesIn(y)) }));
+      const years2 = [...new Set([...years, ...bikes.map((a) => a.year)])].sort();
+      const rows = years2.map(y => ({ key: y, label: y, ...aggregate(activitiesIn(y)), bike: bikeTxt(bikesIn(y)) }));
       const maxKm = Math.max(...rows.map(r => r.distanceKm), 1);
       const nowYear = String(new Date().getFullYear());
       chartEl.hidden = false;
@@ -1901,7 +1925,7 @@ function renderPeriods(ctx) {
       // Level: months within year
       const rows = MONTHS_SHORT.map((label, i) => {
         const mo = String(i + 1).padStart(2, "0");
-        return { key: mo, label, ...aggregate(activitiesIn(drillState.year, mo)) };
+        return { key: mo, label, ...aggregate(activitiesIn(drillState.year, mo)), bike: bikeTxt(bikesIn(drillState.year, mo)) };
       });
       const maxKm = Math.max(...rows.map(r => r.distanceKm), 1);
       chartEl.hidden = false;
@@ -1910,19 +1934,22 @@ function renderPeriods(ctx) {
       tableWrap.hidden = true;
       document.getElementById("periodCompareWrap").hidden = true;
       const activeMonths = rows.filter(r => r.count > 0).length;
-      setParas("drillCaption", activeMonths
-        ? [`Corriste en ${activeMonths} de los 12 meses de ${drillState.year}.`, `Tocá un mes para ver cada carrera.`]
+      const yb = bikesIn(drillState.year);
+      setParas("drillCaption", activeMonths || yb.length
+        ? [activeMonths ? `Corriste en ${activeMonths} de los 12 meses de ${drillState.year}.` : "", yb.length ? `Además, ${bikeTxt(yb)} en el año.` : "", `Tocá un mes para ver cada carrera y cada sesión de bici.`]
         : [`Sin carreras registradas en ${drillState.year}.`]);
     } else {
       // Level: days within month -> table
-      const list = activitiesIn(drillState.year, drillState.month).sort((a, b) => b.date.localeCompare(a.date));
+      const runsM = activitiesIn(drillState.year, drillState.month), bikesM = bikesIn(drillState.year, drillState.month);
+      const list = [...runsM, ...bikesM].sort((a, b) => b.date.localeCompare(a.date));
       chartEl.innerHTML = "";
       chartEl.hidden = true; // otherwise its fixed height leaves an empty gap above the table
       tableWrap.hidden = list.length === 0;
       document.getElementById("drillTableBody").innerHTML = list.map(periodRowHtml).join("");
+      const monthTxt = `${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}`;
       captionEl.textContent = list.length
-        ? `${list.length} carrera${list.length === 1 ? "" : "s"} en ${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}.`
-        : `Sin carreras en ${MONTHS[Number(drillState.month) - 1]} de ${drillState.year}.`;
+        ? `${[runsM.length ? `${runsM.length} carrera${runsM.length === 1 ? "" : "s"}` : "", bikeTxt(bikesM)].filter(Boolean).join(" y ")} en ${monthTxt}.`
+        : `Sin carreras ni bici en ${monthTxt}.`;
       renderPeriodCompare();
     }
   }
@@ -1931,7 +1958,9 @@ function renderPeriods(ctx) {
   // drill-down click, so wiring once here (rather than per-render) is enough.
   document.getElementById("drillTableBody").addEventListener("click", (e) => {
     const row = e.target.closest("tr[data-id]");
-    if (row) openRunReport(Number(row.dataset.id));
+    if (!row) return;
+    if (row.dataset.bike) openBikeReport?.(Number(row.dataset.id));
+    else openRunReport(Number(row.dataset.id));
   });
   renderDrill();
 }
@@ -2006,7 +2035,7 @@ function pcTileHtml(label, aVal, bVal, higherIsBetter, fmt) {
 function periodBar(r, maxKm, isCurrent) {
   const h = Math.max((r.distanceKm / maxKm) * 100, r.count > 0 ? 4 : 2);
   return `
-    <button class="bar-col ${isCurrent ? "current" : ""}" data-key="${r.key}" data-tip="${r.label}: ${r.distanceKm} km en ${r.count} carrera${r.count === 1 ? "" : "s"}">
+    <button class="bar-col ${isCurrent ? "current" : ""}" data-key="${r.key}" data-tip="${r.label}: ${r.distanceKm} km en ${r.count} carrera${r.count === 1 ? "" : "s"}${r.bike ? " · " + r.bike : ""}">
       <span class="bar-label">${r.count > 0 ? r.distanceKm.toFixed(0) + `<span class="u"> km</span>` : ""}</span>
       <div class="bar-rect" style="height:${h}%"></div>
       <span class="bar-axis">${r.label}</span>
@@ -2019,6 +2048,16 @@ function wireBars(container, onPick) {
 }
 
 function periodRowHtml(a) {
+  if (isBike(a)) return `
+    <tr class="activity-row" data-id="${a.id}" data-bike="1">
+      <td>${fmtDateShort(a.date)}</td>
+      <td class="name-cell">Bici estática</td>
+      <td class="num dim">—</td>
+      <td class="num">${fmtDuration(a.durationMin)}</td>
+      <td class="num dim">—</td>
+      <td class="num ${a.avgHr == null ? "dim" : ""}">${a.avgHr != null ? a.avgHr + " ppm" : "sin frecuencia cardíaca"}</td>
+      <td class="dim" style="font-size:.78rem;">${a.device ?? "—"}</td>
+    </tr>`;
   return `
     <tr class="activity-row" data-id="${a.id}">
       <td>${fmtDateShort(a.date)}</td>
@@ -2632,7 +2671,7 @@ function renderLoadCaption(sessions, daysAgo) {
     ? [
         `Carga: cuánto te exigió cada carrera o sesión de bici, según la duración y la frecuencia cardíaca. La bici suma a la carga igual que correr.`,
         est ? `${est} de tus ${recent120.length} entrenamientos de los últimos 120 días no tienen frecuencia cardíaca: su carga se estima por duración${nBike ? "" : " y ritmo"}.` : "",
-        nBike ? `Los kilómetros por semana son solo de carrera; los puntos violetas debajo de cada barra son las sesiones de bici de esa semana.` : "",
+        nBike ? `Los kilómetros por semana son solo de carrera; los puntos violetas en la base de cada barra son las sesiones de bici de esa semana.` : "",
         `Estado físico: tu carga promedio de las últimas 6 semanas. Sube con la constancia.`,
         `Fatiga: tu carga promedio de la última semana.`,
         `Forma: estado físico menos fatiga hasta ayer, o sea cómo llegás al día. Es negativa cuando venís cargado y positiva cuando estás descansado.`,
@@ -2728,7 +2767,7 @@ function computeWeekFacts(ctx, wT) {
 function renderPlan(ctx) {
   const { DATA } = ctx;
   const week = buildWeekPlan(ctx);
-  const monthlyGoal = updateAutoGoals(week, ctx);
+  const { monthlyGoal, monthlySessions } = updateAutoGoals(week, ctx);
   matchRunsToPlan(week, ctx);
   const today = pickTodaySession(week, ctx);
   const sendable = renderTodaySuggestion(week, today, ctx);
@@ -2766,7 +2805,7 @@ function renderPlan(ctx) {
     submitWorkoutEditor(form);
   });
   renderTodayWellness(DATA);
-  return { monthlyGoal, baseKm: week.baseKm };
+  return { monthlyGoal, monthlySessions, baseKm: week.baseKm };
 }
 
 // ---------- Plan de la semana: the pieces ----------
@@ -2869,22 +2908,32 @@ function pickTodaySession(week, ctx) {
 // Automatic goals (goals.json "auto"): the month's goal follows this week's plan, and the year shows where the plan takes you.
 function updateAutoGoals(week, ctx) {
   const { DAY_MS, planTotal } = week;
-  const { now, MONTHLY_AUTO, renderProgress, kmThisMonth, ANNUAL_AUTO, annualGoal, kmThisYear } = ctx;
+  const { now, MONTHLY_AUTO, renderProgress, kmThisMonth, ANNUAL_AUTO, annualGoal, kmThisYear, sessions } = ctx;
   let { monthlyGoal } = ctx;
-  // Automatic goals (see MONTHLY_AUTO): this week's plan × the weeks in the
-  // month, rounded to 5 km; and the year-end total if you keep the plan.
+  let monthlySessions = null;
+  // Automatic goals (see MONTHLY_AUTO): the month counts sessions, runs or
+  // bike alike (3 a week × the weeks in the month), since each session can
+  // be either; and the year shows where the plan takes your running km.
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   if (MONTHLY_AUTO) {
-    monthlyGoal = Math.max(5, Math.round((planTotal * dim) / 7 / 5) * 5);
-    renderProgress("monthlyProgressFill", "monthlyProgressLabel", kmThisMonth, monthlyGoal, "según tu plan");
+    monthlyGoal = null;
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const mine = sessions.filter((a) => a.date.slice(0, 7) === ym && countsAsSession(a));
+    const bikeMin = Math.round(mine.filter(isBike).reduce((t, a) => t + (a.durationMin || 0), 0));
+    monthlySessions = { done: mine.length, goal: Math.round((3 * dim) / 7), dim, bikeMin, km: kmThisMonth };
+    const fill = document.getElementById("monthlyProgressFill");
+    fill.style.width = Math.min(100, (monthlySessions.done / monthlySessions.goal) * 100) + "%";
+    fill.classList.toggle("over", monthlySessions.done >= monthlySessions.goal);
+    const parts = [kmThisMonth > 0 ? `${kmThisMonth.toFixed(1)} km corriendo` : "", bikeMin > 0 ? `${bikeMin} minutos de bici` : ""].filter(Boolean);
+    document.getElementById("monthlyProgressLabel").innerHTML = `<span class="mono">${monthlySessions.done} / ${monthlySessions.goal} sesiones</span>${parts.length ? " · " + parts.join(" y ") : ""} · según tu plan`;
   }
   if (ANNUAL_AUTO && !annualGoal) {
     const yearEnd = new Date(now.getFullYear(), 11, 31, 23, 59);
     const weeksLeft = Math.max(0, (yearEnd - now) / (7 * DAY_MS));
     const proj = Math.round(kmThisYear + planTotal * weeksLeft);
-    renderProgress("annualProgressFill", "annualProgressLabel", kmThisYear, null, `si cumplís el plan, terminás el año con unos ${proj} km`);
+    renderProgress("annualProgressFill", "annualProgressLabel", kmThisYear, null, `si cumplís el plan corriendo, terminás el año con unos ${proj} km`);
   }
-  return monthlyGoal;
+  return { monthlyGoal, monthlySessions };
 }
 
 // This week's runs and bike sessions fill the sessions in order: a run as
@@ -3848,16 +3897,19 @@ const secs = (dMin) => Math.round(Math.abs(dMin) * 60);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function tipsForToday(env) {
-  const { factors, score, ranToday, wT, fmtHm, daysSince, now, kmThisWeek, weeklyAvgKm } = env;
+  const { factors, score, ranToday, wT, fmtHm, daysSinceSession, now, thisWeekActs } = env;
   const tips = [];
   const worst = factors.filter((f) => f.pts < 0).sort((a, b) => a.pts - b.pts)[0];
   if (score >= 75) tips.push(["good", ranToday ? "Ya entrenaste hoy y tu recuperación sigue alta: buen equilibrio entre carga y descanso." : `Puntaje ${score}/100: si tenías planeada una sesión de calidad, hoy es buen día.`]);
   if (wT && wT.sleep_score != null && wT.sleep_duration_s != null && wT.sleep_duration_s < 7 * 3600 && (!worst || worst.label !== "Sueño"))
     tips.push(["improve", `Dormiste ${fmtHm(wT.sleep_duration_s)}: llegar a 7–9 h es lo que más acelera la recuperación.`]);
-  if (daysSince != null && daysSince >= 4 && !ranToday) tips.push(["watch", `Hace ${daysSince} días que no corrés: retomá suave, la continuidad pesa más que una sesión dura.`]);
+  // Days without training at all (a run or the bike), and this week's sessions against the plan's 3.
+  if (daysSinceSession != null && daysSinceSession >= 4 && !ranToday) tips.push(["watch", `Hace ${daysSinceSession} días que no entrenás: retomá suave, corriendo o en bici; la continuidad pesa más que una sesión dura.`]);
   const dayIdx = (now.getDay() + 6) % 7;
-  if (dayIdx >= 3 && weeklyAvgKm > 0 && kmThisWeek < weeklyAvgKm * 0.5)
-    tips.push(["improve", `Esta semana llevás ${kmTxt(kmThisWeek)} de tus ~${kmTxt(weeklyAvgKm)} habituales y quedan ${plural(6 - dayIdx + 1, "día", "días")}.`]);
+  const doneWeek = (thisWeekActs || []).filter(countsAsSession).length;
+  const daysLeftWeek = 7 - dayIdx;
+  if (dayIdx >= 3 && doneWeek < 3 && 3 - doneWeek > Math.ceil(daysLeftWeek / 2))
+    tips.push(["improve", `Esta semana llevás ${doneWeek} de 3 sesiones y quedan ${plural(daysLeftWeek, "día", "días")}: con la bici podés entrenar dos días seguidos sin cargar las piernas.`]);
   return tips;
 }
 
@@ -3922,19 +3974,29 @@ function tipsForSummary(env) {
     if (pct >= 0) tips.push(["good", `Llevás ${kmTxt(kmThisYear)} en el año, ${pct.toFixed(0)}% más que a esta altura de ${ly} (${kmTxt(lastYtd)}).`]);
     else tips.push(["improve", `Llevás ${kmTxt(kmThisYear)} en el año, ${Math.abs(pct).toFixed(0)}% menos que a esta altura de ${ly} (${kmTxt(lastYtd)}).`]);
   }
-  const perWeek = runsIn(0, 27).length / 4;
-  const pwTxt = (perWeek.toFixed(1).replace(".0", "").replace(".", ",")) + (perWeek === 1 ? " carrera" : " carreras");
-  if (perWeek < 2) tips.push(["improve", `Promediás ${pwTxt} por semana en las últimas 4 semanas: con 3 por semana la base aeróbica crece bastante más rápido.`]);
-  else tips.push(["good", `Promediás ${pwTxt} por semana en las últimas 4 semanas.`]);
-  if (daysSince != null && daysSince > 10) tips.push(["watch", `Tu última carrera fue hace ${daysSince} días.`]);
+  const nBike4 = env.sessions.filter((a) => isBike(a) && countsAsSession(a) && env.daysAgo(a.date) <= 27).length;
+  const perWeek = (runsIn(0, 27).length + nBike4) / 4;
+  const pwTxt = (perWeek.toFixed(1).replace(".0", "").replace(".", ",")) + (perWeek === 1 ? " sesión" : " sesiones");
+  if (perWeek < 2) tips.push(["improve", `Promediás ${pwTxt} por semana en las últimas 4 semanas, entre carreras y bici: con 3 por semana la base aeróbica crece bastante más rápido.`]);
+  else tips.push(["good", `Promediás ${pwTxt} por semana en las últimas 4 semanas${nBike4 ? `, ${nBike4} de ellas en bici` : ""}.`]);
+  const dss = env.daysSinceSession;
+  if (dss != null && dss > 10) tips.push(["watch", `Tu último entrenamiento fue hace ${dss} días.`]);
   return tips;
 }
 
 function tipsForGoals(env) {
-  const { now, kmThisYear, monthlyGoal, kmThisMonth, annualGoal, baseKm, currentStreak, bestStreak, weeklyAvgKm } = env;
+  const { now, kmThisYear, monthlyGoal, monthlySessions, kmThisMonth, annualGoal, baseKm, currentStreak, bestStreak, weeklyAvgKm } = env;
   const tips = [];
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const day = now.getDate();
+  if (monthlySessions) {
+    const { done, goal } = monthlySessions, left = goal - done, daysLeft = dim - day;
+    const falta = left === 1 ? "falta 1 sesión" : `faltan ${left} sesiones`;
+    if (left <= 0) tips.push(["good", `Meta del mes cumplida: ${done} de ${goal} sesiones, entre carreras y bici.`]);
+    else if (done >= (goal * day) / dim) tips.push(["good", `Vas adelantado para la meta del mes: te ${falta}, corriendo o en bici.`]);
+    else if (daysLeft === 0) tips.push(["improve", `Hoy cierra el mes y ${falta} para la meta.`]);
+    else tips.push(["improve", `Para la meta del mes te ${falta} en ${plural(daysLeft, "día", "días")}, corriendo o en bici.`]);
+  }
   if (monthlyGoal) {
     const left = monthlyGoal - kmThisMonth, daysLeft = dim - day;
     if (left <= 0) tips.push(["good", `Meta del mes cumplida: ${kmTxt(kmThisMonth)} de ${kmTxt(monthlyGoal)}.`]);
@@ -3955,8 +4017,8 @@ function tipsForGoals(env) {
     }
     else tips.push([left / weeksLeft > weeklyAvgKm * 1.5 ? "watch" : "improve", `Para la meta anual te faltan ${kmTxt(left)}: ≈${kmTxt(left / weeksLeft)} por semana${weeklyAvgKm ? `, hoy promediás ${kmTxt(weeklyAvgKm)}` : ""}.`]);
   }
-  if (!monthlyGoal && !annualGoal) tips.push(["watch", "No tenés metas cargadas: definilas en docs/data/goals.json para ver cuánto te falta cada semana."]);
-  if (currentStreak === 0) tips.push(["improve", "No tenés racha activa: una carrera esta semana arranca una nueva."]);
+  if (!monthlyGoal && !monthlySessions && !annualGoal) tips.push(["watch", "No tenés metas cargadas: definilas en docs/data/goals.json para ver cuánto te falta cada semana."]);
+  if (currentStreak === 0) tips.push(["improve", "No tenés racha activa: una carrera o una sesión de bici esta semana arranca una nueva."]);
   else if (currentStreak >= bestStreak && currentStreak > 1) tips.push(["good", `Estás en tu mejor racha: ${currentStreak} semanas seguidas.`]);
   else if (bestStreak - currentStreak <= 3) tips.push(["improve", `Te ${bestStreak - currentStreak === 1 ? "falta 1 semana" : `faltan ${bestStreak - currentStreak} semanas`} para igualar tu mejor racha (${bestStreak}).`]);
   return tips;
@@ -4224,23 +4286,167 @@ function renderBikes(ctx) {
     (hrNote ? `<p class="caption bike-hr">${hrNote}</p>` : "");
   const PAGE = 6;
   let shown = PAGE;
+  let current = null;
   const row = (a) => {
     const d = new Date(a.date.slice(0, 10) + "T12:00:00");
     const plan = PLAN_MATCH.get(a.id);
-    const meta = [a.avgHr ? `pulso medio ${Math.round(a.avgHr)} ppm` : "", a.maxHr ? `máximo ${Math.round(a.maxHr)}` : "", a.calories ? `${Math.round(a.calories)} kcal` : "", `carga ${Math.round(estLoad(a))}`].filter(Boolean).join(" · ");
-    return `<div class="run-row bike-row">
+    const meta = [a.avgHr ? `pulso medio ${Math.round(a.avgHr)} ppm` : "", a.calories ? `${Math.round(a.calories)} kcal` : "", `carga ${Math.round(estLoad(a))}`].filter(Boolean).join(" · ");
+    return `<button type="button" class="run-row bike-row${a.id === current ? " active" : ""}" data-id="${a.id}">
       <span class="run-date"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}/${d.getMonth() + 1}</b></span>
       <span class="run-main"><span class="run-km mono">${Math.round(a.durationMin || 0)} <small>minutos</small></span><span class="run-meta">${meta}</span></span>
       ${plan ? `<span class="run-tag">del plan${plan.key === "long" ? " · la larga" : plan.optional ? " · opcional" : ""}</span>` : "<span></span>"}
-      <span></span>
-    </div>`;
+      <span class="run-chev" aria-hidden="true">›</span>
+    </button>`;
   };
   const draw = () => {
     $("bikeList").innerHTML = bikes.slice(0, shown).map(row).join("");
     $("bikeMore").hidden = shown >= bikes.length;
   };
+
+  // The report of the selected session (the newest by default).
+  const cache = new Map();
+  const report = (a, detail) => {
+    const before = bikes.filter((b) => b.date < a.date);
+    const plan = PLAN_MATCH.get(a.id);
+    const m = analyzeBike(a, detail, before, estLoad, plan ? plan.bike.min : null);
+    const d = new Date(a.date.slice(0, 10) + "T12:00:00");
+    const tone = m.intensity === "Intensa" ? "coral" : m.intensity === "Moderada" ? "amber" : "teal";
+    const kpi = (label, value, sub) => `<div class="evo-tile"><span class="label">${label}</span><span class="value">${value}</span>${sub ? `<span class="delta flat">${sub}</span>` : ""}</div>`;
+    const kpis = [
+      kpi("Duración", Math.round(a.durationMin || 0), "minutos"),
+      a.avgHr ? kpi("Pulso medio", Math.round(a.avgHr), "pulsaciones por minuto") : "",
+      a.maxHr ? kpi("Pulso máximo", Math.round(a.maxHr), "pulsaciones por minuto") : "",
+      kpi("Carga", Math.round(estLoad(a)), a.tss != null ? "por duración y pulso" : "estimada por duración"),
+      a.calories ? kpi("Calorías", Math.round(a.calories), "kilocalorías") : "",
+      a.aerobicEffect != null ? kpi("Efecto aeróbico", a.aerobicEffect.toFixed(1).replace(".", ","), "de 5, según Garmin") : "",
+      m.cadence != null ? kpi("Cadencia", m.cadence, "pedaladas por minuto") : "",
+    ].join("");
+    // Heart rate along the session (and cadence, when the bike sends it).
+    const streams = (detail && detail.streams) || [];
+    const chart = (key, label, unit, ctone, clean) => {
+      const sp = sparkPath(streams.map((s) => clean(s[key])), 300, 64, 4);
+      if (!sp) return "";
+      return `<div class="stream-chart" style="--tone:var(--t-${ctone})">
+        <span class="s-label"><b>${label}</b><span class="rng">${Math.round(sp.min)}–${Math.round(sp.max)} ${unit}</span></span>
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="${label}">
+          <path d="${sp.d}" fill="none" stroke="var(--t-${ctone})" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          <line x1="0" x2="300" y1="${sp.avgY.toFixed(1)}" y2="${sp.avgY.toFixed(1)}" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <span class="avg">promedio <b>${Math.round(sp.avg)} ${unit}</b></span>
+      </div>`;
+    };
+    const charts = chart("hr", "Pulso a lo largo de la sesión", "ppm", "coral", (v) => (v > 40 ? v : null)) +
+      chart("bikeCadence", "Cadencia", "pedaladas por minuto", "violet", (v) => (v > 20 ? v : null));
+    const zones = (detail && detail.hrZones) || [];
+    const zonesHtml = zones.some((z) => z.secs > 0)
+      ? `<div class="bike-zones"><div class="hr-zone-radial">${radialZoneSVG(zones)}</div><div class="hr-zone-legend">${zones.map((z) => `<span><span class="sw" style="background:${ZONE_COLORS[z.zone - 1]}"></span>Zona ${z.zone} · desde ${z.lowBpm} ppm · ${Math.round(z.secs / 60)} min</span>`).join("")}</div></div>`
+      : "";
+    const waiting = a.hasDetail === false
+      ? `<p class="caption">El pulso a lo largo de la sesión y las zonas todavía no se descargaron: el sync automático los trae en la próxima hora.</p>` : "";
+    const tipHtml = ([k, txt]) => `<div class="tip ${k}"><span class="tag">${TIP_LABEL[k]}</span><span>${txt}</span></div>`;
+    $("bikeReport").innerHTML = `
+      <div class="bike-rep-head">
+        <span class="rep-type" style="--tone:var(--t-${tone})">${m.intensity || "Bici"}</span>
+        <h3>${m.headline}</h3>
+        <span class="caption">${fmtDate(a.date.slice(0, 10))} · ${a.date.slice(11, 16)} horas${a.device ? ` · ${a.device}` : ""}</span>
+      </div>
+      <div class="evo-grid">${kpis}</div>
+      ${charts ? `<div class="bike-streams">${charts}</div>` : ""}
+      ${zonesHtml}${waiting}
+      ${m.findings.length ? `<div class="tips"><div class="tips-h">Cómo te fue</div>${m.findings.map(tipHtml).join("")}</div>` : ""}`;
+    $("bikeReport").hidden = false;
+  };
+  async function select(a) {
+    current = a.id;
+    document.querySelectorAll("#bikeList .bike-row").forEach((b) => b.classList.toggle("active", Number(b.dataset.id) === a.id));
+    report(a, cache.get(a.id) || null);
+    if (a.hasDetail === false || cache.has(a.id)) return;
+    try {
+      const res = await fetch(`./data/details/${a.id}.json`, { cache: "force-cache" });
+      cache.set(a.id, res.ok ? await res.json() : null);
+    } catch { cache.set(a.id, null); }
+    if (current === a.id && cache.get(a.id)) report(a, cache.get(a.id));
+  }
+  openBikeReport = (id) => {
+    const a = bikes.find((x) => x.id === id);
+    if (!a) return;
+    const tab = document.querySelector('#tabbar button[data-tab="carreras"]');
+    if (tab && document.getElementById("sec-bikes").classList.contains("tab-off")) tab.click();
+    if (bikes.indexOf(a) >= shown) { shown = bikes.indexOf(a) + 1; draw(); }
+    select(a);
+    $("bikeReport").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  $("bikeList").addEventListener("click", (e) => {
+    const b = e.target.closest(".bike-row");
+    if (!b) return;
+    select(bikes.find((x) => x.id === Number(b.dataset.id)));
+    $("bikeReport").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   $("bikeMore").addEventListener("click", () => { shown += PAGE * 2; draw(); });
   draw();
+  select(bikes[0]);
+}
+
+// ---------- Carreras y bici (Progreso) ----------
+// Sessions per week, runs and bike stacked, against the plan's 3; and the
+// bike month by month: minutes, sessions and the average heart rate of the
+// sessions of 20 minutes or more (lower at the same resistance = fitter).
+function renderMix(ctx) {
+  const { activities, bikes, todayStr } = ctx;
+  const $ = (id) => document.getElementById(id);
+  const monday = (iso) => { const d = new Date(iso.slice(0, 10) + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); };
+  const cur = new Date(monday(todayStr) + "T12:00:00");
+  const weeks = [];
+  for (let i = 11; i >= 0; i--) { const d = new Date(cur); d.setDate(d.getDate() - 7 * i); weeks.push({ key: isoDay(d), run: 0, bike: 0 }); }
+  for (const a of activities) { const w = weeks.find((x) => x.key === monday(a.date)); if (w) w.run++; }
+  for (const a of bikes) { const w = weeks.find((x) => x.key === monday(a.date)); if (w && countsAsSession(a)) w.bike++; }
+  const W = 640, H = 140, M = { l: 6, r: 6, t: 14, b: 22 }, ih = H - M.t - M.b, bw = (W - M.l - M.r) / 12;
+  const maxN = Math.max(4, ...weeks.map((w) => w.run + w.bike));
+  const Y = (n) => M.t + ih - (n / maxN) * ih;
+  const bars = weeks.map((w, i) => {
+    const x = M.l + i * bw + 4, bwi = bw - 8, [, m, d] = w.key.split("-");
+    const hr = (w.run / maxN) * ih, hb = (w.bike / maxN) * ih, tot = w.run + w.bike;
+    return `<g><title>Semana del ${+d}/${+m}: ${w.run} carrera${w.run === 1 ? "" : "s"} y ${w.bike} de bici</title>` +
+      (w.run ? `<rect x="${x.toFixed(1)}" y="${(M.t + ih - hr).toFixed(1)}" width="${bwi.toFixed(1)}" height="${hr.toFixed(1)}" rx="3" fill="var(--t-teal)"/>` : "") +
+      (w.bike ? `<rect x="${x.toFixed(1)}" y="${(M.t + ih - hr - hb).toFixed(1)}" width="${bwi.toFixed(1)}" height="${hb.toFixed(1)}" rx="3" fill="var(--t-pink)"/>` : "") +
+      (tot ? `<text x="${(x + bwi / 2).toFixed(1)}" y="${(M.t + ih - hr - hb - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${tot}</text>` : "") +
+      (i % 2 === 1 || i === 11 ? `<text x="${(x + bwi / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${i === 11 ? "esta" : +d + "/" + +m}</text>` : "") + "</g>";
+  }).join("");
+  $("mixWeeks").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sesiones por semana, carreras y bici">
+    <g class="ref"><line x1="${M.l}" x2="${W - M.r}" y1="${Y(3)}" y2="${Y(3)}"/><text x="${W - M.r}" y="${Y(3) - 4}" text-anchor="end">meta del plan: 3</text></g>
+    <g class="axis">${bars}</g></svg>`;
+  $("mixLegend").innerHTML = `<span><i style="background:var(--t-teal)"></i>carreras</span><span><i style="background:var(--t-pink)"></i>bici</span>`;
+
+  // The bike, the last 6 months.
+  const now = new Date(todayStr + "T12:00:00");
+  const months = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ ym: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, m: d.getMonth() }); }
+  for (const mo of months) {
+    const l = bikes.filter((a) => a.date.slice(0, 7) === mo.ym);
+    const hrL = l.filter((a) => a.avgHr && (a.durationMin || 0) >= 20);
+    Object.assign(mo, { n: l.length, min: Math.round(l.reduce((t, a) => t + (a.durationMin || 0), 0)), hr: hrL.length ? Math.round(hrL.reduce((t, a) => t + a.avgHr, 0) / hrL.length) : null });
+  }
+  const anyBike = months.some((m) => m.n);
+  if (anyBike) {
+    const H2 = 130, M2 = { l: 6, r: 6, t: 16, b: 22 }, ih2 = H2 - M2.t - M2.b, bw2 = (W - M2.l - M2.r) / 6;
+    const maxMin = Math.max(60, ...months.map((m) => m.min));
+    $("bikeMonths").innerHTML = `<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="Minutos de bici por mes"><g class="axis">${months.map((mo, i) => {
+      const x = M2.l + i * bw2 + 10, w = bw2 - 20, h = (mo.min / maxMin) * ih2;
+      return `<g><title>${MONTHS[mo.m]}: ${mo.n} sesiones de bici, ${mo.min} minutos${mo.hr ? `, pulso medio ${mo.hr}` : ""}</title>` +
+        (mo.min ? `<rect x="${x.toFixed(1)}" y="${(M2.t + ih2 - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="var(--t-pink)"/><text x="${(x + w / 2).toFixed(1)}" y="${(M2.t + ih2 - h - 4).toFixed(1)}" text-anchor="middle" class="bar-val">${mo.min}</text>` : "") +
+        `<text x="${(x + w / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${MONTHS[mo.m]}</text></g>`;
+    }).join("")}</g></svg>`;
+  } else $("bikeMonths").innerHTML = "";
+
+  // In words: this month against the one before, and the heart rate trend.
+  const [prev, last] = months.slice(-2);
+  const withHr = months.filter((m) => m.hr != null);
+  const hrTrend = withHr.length >= 2 ? withHr[withHr.length - 1].hr - withHr[0].hr : null;
+  setParas("mixCaption", [
+    `Cada barra de arriba es una semana: en verde las carreras, en rosa las sesiones de bici de ${BIKE_MIN_SESSION} minutos o más. La línea es la meta del plan, 3 sesiones por semana.`,
+    anyBike ? `Abajo, los minutos de bici de cada mes. Este mes llevás ${last.n} ${last.n === 1 ? "sesión" : "sesiones"} (${last.min} minutos); el mes pasado, ${prev.n} (${prev.min} minutos).` : "Todavía no hay sesiones de bici: cuando empieces, abajo aparecen los minutos de cada mes y cómo evoluciona tu pulso.",
+    hrTrend != null ? `Pulso medio en bici: ${withHr[0].hr} en ${MONTHS[withHr[0].m]} y ${withHr[withHr.length - 1].hr} en ${MONTHS[withHr[withHr.length - 1].m]}${hrTrend <= -3 ? ": baja, señal de mejor forma si la resistencia es la misma." : hrTrend >= 3 ? ": sube; si subiste la resistencia, es lo esperable." : ": estable."}` : "",
+  ]);
 }
 
 // ---------- Informe de carrera: the analysis of one run ----------
@@ -4930,7 +5136,7 @@ const ABBR = (() => {
   const TABS = {
     hoy: ["sec-hoy", "sec-plan", "sec-well", "sec-bienestar"],
     carreras: ["sec-runs", "sec-report", "activityDetailCard", "sec-bikes", "sec-history", "sec-shoes"],
-    progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
+    progreso: ["improveCard", "sec-predict", "sec-records", "sec-goals", "sec-summary", "sec-mix", "sec-adv", "sec-trends", "sec-load", "sec-evo"],
   };
   // Folded sections: a row button with data-fold="id,id" shows/hides them
   // (Análisis detallado in Progreso, Bienestar completo in Hoy).

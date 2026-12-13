@@ -259,6 +259,10 @@ function isBike(a) {
 
 // A bike session shorter than this doesn't fill a session of the plan.
 var BIKE_MIN_SESSION = 15;
+// A run, or a bike session long enough: what counts as a session of the plan and of the month.
+function countsAsSession(a) {
+  return !!a && (a.type === "running" || (isBike(a) && (a.durationMin || 0) >= BIKE_MIN_SESSION));
+}
 
 // A bike session for the watch, by time only: the bike has no distance or
 // pace sensor. 5 easy minutes, the main block, 5 easy minutes (under 20
@@ -288,6 +292,74 @@ function bikeCheck(planMin, a) {
   if (ratio < 0.8) return { tone: "improve", short: "A medias", text: `Hiciste ${min} de ${planMin} minutos de bici${hr}.` };
   if (ratio > 1.4) return { tone: "good", short: "Cumplido", text: `Hiciste ${min} minutos de bici, más de lo previsto (${planMin})${hr}.` };
   return { tone: "good", short: "Cumplido", text: `${min} minutos de bici ✓${hr}.` };
+}
+
+// The report of one bike session. in: the session a, its detail (streams,
+// hrZones; null while not downloaded), the bike sessions before it (newest
+// first), loadOf (the page's load per session) and planMin (the plan's
+// minutes when it filled a session). Heart rate is described, never a target.
+// out: { intensity, headline, findings: [[good|improve|watch, text]], cadence, drift }
+function analyzeBike(a, detail, before, loadOf, planMin) {
+  const findings = [];
+  const min = Math.round(a.durationMin || 0);
+  const med = (l) => { const s = l.filter((v) => v != null && Number.isFinite(v)).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+
+  // How hard: time in the heart rate zones of the watch; without them, Garmin's aerobic effect.
+  const zones = (detail && detail.hrZones) || [];
+  const zTot = zones.reduce((t, z) => t + (z.secs || 0), 0);
+  let intensity = null;
+  if (zTot > 0) {
+    const share = (f) => zones.filter(f).reduce((t, z) => t + z.secs, 0) / zTot;
+    intensity = share((z) => z.zone >= 4) > 0.3 ? "Intensa" : share((z) => z.zone >= 3) > 0.4 ? "Moderada" : "Suave";
+  } else if (a.aerobicEffect != null) intensity = a.aerobicEffect < 2 ? "Suave" : a.aerobicEffect < 3.5 ? "Moderada" : "Intensa";
+  const headline = `${intensity ? `Bici ${intensity.toLowerCase()}` : "Bici"} de ${min} minutos`;
+
+  if (planMin) { const c = bikeCheck(planMin, a); findings.push([c.tone, `Plan: ${c.text}`]); }
+
+  // Against your other bike sessions of a similar length (20 minutes or more, with heart rate).
+  const similar = before.filter((b) => b.avgHr && (b.durationMin || 0) >= 20 && Math.abs((b.durationMin || 0) - min) <= Math.max(10, min * 0.35));
+  if (a.avgHr && min >= 20 && similar.length >= 3) {
+    const m = med(similar.map((b) => b.avgHr)), d = Math.round(a.avgHr - m);
+    if (d <= -3) findings.push(["good", `Pulso medio ${Math.round(a.avgHr)}: ${d * -1} pulsaciones por minuto menos que tu habitual en bici (${Math.round(m)}). Si la resistencia fue la misma, es señal de mejor forma.`]);
+    else if (d >= 3) findings.push(["watch", `Pulso medio ${Math.round(a.avgHr)}: ${d} pulsaciones por minuto más que tu habitual en bici (${Math.round(m)}). Más resistencia, cansancio, calor o poca hidratación lo suben.`]);
+    else findings.push(["good", `Pulso medio ${Math.round(a.avgHr)}, en tu nivel habitual en bici (${Math.round(m)}).`]);
+  } else if (a.avgHr) {
+    findings.push(["good", `Pulso medio ${Math.round(a.avgHr)} pulsaciones por minuto. Con 3 sesiones de duración parecida vas a ver cómo se compara con tu habitual.`]);
+  }
+
+  // Cardiac drift: the middle of the session (without the first and last 5
+  // minutes), second half against the first. Same effort, rising pulse.
+  const st = ((detail && detail.streams) || []).filter((x) => x.hr > 40 && x.t != null);
+  let drift = null;
+  if (st.length >= 20 && min >= 20) {
+    const end = st[st.length - 1].t;
+    const mid = st.filter((x) => x.t >= 300 && x.t <= end - 300);
+    if (mid.length >= 10) {
+      const h = Math.floor(mid.length / 2);
+      const avg = (l) => l.reduce((t, x) => t + x.hr, 0) / l.length;
+      const h1 = avg(mid.slice(0, h)), h2 = avg(mid.slice(h));
+      drift = Math.round(((h2 - h1) / h1) * 1000) / 10;
+      if (drift > 7) findings.push(["improve", `El pulso subió ${String(drift).replace(".", ",")}% en la segunda mitad. Si mantuviste la misma resistencia, es deriva cardíaca: suele ser calor o poca hidratación, o un ritmo un poco alto para tu base.`]);
+      else if (drift <= 3) findings.push(["good", `Pulso estable de principio a fin (varió ${String(drift).replace(".", ",")}% entre mitades): buen control del esfuerzo.`]);
+    }
+  }
+
+  // Load against your usual bike session.
+  const loads = before.filter((b) => (b.durationMin || 0) >= 20).slice(0, 10).map(loadOf);
+  const typical = med(loads), load = loadOf(a);
+  if (typical && loads.length >= 3) {
+    if (load > typical * 1.4) findings.push(["watch", `Carga ${Math.round(load)}, más que tu bici habitual (${Math.round(typical)}): fue más exigente; tenelo en cuenta para mañana.`]);
+    else if (load < typical * 0.6) findings.push(["good", `Carga ${Math.round(load)}, menos que tu bici habitual (${Math.round(typical)}): una sesión liviana, buena para recuperar.`]);
+  }
+
+  // Cadence, only when the bike sends it to the watch.
+  const cads = ((detail && detail.streams) || []).map((x) => x.bikeCadence).filter((v) => v > 20);
+  const cadence = cads.length >= 10 ? Math.round(cads.reduce((t, v) => t + v, 0) / cads.length) : null;
+  if (cadence != null) {
+    if (cadence < 75) findings.push(["improve", `Cadencia media ${cadence} pedaladas por minuto: probá 80 a 90 con un poco menos de resistencia: así cuidás más las rodillas.`]);
+    else if (cadence <= 100) findings.push(["good", `Cadencia media ${cadence} pedaladas por minuto, en el rango recomendado.`]);
+  }
+  return { intensity, headline, findings, cadence, drift };
 }
 
 // ---------- "Armar otro entrenamiento": any workout you choose, not only the plan's ----------

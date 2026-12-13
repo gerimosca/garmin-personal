@@ -36,7 +36,7 @@ usuario/contraseña.
 npm run sync                  # últimos 14 días de bienestar + hasta 500 actividades, recalcula CTL/ATL/TSB
 npm run sync -- 60 500        # día/actividades explícitos
 npm run status                 # muestra CTL/ATL/TSB actual y tendencias de sueño/HRV/estrés
-npm run cli -- enrich 8        # detalle por carrera (recorrido GPS, series, parciales, zonas) → docs/data/details/
+npm run cli -- enrich 8        # detalle por carrera y por sesión de bici (recorrido GPS, series, parciales, zonas) → docs/data/details/
 npm run cli -- weather 40      # clima de Garmin al empezar cada carrera → docs/data/weather.json
 npm run cli -- gear            # zapatillas registradas en Garmin Connect → docs/data/gear.json
 npm run cli -- export-pages    # regenera snapshot.json y wellness.json para el panel

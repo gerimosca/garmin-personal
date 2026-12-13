@@ -125,6 +125,39 @@ test("the bike session is checked by its minutes only", () => {
   assert.equal(calc.bikeCheck(45, { durationMin: 25 }).tone, "improve");
 });
 
+test("a bike session counts once it reaches the minimum minutes", () => {
+  assert.ok(calc.countsAsSession({ type: "running", durationMin: 10 }));
+  assert.ok(calc.countsAsSession({ type: "indoor_cycling", durationMin: 15 }));
+  assert.ok(!calc.countsAsSession({ type: "indoor_cycling", durationMin: 9 }));
+  assert.ok(!calc.countsAsSession({ type: "walking", durationMin: 60 }));
+});
+
+// A 45-minute session: 5' easy, 35' with the heart rate rising, 5' easy.
+const bikeStreams = (from: number, to: number) => Array.from({ length: 46 }, (_, i) => ({ t: i * 60, hr: i < 5 || i > 40 ? 110 : from + ((to - from) * (i - 5)) / 35 }));
+const BIKE_A = { id: 1, type: "indoor_cycling", date: "2026-12-20 19:00:00", durationMin: 45, avgHr: 130, tss: 40 };
+const BEFORE = [130, 131, 129, 132].map((hr, i) => ({ id: 10 + i, type: "indoor_cycling", date: `2026-12-1${i} 19:00:00`, durationMin: 45, avgHr: hr, tss: 40 }));
+
+test("bike report: intensity from the zones, pulse against your other bikes", () => {
+  const zones = [{ zone: 1, secs: 300 }, { zone: 2, secs: 1500 }, { zone: 3, secs: 900 }, { zone: 4, secs: 0 }, { zone: 5, secs: 0 }];
+  const m = calc.analyzeBike(BIKE_A, { hrZones: zones, streams: bikeStreams(125, 128) }, BEFORE, (a: any) => a.tss, 45);
+  assert.equal(m.intensity, "Suave");
+  assert.equal(m.headline, "Bici suave de 45 minutos");
+  assert.ok(m.findings.some(([k, t]: string[]) => k === "good" && /Plan:/.test(t)));
+  assert.ok(m.findings.some(([, t]: string[]) => /en tu nivel habitual en bici \(131\)/.test(t)));
+  assert.ok(m.findings.some(([k, t]: string[]) => k === "good" && /estable/.test(t)));
+});
+
+test("bike report: a rising pulse is cardiac drift; cadence only when the bike sends it", () => {
+  const m = calc.analyzeBike({ ...BIKE_A, avgHr: 140 }, { hrZones: [], streams: bikeStreams(120, 150) }, BEFORE, (a: any) => a.tss, null);
+  assert.ok(m.drift > 7);
+  assert.ok(m.findings.some(([k, t]: string[]) => k === "improve" && /deriva cardíaca/.test(t)));
+  assert.ok(m.findings.some(([k]: string[]) => k === "watch")); // 140 against a usual 131
+  assert.equal(m.cadence, null);
+  const withCad = calc.analyzeBike(BIKE_A, { streams: bikeStreams(125, 128).map((x) => ({ ...x, bikeCadence: 70 })) }, [], (a: any) => a.tss, null);
+  assert.equal(withCad.cadence, 70);
+  assert.ok(withCad.findings.some(([k, t]: string[]) => k === "improve" && /80 a 90/.test(t)));
+});
+
 test("the builder's bike: minutes and intensity, sent as cycling", () => {
   const r = calc.buildCustomWorkout({ type: "bici", min: "30", effort: "easy" }, BASE);
   assert.equal(r.sport, "cycling");

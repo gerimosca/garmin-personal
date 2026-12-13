@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getGarminClient, rawGet } from "../garmin/client.js";
 import { getDb } from "../db/db.js";
+import { BIKE_TYPES, MIN_ACTIVITY_S } from "../analytics/trainingLoad.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DETAILS_DIR = join(__dirname, "..", "..", "docs", "data", "details");
@@ -71,6 +72,8 @@ function extractStreams(details: ActivityDetailsResponse) {
       t: Math.round(((get(r.metrics, "directTimestamp") as number) - t0) / 1000), // seconds from start
       hr: get(r.metrics, "directHeartRate"),
       cadence: get(r.metrics, "directDoubleCadence"), // steps/min, both feet (matches Garmin's own "avg cadence")
+      // Pedal strokes per minute: only when a cadence sensor (or a bike that sends it) is paired.
+      bikeCadence: get(r.metrics, "directBikeCadence"),
       elevation: get(r.metrics, "directCorrectedElevation") ?? get(r.metrics, "directElevation"),
       pace: pace != null ? Math.round(pace * 100) / 100 : null,
       // Newer devices only (Forerunner 265+); absent keys come back null.
@@ -99,7 +102,12 @@ export async function enrichActivityDetails(limit = 5): Promise<{ enriched: numb
   const db = getDb();
   const candidates = db
     .prepare(
-      `SELECT id FROM activities WHERE start_lat IS NOT NULL ORDER BY start_time DESC`,
+      // Outdoor activities (with GPS) and bike sessions: the stationary bike
+      // has no GPS, but its heart rate curve and zones make its report.
+      `SELECT id FROM activities
+       WHERE start_lat IS NOT NULL
+          OR (type IN (${BIKE_TYPES.map((t) => `'${t}'`).join(", ")}) AND COALESCE(duration_s, 0) >= ${MIN_ACTIVITY_S})
+       ORDER BY start_time DESC`,
     )
     .all() as { id: number }[];
 
